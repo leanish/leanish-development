@@ -11,6 +11,7 @@
 
 ### Changed
 
+- The built-in price table now includes GPT-6.2 Sol for API cost estimates.
 - A vulnerability exception now only lets the gate pass a version: secure-it tracks the finding in an issue and fixes
   it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every advisory of its
   package some version fixes, excepted ones included, so it can take a larger move (a major) or none when no version
