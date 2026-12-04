@@ -55,6 +55,7 @@ import { type AttemptClient, type AttemptPatch, endAttempt, recoverAttempts, set
 import { EarlyPrs, takenEarlyOf, trackedIssueOf } from "./decision-issues.ts";
 import { datedYoung, earlyDecisions, reviewClosed, reviewDisposition, reviewExecution, type ReviewIssues, type ReviewPermit } from "./issue-review.ts";
 import { trackingContent } from "./issue-text.ts";
+import { type CoverageLoss, type CoverageState, type CoverageStore, coverageTransitions, FileCoverageStore } from "./coverage-loss.ts";
 import { removalTransform } from "./floor-gradle.ts";
 import { probeOnBase } from "./floor-probe.ts";
 import { type ComputedRemoval, type RemovalProbe, floorsOf, selectRemovals } from "./floor-removal.ts";
@@ -134,6 +135,8 @@ export interface SecureItDeps {
   readonly npm: (context: ToolRunContext, args: ReadonlyArray<string>) => Promise<{ code: number; stdout: string; stderr: string }>;
   /** Starts a redo detached at `baseSha`, with a clean index/worktree; returns the discarded paths. */
   readonly revert: (workingCopy: WorkingCopy, baseSha: string) => Promise<string[]>;
+  /** Where a run keeps which packages' source repositories it could read (`coverage-loss.ts`). */
+  readonly coverage: (context: ToolRunContext) => CoverageStore;
 }
 
 export function defaultDeps(): SecureItDeps {
@@ -163,6 +166,7 @@ export function defaultDeps(): SecureItDeps {
     linkProblems: (workingCopy, base, sha) => linkProblems(workingCopy, base, sha),
     writeFile: (workingCopy, path, content) => writeLocalFile(workingCopy.path, path, content),
     revert: (workingCopy, baseSha) => revertToBase(workingCopy, baseSha),
+    coverage: (context) => new FileCoverageStore(context.config.dirs.state, sandboxWritable(context), context.repo.repo, context.base),
   };
 }
 
@@ -291,6 +295,40 @@ interface PlanBase {
 
 type Content = NonNullable<SkillAnswer["publication"]>;
 
+/** Warns about packages whose source repository can no longer be read; never fails or changes the run. */
+async function trackCoverage(context: ToolRunContext, deps: SecureItDeps, scanned: ScanState): Promise<CoverageLoss[]> {
+  let store: CoverageStore;
+  let transitions: ReturnType<typeof coverageTransitions>;
+  try {
+    store = deps.coverage(context);
+    transitions = coverageTransitions(await previousCoverage(context, store), scanned.packages, scanned.snapshot.sources);
+  } catch (error) {
+    context.logger.warn("secure-it: the coverage state can't be kept", { error: asError(error).message });
+    return [];
+  }
+  const { lost, next } = transitions;
+  for (const loss of lost) {
+    context.logger.warn("secure-it: a package's source repository is no longer readable, so its repository advisories aren't checked", { ...loss });
+  }
+  try {
+    await store.write(next);
+  } catch (error) {
+    // The losses are still this run's to report; an unsaved state reports them again next run.
+    context.logger.warn("secure-it: the coverage state couldn't be saved", { error: asError(error).message });
+  }
+  return lost;
+}
+
+/** A state that can't be read or trusted counts as none: this run sets a new baseline. */
+async function previousCoverage(context: ToolRunContext, store: CoverageStore): Promise<CoverageState | undefined> {
+  try {
+    return await store.read();
+  } catch (error) {
+    context.logger.warn("secure-it: the coverage state couldn't be read; starting a new one", { error: asError(error).message });
+    return undefined;
+  }
+}
+
 async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonly<Record<string, unknown>>> {
   const env = await deps.gate(context);
   const inventories = deps.gradle(context);
@@ -305,6 +343,9 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   const undecided = undecidedProblems(found.fixes);
   const report = { gaps: found.gaps.length, ...((found.notes?.length ?? 0) === 0 ? {} : { notes: found.notes }) };
   if (found.incomplete.length > 0) return { ...report, outcome: "incomplete", incomplete: found.incomplete, ...errorsOf(undecided) };
+  // Only a complete inventory says which packages are gone, so only then is the coverage state compared and updated.
+  const coverageLost = await trackCoverage(context, deps, scanned);
+  const summary = { ...report, ...(coverageLost.length === 0 ? {} : { coverageLost }) };
   const planned = await withParentsPlanned(found, base, env, inventories);
   const selection = await coupledWork(planned.fixes, planned.peers);
   const waiting = selection.blocked.flatMap((group) => group.reasons);
@@ -379,12 +420,12 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   }
   if (results.length === 0) {
     const notes = [...new Set([...(found.notes ?? []), ...(unsettled === undefined ? [] : [unsettled])])];
-    return { ...report, outcome: "nothing-to-fix", ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: [], ...errors };
+    return { ...summary, outcome: "nothing-to-fix", ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: [], ...errors };
   }
   const outcome = results.length === 1 ? results[0]! : { outcome: "completed" };
   const unitNotes = Array.isArray(outcome["notes"]) ? outcome["notes"] : [];
   const notes = [...new Set([...(found.notes ?? []), ...unitNotes, ...(unsettled === undefined ? [] : [unsettled])])];
-  return { ...report, ...outcome, ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: results, ...errors };
+  return { ...summary, ...outcome, ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: results, ...errors };
 }
 
 /**

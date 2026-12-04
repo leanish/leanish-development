@@ -8,6 +8,9 @@
   in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
   file verification admits; entries already unused, still covering a copy, or expired but still covering a version
   stay, and nothing is removed when either side's inventory is incomplete.
+- `secure-it run` warns, once, when a package still in the tree loses the source repository whose advisories it could
+  read on its last scan with a complete inventory, and lists it under `coverageLost` in the run report. The first run after upgrading
+  only records a baseline.
 
 ### Changed
 

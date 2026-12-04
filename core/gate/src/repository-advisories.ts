@@ -40,7 +40,15 @@ export interface RepositoryAdvisory {
 export interface RepositoryAdvisoryMatch {
   /** `versionKey` → the repository advisories affecting it. */
   readonly affecting: Map<string, RepositoryAdvisory[]>;
+  /** `versionKey` → its source repository and whether its advisories were read; quiet versions are left out. */
+  readonly sources: Map<string, RepositorySource>;
   readonly gaps: ReadonlyArray<string>;
+}
+
+/** A package version's source repository (undefined when none was found) and whether its advisory list was read. */
+export interface RepositorySource {
+  readonly repo: string | undefined;
+  readonly readable: boolean;
 }
 
 export interface RepositoryAdvisoryOptions {
@@ -73,11 +81,13 @@ export async function matchRepositoryAdvisories(
   const fetched = await mapLimited(wanted, 8, (repo) => fetchRepositoryAdvisories(repo, options));
   const byRepo = new Map(wanted.map((repo, i) => [repo, fetched[i]]));
   const affecting = new Map<string, RepositoryAdvisory[]>();
+  const sources = new Map<string, RepositorySource>();
   for (const pkg of packages) {
     const repo = repos.get(versionKey(pkg));
     const report = (gap: string) => {
       if (!quiet.has(versionKey(pkg))) gaps.push(gap);
     };
+    if (!quiet.has(versionKey(pkg))) sources.set(versionKey(pkg), { repo, readable: repo !== undefined && byRepo.get(repo) !== undefined });
     if (repo === undefined) {
       report(`${pkg.ecosystem} ${label(pkg)}: no GitHub source repository found, so its repository advisories aren't read`);
       continue;
@@ -95,7 +105,7 @@ export async function matchRepositoryAdvisories(
     }
     affecting.set(versionKey(pkg), hits);
   }
-  return { affecting, gaps };
+  return { affecting, sources, gaps };
 }
 
 /**

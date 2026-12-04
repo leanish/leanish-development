@@ -13,6 +13,8 @@ import { ActionsGitHub } from "@leanish/gate/actions-github";
 import { located, readInventory, sourcesOf } from "@leanish/gate/inventory";
 import { versionKey } from "@leanish/gate/package-version";
 import type { HeldVersion } from "@leanish/gate/release-age";
+import type { RepositorySource } from "@leanish/gate/repository-advisories";
+import type { CoverageState, CoverageStore } from "../src/coverage-loss.ts";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { gradleResolutionProblems, type GradleInventory } from "@leanish/gate/gradle";
 import type { AdvisoryEvidence } from "@leanish/gate/advisory-evidence";
@@ -115,7 +117,7 @@ interface Harness {
 /** Scan observations are independent of the fixes a candidate planner happens to return. */
 const VITE_FINDING: ObservedFinding = { ecosystem: "npm", name: "vite", ids: ["GHSA-rq7h-c2jc-7f22"], versions: ["8.3.1"], reviewed: true, malicious: false, severity: "MODERATE" };
 
-async function scanFixture(base: Tree, env: GateEnvironment, gradle: Parameters<SecureItDeps["scan"]>[2], observations: ReadonlyArray<ObservedFinding>): Promise<ScanState> {
+async function scanFixture(base: Tree, env: GateEnvironment, gradle: Parameters<SecureItDeps["scan"]>[2], observations: ReadonlyArray<ObservedFinding>, sources: ReadonlyMap<string, RepositorySource> = new Map()): Promise<ScanState> {
   const settings = await readSettings(base);
   const inventory = await readInventory(base, await sourcesOf(base, settings.config), { gradle: gradle.head });
   const packages = located(inventory);
@@ -127,7 +129,14 @@ async function scanFixture(base: Tree, env: GateEnvironment, gradle: Parameters<
     }
   }
   return { settings, inventory, packages,
-    resolutions: new Map(), github: new ActionsGitHub(env.fetch, env.githubToken), snapshot: new Snapshot(advisories, [], NOW), osvScannerVersion: "2.6.0" };
+    resolutions: new Map(), github: new ActionsGitHub(env.fetch, env.githubToken), snapshot: new Snapshot(advisories, [], NOW, [], new Map(), sources), osvScannerVersion: "2.6.0" };
+}
+
+/** A coverage store in memory, recording every state written. */
+function memoryCoverage(initial?: CoverageState): { store: CoverageStore; writes: CoverageState[] } {
+  let state = initial;
+  const writes: CoverageState[] = [];
+  return { store: { read: async () => state, write: async (next) => { state = next; writes.push(next); } }, writes };
 }
 
 function harness(options: { prs?: GitHubPullRequest[]; fixes?: SecurityFix[]; observations?: ReadonlyArray<ObservedFinding>; candidateNotes?: string[]; answer?: unknown; problems?: string[]; baseSha?: string; files?: Record<string, string>; links?: string[] } = {}): Harness {
@@ -184,6 +193,7 @@ function harness(options: { prs?: GitHubPullRequest[]; fixes?: SecurityFix[]; ob
       reverted.push(sha);
       return ["package-lock.json"];
     },
+    coverage: () => memoryCoverage().store,
   };
   return { context, deps, github, workspace, agentCalls, written, reverted };
 }
@@ -1347,6 +1357,36 @@ describe("secure-it run", () => {
     const deps = { ...incomplete.deps, candidates: async () => ({ fixes: [vite()], incomplete: ["Gradle :runtimeClasspath couldn't resolve x"], gaps: [], osvScannerVersion: "2.6.0" }) };
     expect(await secureIt(deps).run(incomplete.context)).toMatchObject({ outcome: "incomplete", incomplete: ["Gradle :runtimeClasspath couldn't resolve x"] });
     expect(incomplete.agentCalls).toEqual([]);
+  });
+
+  it("warns in the run report when a present package's source repository stops being readable, and keeps the baseline of an incomplete run", async () => {
+    const unreadable = new Map([["npm|vite|8.3.1", { repo: "vitejs/vite", readable: false }]]);
+    const first = harness();
+    const fresh = memoryCoverage();
+    const firstRun = await secureIt({ ...first.deps, coverage: () => fresh.store,
+      scan: (base, env, gradle) => scanFixture(base, env, gradle, [VITE_FINDING], new Map([["npm|vite|8.3.1", { repo: "vitejs/vite", readable: true }]])) }).run(first.context);
+    expect(firstRun).not.toHaveProperty("coverageLost");
+    expect(fresh.writes).toEqual([{ version: 1, readable: { "npm|vite": "vitejs/vite" } }]);
+
+    const h = harness();
+    const saved = memoryCoverage(fresh.writes[0]);
+    const scan: SecureItDeps["scan"] = (base, env, gradle) => scanFixture(base, env, gradle, [VITE_FINDING], unreadable);
+    const incomplete = { ...h.deps, coverage: () => saved.store, scan,
+      candidates: async () => ({ fixes: [vite()], incomplete: ["Gradle :runtimeClasspath couldn't resolve x"], gaps: [], osvScannerVersion: "2.6.0" }) };
+    expect(await secureIt(incomplete).run(h.context)).not.toHaveProperty("coverageLost");
+    expect(saved.writes).toEqual([]);
+
+    expect(await secureIt({ ...h.deps, coverage: () => saved.store, scan }).run(h.context)).toMatchObject({
+      coverageLost: [{ ecosystem: "npm", name: "vite", previousRepository: "vitejs/vite", reason: "source repository vitejs/vite isn't readable" }],
+    });
+    expect(saved.writes).toEqual([{ version: 1, readable: {} }]);
+    // A store that can't be read or saved never fails the run.
+    const broken: CoverageStore = { read: async () => { throw new Error("malformed"); }, write: async () => { throw new Error("disk full"); } };
+    expect(await secureIt({ ...h.deps, coverage: () => broken, scan }).run(h.context)).not.toHaveProperty("coverageLost");
+    // A state that can't be saved still reports this run's losses (and will again next run).
+    const unsaved: CoverageStore = { read: async () => fresh.writes[0], write: async () => { throw new Error("disk full"); } };
+    expect(await secureIt({ ...h.deps, coverage: () => unsaved, scan }).run(h.context)).toMatchObject({ coverageLost: [{ name: "vite" }] });
+    expect(await secureIt({ ...h.deps, coverage: () => { throw new Error("writable root"); }, scan }).run(h.context)).not.toHaveProperty("coverageLost");
   });
 
   it("says a failed carrier move's carried packages couldn't be assessed either, with the check that failed", async () => {

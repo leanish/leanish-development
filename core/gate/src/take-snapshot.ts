@@ -65,7 +65,7 @@ export async function takeSnapshot(
   }
   const known = new Snapshot(affecting, repository.gaps, takenAt, [], own);
   const reconciled = await applyReviewedRecords(unique, repos, known, options);
-  return new Snapshot(reconciled.affecting, [...known.gaps, ...reconciled.gaps], takenAt, reconciled.notes, own);
+  return new Snapshot(reconciled.affecting, [...known.gaps, ...reconciled.gaps], takenAt, reconciled.notes, own, repository.sources);
 }
 
 /**

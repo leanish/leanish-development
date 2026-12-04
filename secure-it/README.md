@@ -338,6 +338,16 @@ finding can open one again after a complete assessment records it absent and it 
    ([`publication-text.ts`](../core/tool-runtime/src/publication-text.ts)). Multi-unit reports use `units`; a single
    unit keeps its outcome at the top level too.
 
+**Lost repository coverage.** Each run whose scan has a complete inventory remembers which packages' source repositories it
+could read (under `dirs.state`, per repository and base branch). When a package still in the tree had one last time
+and none of its versions has one now (it moved to a version without a repository mapping, or the repository was
+renamed, deleted or made private), the run logs a warning and lists it under `coverageLost` with the previous
+repository and the reason. It warns once (again on the next run if the state couldn't be saved); a later successful
+read re-arms it. The first run only records a baseline, an incomplete run leaves it untouched, a state that can't be
+read starts a new one, and a package absent for one complete run is forgotten. It never blocks or changes the run; if
+a later step of the run fails, the warning is only in the log. A cached advisory read can delay the warning until the cache expires (an hour), and an Action whose
+tag can't be resolved (its repository is gone, say) drops out of the scan before this check, staying an ordinary gap.
+
 ## Removing redundant security floors
 
 A run also considers a separate **`floor-removal`** unit, after the security-fix units, unless malware remains on

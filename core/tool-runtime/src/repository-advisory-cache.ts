@@ -75,7 +75,7 @@ export class FileRepositoryAdvisoryCache implements RepositoryAdvisoryCache {
 }
 
 /** The first unresolved component of `path` that is a symlink (a dangling one, since canonical() resolves the rest). */
-function danglingLink(path: string): string | undefined {
+export function danglingLink(path: string): string | undefined {
   for (let current = path; ; current = dirname(current)) {
     try {
       return lstatSync(current).isSymbolicLink() ? current : undefined;

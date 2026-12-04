@@ -133,6 +133,11 @@ describe("advisory snapshot", () => {
     expect(comparison.added.map((finding) => [finding.version, finding.advisory])).toEqual([["8.3.1", "GHSA-wider-in-repo"]]);
     const verdict = comparisonVerdict(comparison, NO_EXCEPTIONS, snapshot, "2026-10-06");
     expect(verdict.failures).toEqual(["new: vite@8.3.1: GHSA-wider-in-repo has no exception"]);
+    // Only the listed versions' source reads are evidence; the candidate's repository is borrowed.
+    expect(snapshot.sources).toEqual(new Map([
+      ["npm|vite|8.2.0", { repo: "vitejs/vite", readable: true }],
+      ["npm|vite|8.3.1", { repo: "vitejs/vite", readable: true }],
+    ]));
     expect(verdict.warnings).toEqual([]);
     // Moving the other way, from the reviewed record to the repository-only one, inherits it.
     const back = compareFindings(head, base);

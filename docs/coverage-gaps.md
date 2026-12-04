@@ -6,6 +6,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 
 - **Dependencies without a GitHub source repository** (npm `repository` and POM `scm` name none): OSV still covers them; their own repository advisories can't be read.
 - **A known source repository whose advisories can't be read**: renamed, deleted or made private (404).
+  `secure-it run` also warns once when a package it could read on its last run loses this coverage
+  ([lost repository coverage](../secure-it/README.md#what-a-run-does)).
 - **Reviewed advisory lookups that fail**: when a repository-only finding's GHSA id or CVE alias can't be checked
   in OSV (GitHub's reviewed global database for Actions), the repository finding stays and the failure is reported.
   Failures are reported per package and advisory group, even when the request was shared. Successful drops are

@@ -6,6 +6,7 @@
  * even if an advisory is published while the gate runs.
  */
 import { label, type PackageVersion, versionKey } from "./package-version.ts";
+import type { RepositorySource } from "./repository-advisories.ts";
 
 export type AdvisorySource = "osv" | "github" | "repository";
 
@@ -37,8 +38,11 @@ export class Snapshot {
   /** Nonblocking reconciliation decisions, separate from missing coverage. */
   readonly notes: ReadonlyArray<string>;
   readonly takenAt: Date;
+  /** Per listed version (`versionKey`): its source repository and whether its advisories were read. */
+  readonly sources: ReadonlyMap<string, RepositorySource>;
 
-  constructor(affecting: ReadonlyMap<string, ReadonlyArray<Advisory>>, gaps: ReadonlyArray<string>, takenAt: Date, notes: ReadonlyArray<string> = [], aliasMetadata: ReadonlyMap<string, ReadonlyArray<Pick<Advisory, "id" | "ids">>> = new Map()) {
+  constructor(affecting: ReadonlyMap<string, ReadonlyArray<Advisory>>, gaps: ReadonlyArray<string>, takenAt: Date, notes: ReadonlyArray<string> = [], aliasMetadata: ReadonlyMap<string, ReadonlyArray<Pick<Advisory, "id" | "ids">>> = new Map(), sources: ReadonlyMap<string, RepositorySource> = new Map()) {
+    this.sources = sources;
     this.affecting = affecting;
     // Aliases survive a finding's removal, without contributing severity, malware or affected-version evidence.
     this.groups = aliasGroups([...affecting.values(), ...aliasMetadata.values()].flat());

@@ -242,6 +242,20 @@ describe("repository advisories", () => {
       "npm orphan@1.0.0: no GitHub source repository found, so its repository advisories aren't read",
       "npm moved@1.0.0: source repository acme/moved isn't readable (renamed, deleted or private)",
     ]);
+    // Whether each version's source repository was read, even with an unreadable range or no advisory at all.
+    expect(match.sources).toEqual(new Map([
+      ["Maven|org.xerial.snappy:snappy-java|1.1.10.8", { repo: "xerial/snappy-java", readable: true }],
+      ["npm|orphan|1.0.0", { repo: undefined, readable: false }],
+      ["npm|moved|1.0.0", { repo: "acme/moved", readable: false }],
+    ]));
+  });
+
+  it("leaves quiet versions (young-fix candidates) out of the sources", async () => {
+    const fetch = fakeFetch({ [`${API}/xerial/snappy-java/security-advisories?state=published&per_page=100`]: { body: [] } });
+    const candidate = { ...SNAPPY, version: "1.1.10.9" };
+    const repos = new Map([["Maven|org.xerial.snappy:snappy-java|1.1.10.8", "xerial/snappy-java"], ["Maven|org.xerial.snappy:snappy-java|1.1.10.9", "xerial/snappy-java"]]);
+    const match = await matchRepositoryAdvisories([SNAPPY, candidate], repos, { fetch, token: undefined }, new Set(["Maven|org.xerial.snappy:snappy-java|1.1.10.9"]));
+    expect([...match.sources.keys()]).toEqual(["Maven|org.xerial.snappy:snappy-java|1.1.10.8"]);
   });
 
   it("follows pagination, sends the token, and fails closed on API errors", async () => {
