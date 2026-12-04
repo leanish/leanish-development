@@ -1,4 +1,4 @@
-/** Security floors qualify alone, then together without locks; every discarded floor is reported. */
+/** Security floors qualify alone, then together (npm on the base's lockfile, Gradle unlocked); every discarded floor is reported. */
 import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 

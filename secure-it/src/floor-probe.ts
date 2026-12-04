@@ -1,5 +1,5 @@
-/** Unlocked floor proofs run repository code only in exported, sandboxed scratch copies. */
-import { readFile, rename } from "node:fs/promises";
+/** Floor proofs run repository code only in exported, sandboxed scratch copies. */
+import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { ActionsGitHub } from "@leanish/gate/actions-github";
@@ -54,7 +54,7 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
     const locks = sources.lockfiles.filter((path) => dirname(path) === dirname(manifest));
     if (locks.length !== 1) throw new Error(`${manifest}: floor removal requires exactly one configured sibling npm lockfile`);
     const lock = locks[0]!;
-    await unlockedNpm(context, dir, lock, run);
+    await lockedNpm(context, dir, lock, run);
     if (await readFile(join(dir, manifest), "utf8") !== files.get(manifest)) throw new Error(`${manifest}: npm rewrote the planned manifest`);
     await assertLocalFile(dir, lock);
     files.set(lock, await readFile(join(dir, lock), "utf8"));
@@ -74,23 +74,37 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
   return { files, findings: findingsOf(packages, snapshot), problems: [...problems, ...snapshot.gaps] };
 }
 
-async function unlockedNpm(context: ToolRunContext, root: string, lock: string, run: RunProcess): Promise<void> {
+/**
+ * Reconciles the base's own lock without the removed overrides instead of resolving from scratch, which moved every
+ * direct dependency with a newer aged version in range, so verification refused the whole removal. Verification still
+ * refuses any direct-version drift npm makes here.
+ */
+async function lockedNpm(context: ToolRunContext, root: string, lock: string, run: RunProcess): Promise<void> {
   const dir = dirname(lock);
   const cwd = dir === "." ? root : join(root, dir);
-  // Both lock formats can influence npm, even when only one is configured for the gate.
-  for (const filename of ["package-lock.json", "npm-shrinkwrap.json"]) {
-    await removeLocalFile(root, dir === "." ? filename : `${dir}/${filename}`);
-  }
+  // A missing lock would let npm resolve from scratch, which is not what this proof publishes.
+  await assertLocalFile(root, lock);
+  if (!await present(join(root, lock))) throw new Error(`${lock}: floor removal needs the configured lockfile`);
+  // The other format would shadow (or be shadowed by) the configured lock, so it can't take part.
+  const other = join(dir, basename(lock) === "npm-shrinkwrap.json" ? "package-lock.json" : "npm-shrinkwrap.json");
+  await removeLocalFile(root, other);
   const npm = async (_dir: string, args: ReadonlyArray<string>) => runSandboxed(context.isolation, {
     workingCopy: { ...context.workingCopy, path: cwd }, command: ["npm", ...args],
   }, run);
-  await requireNpmExcludes(npm, cwd, context.releaseAgeExclude, "trusted-package exclusions in an unlocked floor proof");
+  await requireNpmExcludes(npm, cwd, context.releaseAgeExclude, "trusted-package exclusions in a floor proof");
   const result = await npm(cwd, ["install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false",
     `--min-release-age=${context.releaseAgeDays}`, ...context.releaseAgeExclude.map((name) => `--min-release-age-exclude=${name}`)]);
-  if (result.code !== 0) throw new Error(`unlocked npm resolution failed: ${result.stderr.trim() || result.stdout.trim()}`);
-  if (basename(lock) === "npm-shrinkwrap.json") {
-    await assertLocalFile(root, dir === "." ? "package-lock.json" : `${dir}/package-lock.json`);
-    await assertLocalFile(root, lock);
-    await rename(join(cwd, "package-lock.json"), join(root, lock));
+  if (result.code !== 0) throw new Error(`npm resolution without the floors failed: ${result.stderr.trim() || result.stdout.trim()}`);
+  // npm updates the lock it found in place, a shrinkwrap included.
+  if (await present(join(root, other))) throw new Error(`npm wrote ${other} next to the configured ${lock}`);
+}
+
+async function present(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
   }
 }

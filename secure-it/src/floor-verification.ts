@@ -26,7 +26,7 @@ export async function verifyRemovalEdit(inputs: VerifyInputs, ignored: ReadonlyA
   for (const file of removal.files) {
     const text = await head.read(file.path);
     if (text === undefined || createHash("sha256").update(text).digest("hex") !== file.sha256) {
-      problems.push(`${file.path} differs from the joint unlocked resolution's planned bytes`);
+      problems.push(`${file.path} differs from the joint resolution's planned bytes`);
     }
   }
   const allowed = new Set([FLOORS_PATH, ...removal.files.map((file) => file.path), ...removal.floors.filter((floor) => floor.ecosystem === "Maven").map((floor) => floor.declaredIn)]);

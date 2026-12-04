@@ -63,7 +63,7 @@ says what was tried or measured, so the analysis needn't be repeated unless what
   cases (parts above `Number.MAX_SAFE_INTEGER`, versions over 256 characters, leading zeros, `≤`, en dashes, `=<`),
   turning readable advisories into ones that can't be read.
 - **Floor removal** (`selectRemovals` in [`floor-removal.ts`](../secure-it/src/floor-removal.ts)): of about
-  650 lines, about 40 are the per-floor search with its drop-one-and-retry; the rest (the unlocked probe in a copy, the
+  650 lines, about 40 are the per-floor search with its drop-one-and-retry; the rest (the probe in a copy, the
   removal edit's verification, the plan's validation) is needed to remove any floor safely. Removing all or none would
   save about 25 lines and let one floor still needed block every other removal. The owner kept automatic removal.
 - **Required-young peers** (`withRequiredYoung` in [`secure-it.ts`](../secure-it/src/secure-it.ts)): it moves a fix

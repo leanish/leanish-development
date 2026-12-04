@@ -26,19 +26,22 @@ const floors = parseFloors({ floors: [raw] });
 const ENV = { run: async () => { throw new Error("not expected"); }, fetch: async () => { throw new Error("no network"); }, now: () => new Date("2026-10-07"), osvScanner: "osv", githubToken: undefined } as GateEnvironment;
 const NEW_LOCK = JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.1.0" }, "node_modules/lib": { version: "2.1.0" } } });
 
-async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean } = {}) {
+async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
   const dir = await mkdtemp(join(process.cwd(), ".floor-probe-"));
   dirs.push(dir);
   const lock = options.shrinkwrap ? "npm-shrinkwrap.json" : "package-lock.json";
+  const alternate = options.shrinkwrap ? "package-lock.json" : "npm-shrinkwrap.json";
   const data: Record<string, string> = {
     [FLOORS_PATH]: JSON.stringify({ floors: [raw] }), "package.json": JSON.stringify({ scripts: { test: "vitest" }, dependencies: { parent: "^1.0.0" }, overrides: { lib: "2.0.0" } }),
     [lock]: JSON.stringify({ packages: { "node_modules/lib": { version: "2.0.0" } } }),
     ".github/supply-chain.json": JSON.stringify({ npm: { lockfiles: [lock] } }),
   };
   await mkdir(join(dir, ".github"));
-  for (const [path, text] of Object.entries(data)) await writeFile(join(dir, path), text);
-  // An unconfigured alternate lockfile must not influence the unlocked resolution either.
-  await writeFile(join(dir, options.shrinkwrap ? "package-lock.json" : "npm-shrinkwrap.json"), "stale lock");
+  for (const [path, text] of Object.entries(data)) {
+    if (!(options.missingLock && path === lock)) await writeFile(join(dir, path), text);
+  }
+  // An unconfigured alternate lockfile must not influence the resolution.
+  await writeFile(join(dir, alternate), "stale lock");
   const tree: Tree = { id: "base", read: async (path) => data[path], list: async () => [] };
   const context = { workingCopy: { projectId: "acme/widget", path: dir, gitDir: join(dir, "metadata"), headSha: "a".repeat(40), branch: "main" },
     releaseAgeDays: 7, releaseAgeExclude: options.exclude ?? [], isolation: { readDenied: [], env: {}, buildCacheRoot: "/tmp/secure-it-test-cache" }, now: new Date("2026-10-07") } as unknown as ToolRunContext;
@@ -50,19 +53,22 @@ async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; vers
     const npm = [...args.slice(args.indexOf("--") + 1)];
     calls.push(npm);
     if (npm[1] === "--version") return { code: 0, stdout: options.version ?? "11.20.0", stderr: "" };
-    await expect(readFile(join(dir, "package-lock.json"))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(readFile(join(dir, "npm-shrinkwrap.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    // npm reconciles the base's own lock: only the override is gone, and the other format can't shadow it.
+    expect(await readFile(join(dir, lock), "utf8")).toBe(data[lock]);
+    await expect(readFile(join(dir, alternate))).rejects.toMatchObject({ code: "ENOENT" });
     expect(JSON.parse(await readFile(join(dir, "package.json"), "utf8"))).toEqual({ scripts: { test: "vitest" }, dependencies: { parent: "^1.0.0" } });
     if (options.fail) return { code: 1, stdout: "", stderr: "no eligible version" };
-    await writeFile(join(dir, "package-lock.json"), NEW_LOCK);
+    // npm updates the lock it found in place, a shrinkwrap included.
+    await writeFile(join(dir, lock), NEW_LOCK);
+    if (options.strayLock) await writeFile(join(dir, alternate), "{}");
     if (options.rewrite) await writeFile(join(dir, "package.json"), "{}");
     return { code: 0, stdout: "", stderr: "" };
   };
   return { context, tree, dir, calls, run, lock };
 }
 
-describe("unlocked sandboxed npm floor proof", () => {
-  it.each([false, true])("removes both lock formats, resolves under the window, and returns exact bytes (shrinkwrap=%s)", async (shrinkwrap) => {
+describe("sandboxed npm floor proof on the base's lock", () => {
+  it.each([false, true])("keeps the configured lock, drops the other format, resolves under the window, and returns exact bytes (shrinkwrap=%s)", async (shrinkwrap) => {
     const f = await fixture({ shrinkwrap, exclude: ["@leanish/*"] });
     const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
     expect(f.calls).toEqual([
@@ -77,7 +83,14 @@ describe("unlocked sandboxed npm floor proof", () => {
     expect(result.problems).toEqual([]);
     expect(result.findings).toEqual([]);
   });
-  it("checks npm exclusion support before resolution, and never exempts locked young versions in an unlocked proof", async () => {
+  it("refuses a configured lock missing from the copy before running npm, and a lock of the other format npm left", async () => {
+    const missing = await fixture({ missingLock: true });
+    await expect(probeInCopy(missing.context, missing.dir, missing.tree, floors, ENV, missing.run)).rejects.toThrow("package-lock.json: floor removal needs the configured lockfile");
+    expect(missing.calls).toEqual([]);
+    const stray = await fixture({ shrinkwrap: true, strayLock: true });
+    await expect(probeInCopy(stray.context, stray.dir, stray.tree, floors, ENV, stray.run)).rejects.toThrow("npm wrote package-lock.json next to the configured npm-shrinkwrap.json");
+  });
+  it("checks npm exclusion support before resolution, and adds no exclusion beyond the trusted ones", async () => {
     const old = await fixture({ exclude: ["@leanish/*"], version: "11.14.1" });
     await expect(probeInCopy(old.context, old.dir, old.tree, floors, ENV, old.run)).rejects.toThrow("npm >= 11.17.0");
     expect(old.calls).toEqual([["npm", "--version"]]);

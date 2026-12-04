@@ -74,7 +74,7 @@ describe("floor-removal verification", () => {
   it("requires exact computed npm bytes and forbids unrelated files, direct changes, and extra override edits", async () => {
     const { input, now } = fixture();
     const changed = { ...now, "package-lock.json": now["package-lock.json"].replace('"1.1.0"', '"1.2.0"') };
-    expect(await verifyPlan({ ...input, head: tree("bad", changed) })).toContainEqual(expect.stringContaining("joint unlocked resolution"));
+    expect(await verifyPlan({ ...input, head: tree("bad", changed) })).toContainEqual(expect.stringContaining("joint resolution"));
     const rehashed = { ...input.plan, floorRemoval: { ...input.plan.floorRemoval!, files: Object.entries(changed).map(([path, text]) => ({ path, sha256: hash(text) })) } };
     expect(await verifyPlan({ ...input, plan: rehashed, head: tree("bad", changed) })).toContainEqual(expect.stringContaining("outside the plan"));
     expect(await verifyPlan({ ...input, changedFiles: [...input.changedFiles, "src/extra.ts"] })).toContain("floor-removal may not change src/extra.ts");
