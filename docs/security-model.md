@@ -188,7 +188,7 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
   state directory; Gradle still uses its normal build toolchain.
   A pin Gradle doesn't resolve isn't checked, by the owner's choice ([coverage gaps](coverage-gaps.md#limits)). The
   existing limits on which files routine plans may edit still apply.
-- **Floor removal requires a joint unlocked proof**, computed in sandboxed scratch copies of base
+- **Floor removal requires a joint proof** (npm on the base's lockfile, Gradle unlocked), computed in sandboxed scratch copies of base
   ([how](../secure-it/README.md#removing-redundant-security-floors)); incomplete data keeps the floors.
   The tool writes exact npm/floor bytes; the agent only removes named Gradle declarations. Gradle still runs
   repository code and can misrepresent its own inventory, as noted above: this proof is not an independent Gradle

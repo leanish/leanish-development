@@ -15,17 +15,18 @@ function measuredUsage(model = "gpt-6.1-sol", input = 200_000): SkillUsage {
 
 describe("default model prices", () => {
   it.each([
-    ["gpt-6.1-sol", 2, 0.10, 10], ["gpt-6-sol", 2, 0.20, 10],
-    ["gpt-6-astra", 10, 1, 50], ["gpt-6-luna", 0.10, 0.01, 0.50],
-    ["gpt-5.6-sol", 4, 0.40, 20], ["gpt-5.6-terra", 2, 0.20, 12],
-    ["gpt-5.6-luna", 0.20, 0.02, 1.20],
-  ] as const)("records the published Standard rates and provenance for %s", (model, input, cached, output) => {
+    ["gpt-6.2-sol", 2, 0.10, 10, "2026-12-04"],
+    ["gpt-6.1-sol", 2, 0.10, 10, "2026-10-08"], ["gpt-6-sol", 2, 0.20, 10, "2026-10-08"],
+    ["gpt-6-astra", 10, 1, 50, "2026-10-08"], ["gpt-6-luna", 0.10, 0.01, 0.50, "2026-10-08"],
+    ["gpt-5.6-sol", 4, 0.40, 20, "2026-10-08"], ["gpt-5.6-terra", 2, 0.20, 12, "2026-10-08"],
+    ["gpt-5.6-luna", 0.20, 0.02, 1.20, "2026-10-08"],
+  ] as const)("records the published Standard rates and provenance for %s", (model, input, cached, output, asOf) => {
     expect(DEFAULT_MODEL_PRICES.get(model)).toEqual({
       inputPerMTok: input, cachedInputPerMTok: cached, cacheWritePerMTok: input * 1.25, outputPerMTok: output,
       longContextThresholdTokens: 272_000,
       longContext: { inputPerMTok: input * 2, cachedInputPerMTok: cached * 2, cacheWritePerMTok: input * 2.5, outputPerMTok: output * 1.5 },
       basis: "OpenAI Standard API equivalent, request context tiers, no regional premium",
-      source: `https://developers.openai.com/api/docs/models/${model}`, asOf: "2026-10-08",
+      source: `https://developers.openai.com/api/docs/models/${model}`, asOf,
     });
   });
 

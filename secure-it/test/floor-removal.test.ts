@@ -13,9 +13,9 @@ const floor = (name: string, purpose = "security"): Floor => parseFloors({ floor
   selector: [name], purpose, advisories: purpose === "security" ? [ID] : [], reason: "needed", added: "2026-10-01" }] })[0]!;
 const findings = (name: string): Finding[] => [{ ecosystem: "npm", name, version: "1.0.0", advisory: "GHSA-rq7h-c2jc-7f22", ids: [ID, "GHSA-rq7h-c2jc-7f22"],
   malicious: false, reviewed: true, summary: undefined, severity: undefined, locations: ["node_modules/lib"] }];
-const files = new Map([[FLOORS_PATH, '{"floors":[]}'], ["package.json", "{}"], ["package-lock.json", "joint unlocked bytes"]]);
+const files = new Map([[FLOORS_PATH, '{"floors":[]}'], ["package.json", "{}"], ["package-lock.json", "joint bytes"]]);
 
-describe("joint unlocked floor selection", () => {
+describe("joint floor selection", () => {
   it("qualifies security floors alone, then proves the entire set in one resolution; compatibility is never probed", async () => {
     const calls: string[][] = [];
     const result = await selectRemovals([floor("b"), floor("a"), floor("compat", "compatibility")], async (removed) => {
@@ -25,9 +25,9 @@ describe("joint unlocked floor selection", () => {
     expect(calls).toEqual([["a"], ["b"], ["a", "b"]]);
     expect(result.plan).toMatchObject({ kind: "floor-removal", topic: "floor-removal", moves: [], packages: ["npm|a", "npm|b"] });
     expect(result.files).toBe(files);
-    expect(result.plan?.floorRemoval?.files).toContainEqual({ path: "package-lock.json", sha256: hash("joint unlocked bytes") });
+    expect(result.plan?.floorRemoval?.files).toContainEqual({ path: "package-lock.json", sha256: hash("joint bytes") });
     expect(planOf(planSection(result.plan!))).toEqual(result.plan);
-    expect(planSection(result.plan!)).not.toContain("joint unlocked bytes");
+    expect(planSection(result.plan!)).not.toContain("joint bytes");
     expect(planDigest({ ...result.plan!, floorRemoval: { ...result.plan!.floorRemoval!, notes: ["different report"] } })).toBe(planDigest(result.plan!));
   });
   it("does not trust individually safe floors when their joint resolution regresses, and shrinks one at a time", async () => {
