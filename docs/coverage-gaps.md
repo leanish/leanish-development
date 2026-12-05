@@ -29,7 +29,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   before a unit executes, including what a Gradle parent search's chosen probe resolved beyond the base. The probe
   itself runs before any issue decides, so a young version it brings in has already been resolved by then; only what
   follows waits. A floor removal isn't gated by an issue (only deferred, with the rest, when a run's issues couldn't be
-  synced): its unlocked resolution can settle on a different
+  synced): its resolution can settle on a different
   version of a parent whose own dependencies include a recently published one (a parent's age doesn't bound its
   dependencies'), and nothing dates those before the removal is applied and verified. A young version only verification finds (a transitive
   move, say) stops that unit at once, with no retry, and is named on the issue, but the agent runs again on every run

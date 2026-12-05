@@ -485,7 +485,7 @@ function declaringLocations(gradle: GradleInventory | undefined, name: string): 
 
 // Automatic floor removal, kept on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
 /**
- * Proves which security floors can go, by probing the base without them (npm and Gradle, unlocked). The probe is how
+ * Proves which security floors can go, by probing the base without them (npm on its lockfile, Gradle unlocked). The probe is how
  * secure-it learns what removing them would resolve, so no disposition precedes it: it runs only versions the base's
  * own requirements select. A young one it resolves is a known limit, and the removal it proves still asks before
  * executing (`runRemoval`, review's rebase).
@@ -1223,7 +1223,7 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
           return "retired";
         }
         if ((await deps.disposition({ kind: "review", plan: removal.plan, pr: pr.number })).kind === "defer") return "deferred";
-        // Recompute unlocked on every changed base; dependency conflicts are resolved by reverting the old plan.
+        // Recompute the proof on every changed base; dependency conflicts are resolved by reverting the old plan.
         await deps.revert(context.workingCopy, baseSha);
         const content = await applyRemoval(execution, removal);
         const problems = await verifyEdit(context, deps, removal.plan, env, inventories, base, baseGradle);

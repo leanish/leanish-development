@@ -1,7 +1,7 @@
 /**
  * Security plans decided without a model: one batch of non-major packages,
  * each package needing a major apart, all malware together, or an exact
- * security-floor removal proved without locks. Every package's
+ * security-floor removal proved by a joint resolution. Every package's
  * failing copies stay together; a blocked copy leaves that package out.
  *
  *   - **how**, per version and location: npm — a direct dependency changes its

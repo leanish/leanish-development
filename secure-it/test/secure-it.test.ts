@@ -2336,9 +2336,9 @@ describe("secure-it floor-removal units", () => {
   });
   it("reports unavailable proofs instead of publishing or losing an existing PR during review", async () => {
     const f = removalFixture();
-    const blocked = async () => { throw new Error("unlocked resolution unavailable"); };
+    const blocked = async () => { throw new Error("floor resolution unavailable"); };
     const h = harness({ fixes: [], observations: [], files: f.base });
-    expect(await secureIt({ ...h.deps, floorProbe: blocked }).run(h.context)).toMatchObject({ outcome: "nothing-to-remove", notes: [expect.stringContaining("unlocked resolution unavailable")] });
+    expect(await secureIt({ ...h.deps, floorProbe: blocked }).run(h.context)).toMatchObject({ outcome: "nothing-to-remove", notes: [expect.stringContaining("floor resolution unavailable")] });
     const pr = await removalPr(f);
     const moved = harness({ fixes: [], observations: [], files: f.base, prs: [pr], baseSha: "f".repeat(40) });
     expect(await secureIt({ ...moved.deps, floorProbe: blocked }).review(moved.context)).toMatchObject({ reviewed: [{ outcome: "error", detail: expect.stringContaining("keeping the PR") }] });

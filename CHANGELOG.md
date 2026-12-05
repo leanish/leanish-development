@@ -11,6 +11,9 @@
 
 ### Changed
 
+- secure-it's npm floor removal now starts from the repository's committed lockfile instead of resolving without one,
+  so a direct dependency with a newer version in range no longer has to move; verification still refuses any
+  direct-version drift. The configured lockfile must exist; a pure transitive deletion isn't checked.
 - The built-in price table now includes GPT-6.2 Sol for API cost estimates.
 - A vulnerability exception now only lets the gate pass a version: secure-it tracks the finding in an issue and fixes
   it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every advisory of its
