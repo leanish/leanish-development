@@ -116,7 +116,7 @@ jobs:
           done
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           # No cache: a publish job installs from the lockfile only.
@@ -206,7 +206,7 @@ jobs:
           printf '%s' "$PART0" "$PART1" "$PART2" "$PART3" | base64 -d > "$TARBALL"
 
       # No registry-url: it would write an .npmrc expecting a token; npm finds the OIDC credentials itself.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
