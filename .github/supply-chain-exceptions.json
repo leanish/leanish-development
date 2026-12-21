@@ -1,20 +1,3 @@
 {
-  "vulnerabilities": [
-    {
-      "id": "GHSA-cf2h-pxjq-68xw",
-      "package": "minimatch",
-      "version": "11.0.1",
-      "paths": ["node_modules/minimatch"],
-      "reason": "only through eslint, a dev dependency that lints this repository's own files; the patterns it compiles come from this repository's eslint config and ESLint's defaults, never from outside input; isaacs/minimatch repository advisory published 2026-11-10 (no reviewed source lists it), 11.0.0 through 11.0.6 affected, fixed in 11.0.7, published 2026-11-10; move the root override to 11.0.8, which fixes GHSA-c859-jr93-m5j4 too, once it's 7 days old (2026-11-18)",
-      "expires": "2026-11-18"
-    },
-    {
-      "id": "GHSA-c859-jr93-m5j4",
-      "package": "minimatch",
-      "version": "11.0.1",
-      "paths": ["node_modules/minimatch"],
-      "reason": "only through eslint, a dev dependency that lints this repository's own files; neither ESLint nor its config array calls minimatch.escape(), the function the advisory is about; isaacs/minimatch repository advisory published 2026-11-11 (no reviewed source lists it), 7.4.0 through 11.0.7 affected, fixed in 11.0.8, published 2026-11-11; move the root override once it's 7 days old (2026-11-18)",
-      "expires": "2026-11-18"
-    }
-  ]
+  "vulnerabilities": []
 }
