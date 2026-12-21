@@ -26,7 +26,7 @@ a different affected package is.
 
 Malware listed by the advisory sources fails, even if it was already present,
 unless only the package's own repository reports it and the code didn't change.
- Exceptions cannot allow malware. This is advisory-based detection,
+Exceptions cannot allow malware. This is advisory-based detection,
 not a scan of package contents for unknown malicious code.
 
 New or changed versions normally wait seven days (configurable); see the
@@ -249,8 +249,8 @@ can't update a repository with a link leading out of it unless the edit removes 
 Each tool reviews its own open PRs on later runs:
 
 - **Someone else changed it:** a push by a person, or a description whose hidden
-  tool-state marker was removed or edited, makes the tool leave that PR alone. Editing the
-  rest of the description doesn't.
+  tool-state marker was removed or edited, makes the tool leave that PR alone. With signed
+  records, so does editing the hidden plan or secure-it's `Tracks` line. Editing the prose doesn't.
 - **The base moved:** the tool recomputes the plan and updates the PR, merging the
   new base or redoing the change if the plan changed. A secure-it PR that tracks an
   issue is updated only as that issue's decision: a different decision waits for the

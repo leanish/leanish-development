@@ -432,11 +432,15 @@ describe("publication", () => {
 
   it("lists the tool's open PRs oldest first, and clears a leftover branch but not one with an open PR", async () => {
     const foreign = ownPr({ number: 4, nodeId: "n4", author: "a-writer", headRef: "secure-it/2026-10-07-lodash" });
-    const github = new FakeGitHub(ownPr({ number: 9, nodeId: "n9" }), ownPr(), ownPr({ number: 3, nodeId: "n3", labels: [], body: "not ours" }), foreign);
+    const github = new FakeGitHub(ownPr({ number: 9, nodeId: "n9" }), ownPr(), ownPr({ number: 3, nodeId: "n3", labels: [], body: "not ours" }), foreign,
+      ownPr({ number: 5, nodeId: "n5", author: "a-writer", headRepo: "someone/widget", headRef: "secure-it/2026-10-07-forked" }),
+      ownPr({ number: 6, nodeId: "n6", author: "a-writer", headRepo: null, headRef: "secure-it/2026-10-07-deleted-fork" }));
     const occupied = new Set<string>();
     expect((await ownOpenPullRequests(github, RULES, "leanish/widget", "main", TOOL_LOGIN, occupied)).map((pr) => pr.number)).toEqual([7, 9]);
     // Someone else's PR on a branch the tool would name isn't the tool's, but its branch stays taken.
     expect(occupied.has("secure-it/2026-10-07-lodash")).toBe(true);
+    // A fork's branch of that name isn't the repository's.
+    expect([...occupied].sort()).toEqual([OWN_BRANCH, "secure-it/2026-10-07-lodash"].sort());
     github.branches.add("secure-it/2026-10-07-vite");
     await clearLeftoverBranch(github, RULES, "leanish/widget", "secure-it/2026-10-07-vite");
     expect(github.branches.has("secure-it/2026-10-07-vite")).toBe(false);

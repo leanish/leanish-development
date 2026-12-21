@@ -23,13 +23,13 @@
   direct-version drift. The configured lockfile must exist; a pure transitive deletion isn't checked.
 - The built-in price table now includes GPT-6.2 Sol for API cost estimates.
 - A vulnerability exception now only lets the gate pass a version: secure-it tracks the finding in an issue and fixes
-  it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every advisory of its
-  package some version fixes, excepted ones included, so it can take a larger move (a major) or none when no version
-  fixes them all; closing its issue keeps secure-it off it while every finding there is dismissed. An excepted
+  it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every reviewed advisory
+  of its package some version fixes, excepted ones included, so it can take a larger move (a major) or none when no
+  version fixes them all; closing its issue keeps secure-it off it while every finding there is dismissed. An excepted
   advisory only the package's own repository publishes is reported in an issue, as any such one, and doesn't trigger a
   fix on its own. Upgrade: live exceptions can produce issues and PRs on the first run.
-- The requirements no longer promise the cooldown warning on every PR taken early: it shows only when the gate's
-  comparison holds a version.
+- The requirements no longer promise the cooldown warning on every PR taken early: it shows when the gate's comparison
+  holds a version, or when a grant covers a version still young.
 - 0.11.0's note that a Maven version already on the base elsewhere isn't held or refused has an exception: a Gradle
   parent probe counts the versions it newly resolves in each configuration, even when they're on the base elsewhere,
   and its decision waits for untrusted ones still inside the wait, or whose publication date can't be read.
@@ -38,21 +38,26 @@
 - The tools no longer keep a publication journal. When a PR's body can't be updated after a push, the tool tries once
   more, then closes the PR while it's still the tool's draft at that head, and a later run recomputes it; the run
   reports an error either way. A `take-early` PR closed this way needs a new authorization while its versions are
-  young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an earlier version left with its body behind its head stays alone until a person closes it.
+  young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an earlier version
+  left with its body behind its head stays alone until a person closes it, and a new PR may open beside it.
 - An advisory only a dependency's own repository publishes no longer fails the gate on code that didn't change: a full
   scan, and a PR that leaves that version as it was, warn about it instead, tagged as malware or not, and its issue
   still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
-  attempt of the old one. The first run after upgrading does that for any such closing made earlier. Each round of the
+  attempt of the old one. The first run after upgrading does that for such closings made earlier, where it can read the
+  issue's record (with signed records, not on issues opened before this). Each round of the
   issue sync makes one more GraphQL request per 100 issues it didn't close itself; if that read fails otherwise, the sync
   fails, and the run defers that repository's fixes.
-- secure-it explains closings: every open issue says that closing it by hand dismisses its findings and a closing by a
-  PR, a commit or a bot doesn't, and a run comments once on each closing it didn't make, saying whether it took it for
-  a dismissal. The first run after upgrading rewrites every open issue once to add that line, and comments on every
-  earlier closing it didn't make, a person's included.
-- A PR is the tools' only when the write token's login opened it, read once per command (one more request per run).
+- secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
+  PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
+  saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
+  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading
+  whose sync settles, in both cases only where it can read the issue's record (with signed records, not on issues
+  opened before this).
+- A PR is the tools' only when the write token's login opened it. The check reads that login once per command (one more
+  request per run).
 - The tools sign what they act on in their PRs: the state line (head, base, adaptations), the PR's branch and base
   branch, the plan the body carries and secure-it's `Tracks` line, with a per-tool key kept in the Keychain
   (`secrets.signing`, default `leanish-<tool>-signing`; 64 lowercase hexadecimal characters, `openssl rand -hex 32`).
