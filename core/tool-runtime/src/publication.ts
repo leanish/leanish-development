@@ -97,9 +97,10 @@ export interface PullRequestContent {
 }
 
 /**
- * The tool's open PRs in the repository, oldest first. `occupied`, when given, gets the branch of every open PR of the
- * listing, the tool's or not: a PR someone else opened from a branch the tool would name keeps that branch taken, so
- * a run picks a suffixed one instead of meeting it (`clearLeftoverBranch` refuses an open PR's branch).
+ * The tool's open PRs in the repository, oldest first. `occupied`, when given, gets the branch of every open PR from the
+ * repository itself, the tool's or not: a PR someone else opened from a branch the tool would name keeps that branch
+ * taken, so a run picks a suffixed one instead of meeting it (`clearLeftoverBranch` refuses an open PR's branch). A
+ * fork's branch takes no name here.
  */
 export async function ownOpenPullRequests(
   github: GitHubClient,
@@ -110,7 +111,9 @@ export async function ownOpenPullRequests(
   occupied?: Set<string>,
 ): Promise<GitHubPullRequest[]> {
   const open = await github.listOpenPullRequests({ repo });
-  for (const pr of open) occupied?.add(pr.headRef);
+  for (const pr of open) {
+    if (pr.headRepo?.toLowerCase() === repo.toLowerCase()) occupied?.add(pr.headRef);
+  }
   return open.filter((pr) => isOwnPullRequest(rules, pr, repo, base, login)).sort((a, b) => a.number - b.number);
 }
 

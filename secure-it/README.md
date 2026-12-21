@@ -50,12 +50,14 @@ Issues don't change subject: when a decision changes (another version, another g
 first, then closes the old one as superseded by it. Once a complete scan sees none of an issue's findings, it closes
 as resolved; while its subject still has some, the issue stays open and records as absent those the scan no longer
 sees. A vulnerability exception only lets the gate pass a version: secure-it tracks and fixes the finding like any
-other. So a fix covers every advisory of its package some version fixes, excepted ones included, and can take a larger
-move (a major) than the others alone would need, or none, when no version fixes them all. To keep secure-it off an
-excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is dismissed). A scan
-with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves open an issue whose
-subject it no longer finds. It only closes a duplicate issue whose findings the surviving one already tracks, and
-finishes a closing an earlier run recorded. Issue text never selects versions: the code decides. A person's input
+other. So a fix covers every reviewed advisory of its package some version fixes, excepted ones included, and can
+take a larger move (a major) than the others alone would need, or none, when no version fixes them all. An advisory only
+the package's own repository publishes doesn't start a fix, malware aside: the version picked can still have one the current version has,
+while a new one rules a version out. To keep
+secure-it off an excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is
+dismissed). A scan with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves
+open an issue whose subject it no longer finds. It only closes a duplicate issue whose findings the surviving one
+already tracks, and finishes a closing an earlier run recorded. Issue text never selects versions: the code decides. A person's input
 changes two things: closing an issue [dismisses its findings](#dismissing-findings), and a `take-early` label lets a
 waiting decision run early. Issue labels match ignoring case, as on GitHub: a `Take-Early` label made by hand counts,
 and so does the tool's own issue label in whatever casing the repository has it. Editing the issue's description isn't
@@ -87,10 +89,10 @@ decision carries on as above, except one a person pushed to: the run leaves it a
 dismiss findings after such a closing, reopen the issue and close it by hand. Automation using a person's token closes
 as that person, so its closing does dismiss ([known limitation](../docs/coverage-gaps.md#limits)).
 
-Every open issue says so before its findings, and a run comments once on each closing it didn't make, after its issues
+An issue's text says so before its findings, and a run comments once on each closing it didn't make, after its issues
 are in line. For a person's closing it lists the findings dismissed, says this doesn't change what the gate checks or
-close an open PR, and that reopening the issue undoes this dismissal. For any other closing it says it isn't a dismissal, names the issues that
-track the findings now, if any, and how to dismiss them. Reopening an issue and closing it again gets a new comment. The
+close an open PR, and that reopening the issue undoes this dismissal. For any other closing it says it isn't a dismissal, and names the open
+issues that track any of its findings now, or says how to dismiss them while some are still present. Reopening an issue and closing it again gets a new comment. The
 comment goes before the record that it was made, so a failure between the two never skips it; one that fails is noted
 in the report and tried again on the next run. If the comment is made but not recorded (its answer is lost, or the
 record write fails) and GitHub's comment listing doesn't show it yet on the next try, it can appear twice.
