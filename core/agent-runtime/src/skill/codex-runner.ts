@@ -1,5 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-runner.ts at c6282df; see PROVENANCE.md.
-// Local changes: the access comment says write agents can't write git metadata (they never could here); two helpers exported for the Claude Code runner.
+// Local changes: the access comment says write agents can't write git metadata (they never could here); two helpers exported for the Claude Code runner;
+// the prompt carries the entrypoint's SKILL.md.
 import { lstat, mkdir } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
@@ -15,9 +16,9 @@ import {
 import { commandEnvArgs, githubToolsEnv } from "./codex-command-env.ts";
 import { assertEffortSupported, isCodexModelFamily, parseCodexCatalog, resolveCodexModel } from "./codex-model.ts";
 import { assertAbsolute, assertOutsideDenied, codexPermissionArgs, validateReadRules } from "./codex-permissions.ts";
+import { buildCodexPrompt } from "./codex-prompt.ts";
 import { readQuotaBaseline } from "./codex-quota-baseline.ts";
 import { CodexUsageMeter } from "./codex-usage-meter.ts";
-import { buildSlashCommandPrompt } from "./slash-command-prompt.ts";
 import { scrubbedProcessEnv, spawnCapture, withoutAmbientCredentials } from "./spawn-capture.ts";
 import { stageSkills, type StagedSkills } from "./stage-skills.ts";
 import type {
@@ -39,7 +40,7 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  *     -c default_permissions="agent-runtime" -c permissions.agent-runtime.… \
  *     -c approval_policy="never" \
  *     [--add-dir <wc-path>] ... [-c model_reasoning_effort=<effort>] \
- *     [--model <model>] "/<entrypoint> <rendered args>"
+ *     [--model <model>] "<the entrypoint's SKILL.md and its input>"
  *
  * Access (`invocation.access`, from the descriptor) picks the permission
  * profile (see `codex-permissions.ts`): `read-only` can read, not write, and
@@ -239,7 +240,7 @@ export class CodexRunner implements CodingAgentRunner {
         for (const root of this.#writableRoots) await mkdir(root, { recursive: true, mode: 0o700 });
       }
       if (this.#loginHome !== undefined) await linkCodexLogin(staged.dir, this.#loginHome);
-      const prompt = buildSlashCommandPrompt(invocation);
+      const prompt = await buildCodexPrompt(invocation, join(staged.dir, "skills", invocation.entrypoint.name, "SKILL.md"));
       const mount = resolveWorkingCopyMount(invocation.workingCopies);
       // Codex discovers staged skills via CODEX_HOME, so it rides on top of
       // the runner's configured env (+ per-invocation target credentials);

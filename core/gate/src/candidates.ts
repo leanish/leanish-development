@@ -133,7 +133,7 @@ export function withProblem(fix: SecurityFix, problem: string): SecurityFix {
   return { ...rest, to: undefined, problem };
 }
 
-/** A version a full scan fails on, with every advisory that fails it. */
+/** A version with a reviewed advisory or malware, excepted or not, and every such advisory. */
 interface FailingVersion {
   readonly pkg: Located;
   malicious: boolean;
@@ -142,8 +142,9 @@ interface FailingVersion {
 }
 
 /**
- * The fix the rule picks for every version a full scan of `head` fails on. A caller that already read `head`'s scan
- * state (`readScanState`, to observe its findings before planning can fail) passes it, so both rest on one snapshot.
+ * The fix the rule picks for every version of `head` with a reviewed advisory or malware, excepted ones included. A
+ * caller that already read `head`'s scan state (`readScanState`, to observe its findings before planning can fail)
+ * passes it, so both rest on one snapshot.
  */
 export async function securityCandidates(head: Tree, env: GateEnvironment, gradle: GradleInputs = {}, scanned?: ScanState): Promise<SecurityCandidates> {
   const state = scanned ?? await readScanState(head, env, gradle);

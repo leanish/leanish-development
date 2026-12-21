@@ -14,10 +14,12 @@ const ASK_FILE = `---
 name: ask
 description: Test
 inputSchema: { type: object }
-outputSchema: { type: object }
+outputSchema: { type: object, required: [answer] }
 ---
 
 # ask
+
+Answer the question from the code.
 `;
 
 async function makeAskSkill(): Promise<LoadedSkill> {
@@ -80,6 +82,25 @@ describe("CodexRunner (against a stub binary)", () => {
     // The canonical suppression flags appear in argv.
     expect(record).toMatch(
       /ARGS=exec --ignore-user-config -c project_doc_max_bytes=0 -c allow_login_shell=false -c features.shell_snapshot=false /,
+    );
+  });
+
+  it("gives Codex the entrypoint's whole SKILL.md, then its input", async () => {
+    const recordFile = join(await mkdtemp(join(tmpdir(), "codex-record-")), "record.txt");
+    const runner = new CodexRunner({ bin: await makeFakeBin(recordFile) });
+    await runner.run({
+      entrypoint: askSkill,
+      supportSkills: [],
+      renderedArguments: "question: What does X do?",
+      workingCopies: [],
+    });
+    const record = await readFile(recordFile, "utf8");
+    const codexHome = /CODEX_HOME=(.+)/.exec(record)?.[1] ?? "";
+    // The whole file: the answer's schema is in its frontmatter.
+    expect(record).toContain(
+      `Do the task this skill describes, and answer in the format it defines.\n\n` +
+        `<skill>\n<name>ask</name>\n<path>${codexHome}/skills/ask/SKILL.md</path>\n${ASK_FILE.trim()}\n</skill>\n\n` +
+        `The skill's input:\n\nquestion: What does X do?\n`,
     );
   });
 
