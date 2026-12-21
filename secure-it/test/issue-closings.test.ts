@@ -25,4 +25,10 @@ describe("closingNotices", () => {
     const listed = notice!.body.match(/npm package-/g)!.length;
     expect(notice!.body).toContain(`, and ${900 - listed} more this issue tracks.`);
   });
+
+  it("counts a finding too long to list instead of saying there are more", () => {
+    const [finding] = findings(1);
+    const [notice] = closingNotices([closedByHand([{ ...finding!, ids: Array.from({ length: 2_000 }, (_, id) => `GHSA-${id}-xxxxxxxxxxxx`) }])]);
+    expect(notice!.body).toContain("dismissal of these findings: 1 finding too long to list here.");
+  });
 });

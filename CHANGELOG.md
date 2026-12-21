@@ -46,14 +46,15 @@
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
-  attempt of the old one. The first run after upgrading does that for any such closing made earlier. Each round of the
+  attempt of the old one. The first run after upgrading does that for such closings made earlier, where it can read the
+  issue's record (with signed records, not on issues opened before this). Each round of the
   issue sync makes one more GraphQL request per 100 issues it didn't close itself; if that read fails otherwise, the sync
   fails, and the run defers that repository's fixes.
-- secure-it explains closings: every open issue says that closing it by hand dismisses its findings and a closing by a
-  PR, a commit or a bot doesn't, and a run comments once on each closing it didn't make, saying whether it took it for
-  a dismissal. The first run after upgrading adds that line to the open issues it still updates, and comments on the
-  earlier closings it didn't make, a person's included, in both cases only where it can read the issue's record (with
-  signed records, not on issues opened before this).
+- secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
+  PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
+  saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
+  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading,
+  in both cases only where it can read the issue's record (with signed records, not on issues opened before this).
 - A PR is the tools' only when the write token's login opened it. The check reads that login once per command (one more
   request per run).
 - The tools sign what they act on in their PRs: the state line (head, base, adaptations), the PR's branch and base

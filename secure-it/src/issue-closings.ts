@@ -54,10 +54,10 @@ function dismissal(record: IssueRecord): string {
 function noDismissal(record: IssueRecord, successors: ReadonlyArray<number>): string {
   const issues = successors.map((number) => `#${number}`).join(", ");
   const next = successors.length > 0
-    ? `${issues} ${successors.length === 1 ? "tracks" : "track"} them now; to dismiss them, close ${successors.length === 1 ? "it" : "those"} by hand.`
+    ? `${issues} now ${successors.length === 1 ? "tracks" : "track"} findings this one had; to dismiss those, close ${successors.length === 1 ? "it" : "them"} by hand.`
     : presentFindings(record).length > 0
       ? "To dismiss them, reopen this issue and close it by hand."
-      : "None is still present, so there's nothing to dismiss.";
+      : "This issue recorded each of them as gone, and no open issue tracks them now.";
   return [
     "secure-it doesn't take this closing for a dismissal: GitHub doesn't show a person closing it by hand. A PR, a commit, automation, or a closer the token can't see may have closed it.",
     "It holds none of its findings back.",
@@ -75,12 +75,14 @@ function successorsOf(record: IssueRecord, tracked: ReadonlyArray<TrackedIssue>)
     .sort((a, b) => a - b);
 }
 
-/** Room for the listed findings, well under a comment's limit (65,536 characters). */
+/** Room for the listed findings, well under a comment's limit (65,536 characters). One finding alone can exceed it. */
 const MAX_FINDINGS_TEXT = 30_000;
 
 function findingsText(findings: ReadonlyArray<FindingKey>): string {
   const texts = findings.map((finding) => literal(`${finding.ecosystem} ${finding.name} ${finding.ids.join(", ")}`));
   let length = 0;
   const cut = texts.findIndex((text) => (length += text.length + 2) > MAX_FINDINGS_TEXT);
-  return cut === -1 ? texts.join(", ") : [...texts.slice(0, cut), `and ${texts.length - cut} more this issue tracks`].join(", ");
+  if (cut === -1) return texts.join(", ");
+  if (cut === 0) return `${texts.length} ${texts.length === 1 ? "finding" : "findings"} too long to list here`;
+  return [...texts.slice(0, cut), `and ${texts.length - cut} more this issue tracks`].join(", ");
 }

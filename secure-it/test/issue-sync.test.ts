@@ -369,7 +369,7 @@ describe("syncIssues", () => {
       const [comment, ...more] = commentsOn(issues, 1);
       expect(more).toEqual([]);
       expect(comment).toContain("secure-it doesn't take this closing for a dismissal: GitHub doesn't show a person closing it by hand.");
-      expect(comment).toContain("#2 tracks them now; to dismiss them, close it by hand.");
+      expect(comment).toContain("#2 now tracks findings this one had; to dismiss those, close it by hand.");
     });
 
     it("names no issue when none tracks the findings, and says how to dismiss them", async () => {
@@ -445,14 +445,14 @@ describe("syncIssues", () => {
       expect(commentsOn(issues, 1)[0]).toContain("secure-it takes this closing for a person's dismissal, but this issue tracks no finding still present, so it covers none.");
     });
 
-    it("says there's nothing to dismiss when a reference closed the issue and its findings are gone", async () => {
+    it("doesn't ask to reopen an issue a reference closed once its findings are gone", async () => {
       const issues = new FakeIssues();
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       issues.closeByReference(1);
       await syncIssues(sync(issues), assessed([], LATER));
       const [comment, ...more] = commentsOn(issues, 1);
       expect(more).toEqual([]);
-      expect(comment).toContain("It holds none of its findings back. None is still present, so there's nothing to dismiss.");
+      expect(comment).toContain("It holds none of its findings back. This issue recorded each of them as gone, and no open issue tracks them now.");
       expect(comment).not.toContain("To dismiss them");
     });
 
@@ -465,7 +465,7 @@ describe("syncIssues", () => {
       issues.closeByReference(1);
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       expect(openNumbers(issues)).toEqual([2]);
-      expect(commentsOn(issues, 1).at(-1)).toContain("It holds none of its findings back. #2 tracks them now; to dismiss them, close it by hand.");
+      expect(commentsOn(issues, 1).at(-1)).toContain("It holds none of its findings back. #2 now tracks findings this one had; to dismiss those, close it by hand.");
     });
 
     it("notes a comment that fails, records nothing, and explains it on a later run", async () => {
