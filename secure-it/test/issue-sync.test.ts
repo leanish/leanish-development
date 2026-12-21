@@ -376,7 +376,8 @@ describe("syncIssues", () => {
       const issues = new FakeIssues();
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       issues.closeByBot(1);
-      await syncIssues(sync(issues), assessed([]));
+      // An incomplete assessment doesn't take the finding for gone, nor open an issue for it.
+      await syncIssues(sync(issues), { ...assessed([]), complete: false });
       expect(openNumbers(issues)).toEqual([]);
       const [comment] = commentsOn(issues, 1);
       expect(comment).toContain("It holds none of its findings back. To dismiss them, reopen this issue and close it by hand.");
@@ -442,6 +443,17 @@ describe("syncIssues", () => {
       issues.setState(1, "closed", "owner");
       await syncIssues(sync(nextRun(issues)), assessed([]));
       expect(commentsOn(issues, 1)[0]).toContain("secure-it takes this closing for a person's dismissal, but this issue tracks no finding still present, so it covers none.");
+    });
+
+    it("says there's nothing to dismiss when a reference closed the issue and its findings are gone", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      issues.closeByReference(1);
+      await syncIssues(sync(issues), assessed([], LATER));
+      const [comment, ...more] = commentsOn(issues, 1);
+      expect(more).toEqual([]);
+      expect(comment).toContain("This issue tracks no finding still present, so there's nothing to dismiss.");
+      expect(comment).not.toContain("To dismiss them");
     });
 
     it("notes a comment that fails, records nothing, and explains it on a later run", async () => {

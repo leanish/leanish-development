@@ -13,7 +13,7 @@ package is the code around them. Setup and operation are in [Adopting the tools]
 - **The tool's PRs** (`own-pr.ts`, `ownership.ts`, `publication.ts`, `branches.ts`):
   - **Recognition:** a PR is the tool's when the write token's login opened it, from one of its branches
     (`<tool>/<date>-<topic>`) of the repository itself, and it carries its body marker (`<!-- leanish:<tool> -->`) or
-    its label (`leanish:<tool>`). The login is read once per command. Publications and updates add the label.
+    its label (`leanish:<tool>`). This check reads the login once per command. Publications and updates add the label.
   - **State:** the body records the head the tool pushed, the base it computed against, and how many times the agent
     adapted it. With `records: signed` (the default) the line carries an HMAC (`record-signature.ts`) with a per-tool
     key only the tool's process holds, over that state, the PR's branch and base branch, the body's first plan block

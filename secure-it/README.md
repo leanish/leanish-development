@@ -50,11 +50,12 @@ Issues don't change subject: when a decision changes (another version, another g
 first, then closes the old one as superseded by it. Once a complete scan sees none of an issue's findings, it closes
 as resolved; while its subject still has some, the issue stays open and records as absent those the scan no longer
 sees. A vulnerability exception only lets the gate pass a version: secure-it tracks and fixes the finding like any
-other. So a fix covers every advisory of its package some version fixes, excepted ones included, and can take a larger
-move (a major) than the others alone would need, or none, when no version fixes them all. To keep secure-it off an
-excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is dismissed). A scan
-with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves open an issue whose
-subject it no longer finds. It only closes a duplicate issue whose findings the surviving one already tracks, and
+other. So a fix covers every reviewed advisory of its package some version fixes, excepted ones included, and can
+take a larger move (a major) than the others alone would need, or none, when no version fixes them all. An advisory only
+the package's own repository publishes doesn't choose the version, so the one picked can still have it. To keep
+secure-it off an excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is
+dismissed). A scan with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves
+open an issue whose subject it no longer finds. It only closes a duplicate issue whose findings the surviving one already tracks, and
 finishes a closing an earlier run recorded. Issue text never selects versions: the code decides. A person's input
 changes two things: closing an issue [dismisses its findings](#dismissing-findings), and a `take-early` label lets a
 waiting decision run early. Issue labels match ignoring case, as on GitHub: a `Take-Early` label made by hand counts,
