@@ -133,7 +133,7 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
   stays under the name of whoever opened it.
 - **PR CI reads use Actions and commit statuses**, so no Checks API permission is required
   ([what review reads](../core/tool-runtime/README.md)).
-- **Tool-run Gradle builds never reuse a daemon.** Every inventory and tool-run wrapper task passes `--no-daemon` (in CI, exported base and working tree), so any daemon it needs is single-use and starts inside the current build's sandbox: a reused daemon keeps the permissions of the sandbox that started it. Agent commands may still start or reuse daemons in the shared `GRADLE_USER_HOME`; tool-run commands never connect to them. The flag is explicit; `GRADLE_OPTS`, `org.gradle.jvmargs` and repository properties are left alone.
+- **Tool-run Gradle builds never reuse a daemon.** Every inventory and tool-run wrapper task passes `--no-daemon` (in CI, exported base and working tree), so any daemon it needs is single-use and starts inside the current build's sandbox: a reused daemon keeps the permissions of the sandbox that started it. Both skills ask their agent for the flag too, but its commands may still start or reuse daemons in the shared `GRADLE_USER_HOME`; tool-run commands never connect to them. The flag is explicit; `GRADLE_OPTS`, `org.gradle.jvmargs` and repository properties are left alone.
 - **Gradle wrapper generation stays in the tool's sandbox.** bump-it runs the wrapper task twice under
   `runSandboxed` with `--no-daemon`, in an exported base commit; the model never generates or edits wrapper files.
   Generated scripts are protected against later agent edits, not compared with official scripts. The selection,

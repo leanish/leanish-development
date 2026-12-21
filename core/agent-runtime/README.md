@@ -5,8 +5,8 @@ What secure-it and bump-it need to run a coding agent, without leanish-developme
 - **Skills:** loading `SKILL.md` entrypoints and support skills, rendering the input as YAML, and reading back the final
   fenced JSON block, both checked against the skill's schemas (`skill/run-skill.ts`, `skill-loader.ts`,
   `input-render.ts`, `output-parse.ts`, `validator.ts`).
-- **Runners:** Codex (`skill/codex-runner.ts`: a staged `CODEX_HOME`, a sandbox profile per access level, the model
-  family resolved from Codex's own catalog) and Claude Code (`claude-code-runner.ts`: inline settings with no user,
+- **Runners:** Codex (`skill/codex-runner.ts`: a staged `CODEX_HOME`, the entrypoint's whole `SKILL.md` in the prompt, a
+  sandbox profile per access level, the model family resolved from Codex's own catalog) and Claude Code (`claude-code-runner.ts`: inline settings with no user,
   project or local ones loaded (an administrator's managed policy still applies), and a required confinement: `sandbox`
   runs every command in Claude Code's sandbox with edits only in the working copies, `restricted` (for hosts without the
   sandbox) keeps only the read tools and refuses write runs; usage and failure reasons from its stream-json events in

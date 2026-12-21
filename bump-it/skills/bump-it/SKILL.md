@@ -140,8 +140,8 @@ Within the files this skill lets you edit:
 
 ## Verify
 
-In every mode, run the repository's relevant checks after your edit. They're part of the job, never optional; report
-any you couldn't run, with why. For each major, read the release notes or changelog of the versions it crosses (the
+In every mode, run the repository's relevant checks after your edit (Gradle with `--no-daemon`). They're part of the
+job, never optional; report any you couldn't run, with why. For each major, read the release notes or changelog of the versions it crosses (the
 package's GitHub releases with `gh`, its CHANGELOG) before your verdict, and link them in it; if you can't read them,
 say so in the verdict rather than asserting nothing needs adapting. npm commands inherit min-release-age and
 min-release-age-exclude from the runner. Use `npm ci --ignore-scripts` when installation is needed: do not write

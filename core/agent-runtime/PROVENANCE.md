@@ -46,9 +46,10 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/codex-login.ts` | `core/runtime/src/skill/codex-login.ts` | copied | — |
 | `src/skill/codex-model.ts` | `core/runtime/src/skill/codex-model.ts` | copied | — |
 | `src/skill/codex-permissions.ts` | `core/runtime/src/skill/codex-permissions.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor; working-copy `.git` pointer files read-only |
+| `src/skill/codex-prompt.ts` | — | new | replaces the source's `slash-command-prompt.ts`, whose `/<skill>` Codex reads as plain text |
 | `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | — |
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
-| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); `writeMountGitDirs` and `shellIsolationEnv` exported for the Claude Code runner |
+| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); `writeMountGitDirs` and `shellIsolationEnv` exported for the Claude Code runner; the prompt comes from `codex-prompt.ts` |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
 | `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
@@ -58,7 +59,6 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | — |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
-| `src/skill/slash-command-prompt.ts` | `core/runtime/src/skill/slash-command-prompt.ts` | copied | — |
 | `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
@@ -91,7 +91,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/codex-rollouts.test.ts` | `core/runtime/test/unit/codex-rollouts.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
 | `test/codex-runner-access.test.ts` | `core/runtime/test/unit/codex-runner-access.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/codex-runner-usage.test.ts` | `core/runtime/test/unit/codex-runner-usage.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
-| `test/codex-runner.test.ts` | `core/runtime/test/unit/codex-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
+| `test/codex-runner.test.ts` | `core/runtime/test/unit/codex-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; covers the prompt |
 | `test/correlation-and-redaction.test.ts` | `core/runtime/test/unit/correlation-and-redaction.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/errors.test.ts` | — | new | — |
 | `test/fixtures/codex-rollout.ts` | `core/runtime/test/fixtures/codex-rollout.ts` | copied | — |

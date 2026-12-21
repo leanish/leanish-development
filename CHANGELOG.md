@@ -83,6 +83,11 @@
 
 - GitHub Actions advisories match both the repository name and the exact action subpath. Findings identify each
   affected action separately, so a fix can update its pins even when a sibling action uses the same release.
+- With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
+  Codex: the agent had to find the skill's file by itself, and a unit where it didn't failed with "missing a fenced-json
+  block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same.
+- bump-it's agent is told to run Gradle with `--no-daemon`, as secure-it's already was. A daemon an earlier run started
+  in another repository can't write in this one, so its checks failed before starting.
 - The tools' agents are told that a Gradle move's locations are configurations, not files: an agent looking for
   `:buildscript.classpath` in the files refused a plugin major whose version is in the settings.
 - A repository advisory range written upper bound first (`< 2.0.0, >= 1.0.0`) now reads as the interval it names,
