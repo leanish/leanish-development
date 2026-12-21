@@ -52,7 +52,7 @@ as resolved; while its subject still has some, the issue stays open and records 
 sees. A vulnerability exception only lets the gate pass a version: secure-it tracks and fixes the finding like any
 other. So a fix covers every reviewed advisory of its package some version fixes, excepted ones included, and can
 take a larger move (a major) than the others alone would need, or none, when no version fixes them all. An advisory only
-the package's own repository publishes doesn't start a fix: the version picked can still have one the current version has,
+the package's own repository publishes doesn't start a fix, malware aside: the version picked can still have one the current version has,
 while a new one rules a version out. To keep
 secure-it off an excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is
 dismissed). A scan with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves

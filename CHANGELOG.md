@@ -53,8 +53,9 @@
 - secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
   PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
   saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
-  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading,
-  in both cases only where it can read the issue's record (with signed records, not on issues opened before this).
+  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading
+  whose sync settles, in both cases only where it can read the issue's record (with signed records, not on issues
+  opened before this).
 - A PR is the tools' only when the write token's login opened it. The check reads that login once per command (one more
   request per run).
 - The tools sign what they act on in their PRs: the state line (head, base, adaptations), the PR's branch and base
