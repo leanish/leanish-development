@@ -16,13 +16,13 @@ describe("closingNotices", () => {
   it("lists every finding a dismissal covers while they fit", () => {
     const [notice] = closingNotices([closedByHand(findings(20))]);
     expect(notice!.body).toContain("npm package-19 ");
-    expect(notice!.body).not.toContain("more this issue lists");
+    expect(notice!.body).not.toContain("more this issue tracks");
   });
 
   it("cuts the list of a large issue to what a comment holds, saying how many it leaves out", () => {
     const [notice] = closingNotices([closedByHand(findings(900))]);
     expect(notice!.body.length).toBeLessThan(MAX_BODY_CHARS);
     const listed = notice!.body.match(/npm package-/g)!.length;
-    expect(notice!.body).toContain(`, and ${900 - listed} more this issue lists.`);
+    expect(notice!.body).toContain(`, and ${900 - listed} more this issue tracks.`);
   });
 });

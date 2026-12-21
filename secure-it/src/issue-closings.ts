@@ -53,14 +53,15 @@ function dismissal(record: IssueRecord): string {
  */
 function noDismissal(record: IssueRecord, successors: ReadonlyArray<number>): string {
   const issues = successors.map((number) => `#${number}`).join(", ");
-  const toDismiss = successors.length === 0
-    ? "To dismiss them, reopen this issue and close it by hand."
-    : `${issues} ${successors.length === 1 ? "tracks" : "track"} them now; to dismiss them, close ${successors.length === 1 ? "it" : "those"} by hand.`;
+  const next = successors.length > 0
+    ? `${issues} ${successors.length === 1 ? "tracks" : "track"} them now; to dismiss them, close ${successors.length === 1 ? "it" : "those"} by hand.`
+    : presentFindings(record).length > 0
+      ? "To dismiss them, reopen this issue and close it by hand."
+      : "None is still present, so there's nothing to dismiss.";
   return [
     "secure-it doesn't take this closing for a dismissal: GitHub doesn't show a person closing it by hand. A PR, a commit, automation, or a closer the token can't see may have closed it.",
-    presentFindings(record).length === 0
-      ? "This issue tracks no finding still present, so there's nothing to dismiss."
-      : `It holds none of its findings back. ${toDismiss}`,
+    "It holds none of its findings back.",
+    next,
   ].join(" ");
 }
 
@@ -74,12 +75,12 @@ function successorsOf(record: IssueRecord, tracked: ReadonlyArray<TrackedIssue>)
     .sort((a, b) => a - b);
 }
 
-/** Room for the listed findings, well under a comment's limit (65,536 characters): the issue itself lists them all. */
+/** Room for the listed findings, well under a comment's limit (65,536 characters). */
 const MAX_FINDINGS_TEXT = 30_000;
 
 function findingsText(findings: ReadonlyArray<FindingKey>): string {
   const texts = findings.map((finding) => literal(`${finding.ecosystem} ${finding.name} ${finding.ids.join(", ")}`));
   let length = 0;
   const cut = texts.findIndex((text) => (length += text.length + 2) > MAX_FINDINGS_TEXT);
-  return cut === -1 ? texts.join(", ") : [...texts.slice(0, cut), `and ${texts.length - cut} more this issue lists`].join(", ");
+  return cut === -1 ? texts.join(", ") : [...texts.slice(0, cut), `and ${texts.length - cut} more this issue tracks`].join(", ");
 }

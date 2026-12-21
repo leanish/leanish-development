@@ -452,8 +452,20 @@ describe("syncIssues", () => {
       await syncIssues(sync(issues), assessed([], LATER));
       const [comment, ...more] = commentsOn(issues, 1);
       expect(more).toEqual([]);
-      expect(comment).toContain("This issue tracks no finding still present, so there's nothing to dismiss.");
+      expect(comment).toContain("It holds none of its findings back. None is still present, so there's nothing to dismiss.");
       expect(comment).not.toContain("To dismiss them");
+    });
+
+    it("names the issue that tracks a finding that was gone and came back", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      issues.closeByReference(1);
+      await syncIssues(sync(issues), assessed([], LATER));
+      issues.setState(1, "open", "owner");
+      issues.closeByReference(1);
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      expect(openNumbers(issues)).toEqual([2]);
+      expect(commentsOn(issues, 1).at(-1)).toContain("It holds none of its findings back. #2 tracks them now; to dismiss them, close it by hand.");
     });
 
     it("notes a comment that fails, records nothing, and explains it on a later run", async () => {

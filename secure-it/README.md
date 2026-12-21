@@ -55,8 +55,8 @@ take a larger move (a major) than the others alone would need, or none, when no 
 the package's own repository publishes doesn't choose the version, so the one picked can still have it. To keep
 secure-it off an excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is
 dismissed). A scan with coverage gaps never takes a finding for gone: it makes no new resolution decision and leaves
-open an issue whose subject it no longer finds. It only closes a duplicate issue whose findings the surviving one already tracks, and
-finishes a closing an earlier run recorded. Issue text never selects versions: the code decides. A person's input
+open an issue whose subject it no longer finds. It only closes a duplicate issue whose findings the surviving one
+already tracks, and finishes a closing an earlier run recorded. Issue text never selects versions: the code decides. A person's input
 changes two things: closing an issue [dismisses its findings](#dismissing-findings), and a `take-early` label lets a
 waiting decision run early. Issue labels match ignoring case, as on GitHub: a `Take-Early` label made by hand counts,
 and so does the tool's own issue label in whatever casing the repository has it. Editing the issue's description isn't
