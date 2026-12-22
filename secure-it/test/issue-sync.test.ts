@@ -475,7 +475,7 @@ describe("syncIssues", () => {
       await syncIssues(sync(issues), assessed([{ subject: { kind: "package", ecosystem: "npm", name: "lib" }, findings: [], status: { kind: "informational" } }]));
       issues.setState(1, "closed", "owner");
       await syncIssues(sync(nextRun(issues)), assessed([]));
-      expect(commentsOn(issues, 1)[0]).toContain("secure-it takes this closing for a person's dismissal, but this issue tracks no finding still present, so it covers none.");
+      expect(commentsOn(issues, 1)[0]).toContain("secure-it takes this closing for a person's dismissal, but this issue no longer tracks any finding, so it covers none.");
     });
 
     it("doesn't ask to reopen an issue a reference closed once its findings are gone", async () => {
@@ -485,7 +485,7 @@ describe("syncIssues", () => {
       await syncIssues(sync(issues), assessed([], LATER));
       const [comment, ...more] = commentsOn(issues, 1);
       expect(more).toEqual([]);
-      expect(comment).toContain("It holds none of its findings back. This issue recorded each of them as gone, and no open issue tracks them now.");
+      expect(comment).toContain("It holds none of its findings back. This issue no longer tracks any of them, and no open issue does.");
       expect(comment).not.toContain("To dismiss them");
     });
 
@@ -851,13 +851,16 @@ describe("syncIssues", () => {
       expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2, #4 now track findings this one had; to dismiss those, close them by hand.")]);
     });
 
-    it("explains a closing whose finding a person already dismissed under its new name", async () => {
+    it.each([
+      ["a person's", (issues: FakeIssues) => issues.setState(1, "closed", "owner"), "but this issue no longer tracks any finding, so it covers none."],
+      ["one no person made", (issues: FakeIssues) => issues.closeByReference(1), "This issue no longer tracks any of them, and no open issue does."],
+    ])("explains a closing (%s) whose finding a person already dismissed under its new name", async (_label, close, said) => {
       const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
       issues.setState(2, "closed", "owner");
       issues.setState(1, "open", "owner");
-      issues.setState(1, "closed", "owner");
+      close(issues);
       await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks"), expect.stringContaining("tracks no finding still present, so it covers none")]);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks"), expect.stringContaining(said)]);
       expect(openTitles(issues)).toEqual([]);
     });
 
