@@ -10,7 +10,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   in OSV (GitHub's reviewed global database for Actions), the repository finding stays and the failure is reported.
   Nothing says then that only the repository reports it, so a full scan fails on it without a valid exception, and a
   PR fails on malware it leaves as it was; the same goes for a reviewed record that can't say whether the version is
-  affected. secure-it's issue still lists such a finding as the package repository's only.
+  affected. secure-it's issue shows such a finding as not confirmed by a reviewed source; malware keeps its own label.
   Failures are reported per package and advisory group, even when the request was shared. Successful drops are
   separate notes: every known and discovered alias is checked, including those known from other versions of the
   same package in the snapshot, and every reviewed record naming the same full
@@ -153,8 +153,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   `take-early` depends on. If confidentiality ever becomes a requirement, a separate private repository for the issues fits best,
   with cross-repository references and permissions checked against the source repository still to work out.
 - **A person using the token's account can look like secure-it closing an issue (secure-it)**: secure-it tells its
-  own closing from a person's by the token's login and the event boundary it recorded with the closing (or, for a
-  closing recorded before boundaries were kept, its notice's time). A person using that same account who closes and
+  own closing from a person's by the token's login and the event boundary it recorded with the closing (for a closing
+  recorded before boundaries were kept, any reopening counts as a person's). A person using that same account who closes and
   reopens the issue after that boundary can be mistaken for reopening it after secure-it closed it. That can retire
   the issue while it's open, or make it count as dismissed once secure-it closes it, so no new issue opens for its
   findings while they're still there. The boundary survives an interrupted run, so the window lasts until a later run

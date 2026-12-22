@@ -105,7 +105,8 @@ the policy fence, so those policies remain the same in head. The files are docum
 
 The tools preserve this policy and its exceptions, except that a PR moving
 versions removes the exceptions it leaves unused
-([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson)).
+([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson));
+secure-it's floor-removal PRs don't.
 bump-it never raises floors;
 secure-it removes only the exact security floors in a jointly verified
 [floor-removal plan](../secure-it/README.md#removing-redundant-security-floors).

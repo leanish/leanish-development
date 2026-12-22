@@ -94,7 +94,7 @@ export class FakeIssues implements GitHubIssues {
     return new Map(numbers.filter((number) => !this.#converted.has(number) && !this.#gone.has(number)).map((number) => {
       const closed = (this.events.get(number) ?? []).filter((event) => event.event === "closed").at(-1);
       if (closed === undefined) throw new GitHubApiError("latestClosings", "malformed closing history");
-      return [number, { id: `CE_${closed.id}`, byPerson: !this.#closedByNoPerson.has(number) }];
+      return [number, { byPerson: !this.#closedByNoPerson.has(number) }];
     }));
   }
 
