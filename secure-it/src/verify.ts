@@ -90,7 +90,7 @@ export async function verifyPlan(inputs: VerifyInputs): Promise<string[]> {
   const problems: string[] = [];
 
   const pins = pinsOf(plan);
-  // A floor removal moves no version, so it leaves no exception unused: its file stays as the base has it.
+  // A floor removal isn't cleaned up after, even if a transitive version moves with it: the file stays as the base has it.
   const cleanup = plan.kind === "floor-removal" ? undefined : await admittedCleanup(inputs.changedFiles, base, head, gradle, env);
   const fenced = await policyFence(inputs.changedFiles, pins, base, head, cleanup);
   if (fenced.length > 0) return fenced;

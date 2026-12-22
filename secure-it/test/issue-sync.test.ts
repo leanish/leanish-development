@@ -140,6 +140,9 @@ describe("syncIssues", () => {
     expect(recordOf(issues.issues.get(1)!.body, SEAL)?.pendingClose).toMatchObject({ reason: "superseded", successors: [2] });
     expect(issues.comments.get(1)).toHaveLength(1);
     expect(issues.comments.get(1)![0]!.body).toContain("superseded by #2");
+    // A later run has nothing to add about its own closing.
+    await syncIssues(sync(issues), assessed([waiting("lib", "1.0.2")], LATER));
+    expect(issues.comments.get(1)).toHaveLength(1);
   });
 
   it.each([
