@@ -221,8 +221,9 @@ that rewrites a lockfile. Never lower/unset the window or add exclusions of your
     declaration that is a recorded floor keeps the floor rules above.
   - A version or catalog entry can feed other declarations too, of another dependency or of this one in configurations
     not listed. Narrow the edit so that only the listed declarations change.
-  - When one of those declarations itself also reaches a configuration that no `gradle-declared` move of this
-    dependency lists (a `gradle-floor` move doesn't count), answer `cannot-apply`.
+  - When one of those declarations itself also reaches an inventoried configuration that no `gradle-declared` move of
+    this dependency lists (a `gradle-floor` move doesn't count), answer `cannot-apply`. The inventory holds the
+    configurations that Gradle resolves, so one that others only extend, like `implementation`, doesn't count either.
   - A name `<id>:<id>.gradle.plugin` is a plugin, declared by its id.
 - `gradle-floor`: a transitive dependency, or one a plugin declares (no file of the repository declares it, so leave
   the plugin's own declaration alone: yours goes next to it). In each configuration of `locations`
