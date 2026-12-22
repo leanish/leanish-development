@@ -126,6 +126,22 @@ describe("comparison policy", () => {
     ]);
   });
 
+  it("excuses a finding any of its exceptions covers, whatever their order", () => {
+    const name = "acme/tools/setup";
+    const snap = new Snapshot(new Map([[`GitHub Actions|${name}|1.0.0`, [advisory("GHSA-a")]]]), [], new Date(0));
+    const head: Located[] = [{ ecosystem: "GitHub Actions", name, version: "1.0.0", locations: [".github/workflows/ci.yml"] }];
+    const entry = { id: "GHSA-a", version: "1.0.0", paths: [".github/workflows/ci.yml"], reason: "not reachable" };
+    const expired = { ...entry, package: "acme/tools", expires: "2026-10-05" };
+    const valid = { ...entry, package: name, expires: "2026-12-31" };
+    for (const vulnerabilities of [[expired, valid], [valid, expired]]) {
+      expect(verdict([], head, snap, parseExceptions({ vulnerabilities })).failures).toEqual([]);
+    }
+    // None covers it: the first one's reason shows.
+    expect(verdict([], head, snap, parseExceptions({ vulnerabilities: [expired, { ...valid, paths: [".github/workflows/other.yml"] }] })).failures).toEqual([
+      `new: ${name}@1.0.0: GHSA-a: its exception expired on 2026-10-05`,
+    ]);
+  });
+
   it("never lets an exception cover malware, even under a GHSA id tagged CWE-506", () => {
     const snap = snapshot({ "hijacked@0.7.29": [advisory("GHSA-m", [], { malicious: true })] });
     const excepted = parseExceptions({

@@ -14,7 +14,7 @@
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
   in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
   file verification admits; entries already unused, still covering a copy, or expired but still covering a version
-  stay, and nothing is removed when either side's inventory is incomplete.
+  stay, and nothing is removed when either side's inventory is incomplete, which the run's log says.
 
 ### Changed
 
@@ -42,7 +42,10 @@
   left with its body behind its head stays alone until a person closes it, and a new PR may open beside it.
 - An advisory only a dependency's own repository publishes no longer fails the gate on code that didn't change: a full
   scan, and a PR that leaves that version as it was, warn about it instead, tagged as malware or not, and its issue
-  still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location.
+  still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location. When
+  the advisory isn't tagged as malware and its reviewed record puts the version among the affected ones, it counts as
+  reviewed even if OSV-Scanner doesn't report it: a full scan fails without a valid exception, and secure-it considers it
+  when planning fixes.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
@@ -75,14 +78,17 @@
   upgrading (a later run opens new ones for what they tracked; closing them migrates nothing), and dismissals recorded
   in closed ones no longer count.
 - The gate no longer helps with the rename of `ownPackages` to `trustedPackages`: a config with the old name still fails,
-  now as an unknown field without saying to rename it, and a PR making the rename compares against the default Gradle builds, and the lockfiles head
-  selects plus the default ones. A repository still on it should
+  now as an unknown field without saying to rename it. In a PR making the rename, the base is read with the default Gradle
+  builds, and with the lockfiles head selects plus the default ones. A repository still on the old name should
   [rename it on 0.11.1](docs/releasing.md#trustedpackages-migration) first.
 
 ### Fixed
 
 - GitHub Actions advisories match both the repository name and the exact action subpath. Findings identify each
-  affected action separately, so a fix can update its pins even when a sibling action uses the same release.
+  affected action separately, so a fix can update its pins even when a sibling action uses the same release. An exception
+  or a `compatibleLines` entry naming the repository covers all its actions, and one naming a subpath only that one.
+- When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
+  only the first one counted, so an expired one listed before a valid one still failed.
 - With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
   Codex: the agent had to find the skill's file by itself, and a unit where it didn't failed with "missing a fenced-json
   block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same.

@@ -138,19 +138,27 @@ export function isIsoDate(value: string): boolean {
 
 /**
  * Why `finding` still fails under the exceptions, or undefined when an
- * unexpired exception covers it at every location. No exception covers malware.
+ * unexpired exception covers it at every location. Any entry that does is
+ * enough, in any order. No exception covers malware.
  */
 export function unexcusedProblem(finding: Finding, exceptions: Exceptions, snapshot: Snapshot, today: string): string | undefined {
   const label = `${finding.name}@${finding.version}: ${finding.advisory}`;
   if (finding.malicious) return `${label} is a known-malicious package (no exception can cover it)`;
-  const exception = exceptions.vulnerabilities.find(
-    (entry) =>
-      (entry.ecosystem === undefined || entry.ecosystem === finding.ecosystem) &&
-      matchesPackageName(entry.package, finding) &&
-      entry.version === finding.version &&
-      snapshot.group(entry.id) === finding.advisory,
-  );
-  if (exception === undefined) return `${label} has no exception`;
+  const problems = exceptions.vulnerabilities
+    .filter(
+      (entry) =>
+        (entry.ecosystem === undefined || entry.ecosystem === finding.ecosystem) &&
+        matchesPackageName(entry.package, finding) &&
+        entry.version === finding.version &&
+        snapshot.group(entry.id) === finding.advisory,
+    )
+    .map((entry) => exceptionProblem(entry, finding, label, today));
+  if (problems.length === 0) return `${label} has no exception`;
+  return problems.includes(undefined) ? undefined : problems[0];
+}
+
+/** Why `exception`, which names `finding`, doesn't excuse it; undefined when it does. */
+function exceptionProblem(exception: VulnerabilityException, finding: Finding, label: string, today: string): string | undefined {
   if (exception.expires < today) return `${label}: its exception expired on ${exception.expires}`;
   const uncovered = finding.locations.filter((location) => !exception.paths.includes(location));
   if (uncovered.length > 0) return `${label} at ${uncovered.join(", ")} isn't covered by its exception's paths`;

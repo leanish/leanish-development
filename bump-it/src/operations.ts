@@ -194,6 +194,7 @@ export async function verify(execution: Execution, computed: Computed, toolWritt
   let head = await deps.trees.commit(context.workingCopy, candidate);
   let gradle = { base: computed.gradle, head: await inventories.ofCommit(head) };
   const cleaned = await writeExceptionsCleanup(computed.base, head, gradle, env, (text) => deps.writeFile(context.workingCopy, EXCEPTIONS_PATH, text));
+  if (cleaned.skipped !== undefined) context.logger.warn("bump-it: unused exceptions weren't looked for", { why: cleaned.skipped });
   if (cleaned.wrote) {
     // The verified snapshot is the one with the file written, its own inventory included: a build may read any file.
     candidate = await deps.snapshot(context.workingCopy);
