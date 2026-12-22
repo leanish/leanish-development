@@ -85,8 +85,9 @@ export async function selectRemovals(
 async function checkRemoval(floors: ReadonlyArray<Floor>, probe: (floors: ReadonlyArray<Floor>) => Promise<RemovalProbe>): Promise<{ result?: RemovalProbe; problems: string[] }> {
   try {
     const result = await probe(floors);
-    const problems = [...result.problems, ...floors.flatMap((floor) => floorFindings(floor, result.findings)
-      .map((finding) => `without it, ${floor.package}@${finding.version} can be resolved, which has ${finding.advisory}`))];
+    // Two snapshots can report the same finding.
+    const problems = [...new Set([...result.problems, ...floors.flatMap((floor) => floorFindings(floor, result.findings)
+      .map((finding) => `without it, ${floor.package}@${finding.version} can be resolved, which has ${finding.advisory}`))])];
     return { result, problems };
   } catch (err) {
     return { problems: [err instanceof Error ? err.message : String(err)] };

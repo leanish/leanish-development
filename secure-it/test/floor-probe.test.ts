@@ -29,17 +29,21 @@ const NEW_LOCK = JSON.stringify({ lockfileVersion: 3, packages: { "": { dependen
 
 const lockWith = (lib: string, parent: object = {}): string => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.2.0", ...parent }, "node_modules/lib": { version: lib } } });
 
-async function fixture(options: { unlocked?: string; shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
+async function fixture(options: { unlocked?: string; shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean; otherLock?: string } = {}) {
   const dir = await mkdtemp(join(process.cwd(), ".floor-probe-"));
   dirs.push(dir);
   const lock = options.shrinkwrap ? "npm-shrinkwrap.json" : "package-lock.json";
   const alternate = options.shrinkwrap ? "package-lock.json" : "npm-shrinkwrap.json";
   const data: Record<string, string> = {
     [FLOORS_PATH]: JSON.stringify({ floors: [raw] }), "package.json": JSON.stringify({ scripts: { test: "vitest" }, dependencies: { parent: "^1.0.0" }, overrides: { lib: "2.0.0" } }),
-    [lock]: JSON.stringify({ packages: { "node_modules/lib": { version: "2.0.0" } } }),
-    ".github/supply-chain.json": JSON.stringify({ npm: { lockfiles: [lock] } }),
+    [lock]: JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/lib": { version: "2.0.0" } } }),
+    ".github/supply-chain.json": JSON.stringify({ npm: { lockfiles: [lock, ...options.otherLock === undefined ? [] : ["tools/package-lock.json"]] } }),
   };
   await mkdir(join(dir, ".github"));
+  if (options.otherLock !== undefined) {
+    data["tools/package-lock.json"] = options.otherLock;
+    await mkdir(join(dir, "tools"));
+  }
   for (const [path, text] of Object.entries(data)) {
     if (!(options.missingLock && path === lock)) await writeFile(join(dir, path), text);
   }
@@ -89,7 +93,7 @@ describe("sandboxed npm floor proof on the base's lock and without it", () => {
     expect([...result.files.keys()].sort()).toEqual([FLOORS_PATH, f.lock, "package.json"].sort());
     expect(result.files.get(f.lock)).toBe(NEW_LOCK);
     expect(JSON.parse(result.files.get(FLOORS_PATH)!)).toEqual({ floors: [] });
-    expect(takeSnapshot).toHaveBeenCalledOnce();
+    expect(takeSnapshot).toHaveBeenCalledTimes(2);
     expect(vi.mocked(takeSnapshot).mock.calls[0]?.[0]).toEqual(expect.arrayContaining([expect.objectContaining({ name: "lib", version: "2.1.0" })]));
     expect(unlockedGradle).toHaveBeenCalledOnce();
     expect(result.problems).toEqual([]);
@@ -105,6 +109,62 @@ describe("sandboxed npm floor proof on the base's lock and without it", () => {
     const { plan, notes } = await selectRemovals(floors, async () => result, (text) => text);
     expect(plan).toBeUndefined();
     expect(notes).toEqual(["lib in package.json: floor retained (without it, lib@2.0.5 can be resolved, which has CVE-2026-12345)"]);
+  });
+  describe("a finding only the resolution without the lock has", () => {
+    const affected = (name: string, version: string, id: string) => async (packages: Parameters<typeof takeSnapshot>[0]) =>
+      new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), pkg.name === name && pkg.version === version
+        ? [{ id, ids: [id], source: "osv" as const, malicious: false, summary: undefined, severity: undefined }] : []])), [], new Date());
+    it.each([
+      ["the floor's own package, under an advisory the floor doesn't record", "lib", "2.0.5", "CVE-2026-99999"],
+      ["another package", "parent", "1.2.0", "CVE-2026-77777"],
+    ])("keeps the floor for %s", async (_, name, version, id) => {
+      const f = await fixture({ unlocked: lockWith("2.0.5") });
+      const judged = affected(name, version, id);
+      vi.mocked(takeSnapshot).mockImplementationOnce(judged).mockImplementationOnce(judged);
+      const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+      expect(result.problems).toEqual([expect.stringContaining(`npm without the lockfile: new: ${name}@${version}: ${id}`)]);
+      const { plan } = await selectRemovals(floors, async () => result, (text) => text);
+      expect(plan).toBeUndefined();
+    });
+    it("keeps the floor for its own advisory when only the second snapshot reports it", async () => {
+      const f = await fixture({ unlocked: lockWith("2.0.5") });
+      const none = affected("none", "0.0.0", "none");
+      vi.mocked(takeSnapshot).mockImplementationOnce(none).mockImplementationOnce(affected("lib", "2.0.5", "CVE-2026-12345"));
+      const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+      expect(result.problems).toEqual([]);
+      const { plan, notes } = await selectRemovals(floors, async () => result, (text) => text);
+      expect(plan).toBeUndefined();
+      expect(notes).toEqual(["lib in package.json: floor retained (without it, lib@2.0.5 can be resolved, which has CVE-2026-12345)"]);
+    });
+    it("looks up every configured npm package, unchanged ones included, on both sides", async () => {
+      const untouched = JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/untouched": { version: "1.0.0" } } });
+      const f = await fixture({ otherLock: untouched });
+      await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+      const asked = vi.mocked(takeSnapshot).mock.calls[1]![0].map((pkg) => `${pkg.name}@${pkg.version}`);
+      expect(asked.sort()).toEqual(["lib@2.0.0", "lib@2.1.0", "parent@1.2.0", "untouched@1.0.0", "untouched@1.0.0"]);
+    });
+    it("isn't looked for when the floor's own advisory already keeps it", async () => {
+      const f = await fixture({ unlocked: lockWith("2.0.5") });
+      vi.mocked(takeSnapshot).mockImplementationOnce(affected("lib", "2.0.5", "CVE-2026-12345"));
+      expect((await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run)).findings).toHaveLength(1);
+      expect(takeSnapshot).toHaveBeenCalledOnce();
+    });
+    it("keeps the floor for a finding the base has on another version, which the gate would let the new one inherit", async () => {
+      const f = await fixture({ otherLock: JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/parent": { version: "1.1.0" } } }) });
+      vi.mocked(takeSnapshot).mockImplementationOnce(affected("none", "0.0.0", "none")).mockImplementationOnce(async (packages) =>
+        new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), pkg.name === "parent"
+          ? [{ id: "CVE-2026-77777", ids: ["CVE-2026-77777"], source: "osv" as const, malicious: false, summary: undefined, severity: undefined }] : []])), [], new Date()));
+      expect((await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run)).problems).toEqual([expect.stringContaining("npm without the lockfile: new: parent@1.2.0: CVE-2026-77777")]);
+    });
+    it.each([
+      ["in the same lockfile", "2.0.0", {}],
+      ["in another configured lockfile", "2.0.5", { otherLock: lockWith("2.0.5") }],
+    ])("doesn't keep the floor for a finding on a version the base already has %s", async (_, version, options) => {
+      const f = await fixture({ ...options, unlocked: lockWith(version) });
+      const judged = affected("lib", version, "CVE-2026-99999");
+      vi.mocked(takeSnapshot).mockImplementationOnce(judged).mockImplementationOnce(judged);
+      expect((await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run)).problems).toEqual([]);
+    });
   });
   it("keeps the floor when the resolution without the lock doesn't record what a package bundles", async () => {
     const f = await fixture({ unlocked: lockWith("2.1.0", { bundleDependencies: ["lib"] }) });

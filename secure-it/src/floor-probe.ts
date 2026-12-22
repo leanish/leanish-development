@@ -3,11 +3,13 @@ import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { ActionsGitHub } from "@leanish/gate/actions-github";
-import { findingsOf } from "@leanish/gate/findings";
+import { compareFindings, type Finding, findingsOf } from "@leanish/gate/findings";
 import { type Floor, FLOORS_PATH, overrideAt } from "@leanish/gate/floors";
-import { type GateEnvironment, inventoryProblems, readSettings, snapshotOptions, treeSources } from "@leanish/gate/gate";
+import { type GateEnvironment, inventoryProblems, readSettings, type Settings, snapshotOptions, treeSources } from "@leanish/gate/gate";
 import { located, type NpmLockfile, readInventory } from "@leanish/gate/inventory";
 import { bundleProblems, lockedPackages } from "@leanish/gate/npm-lock";
+import { versionKey } from "@leanish/gate/package-version";
+import { comparisonVerdict } from "@leanish/gate/policy";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import { type Tree, workingTree } from "@leanish/gate/tree";
@@ -18,7 +20,7 @@ import { requireNpmExcludes } from "@leanish/tool-runtime/npm-version";
 import { runSandboxed } from "@leanish/tool-runtime/sandboxed";
 
 import { unlockedGradle } from "./floor-gradle.ts";
-import { type RemovalProbe, withoutFloorRecords, withoutOverrides } from "./floor-removal.ts";
+import { floorFindings, type RemovalProbe, withoutFloorRecords, withoutOverrides } from "./floor-removal.ts";
 
 export async function probeOnBase(context: ToolRunContext, base: Tree, floors: ReadonlyArray<Floor>, env: GateEnvironment): Promise<RemovalProbe> {
   const copy = await exportCommit(context.workingCopy, base.id);
@@ -68,13 +70,46 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
   for (const [path, expected] of files) {
     if (await scratch.read(path) !== expected) throw new Error(`${path}: the unlocked build changed the computed npm/floor bytes`);
   }
-  const { config } = await readSettings(base);
+  const settings = await readSettings(base);
+  const { config } = settings;
   const published = await readInventory(scratch, { ...sources, gradleBuilds: floors.some((floor) => floor.ecosystem === "Maven") ? sources.gradleBuilds : [] }, { gradle });
-  const inventory = { ...published, npm: [...published.npm, ...unlocked] };
+  const inventory = { ...published, npm: [...published.npm, ...unlocked.map((lock) => ({ ...lock, path: `${lock.path} resolved from scratch` }))] };
   const problems = inventoryProblems(inventory, config);
   const packages = located(inventory).filter((pkg) => floors.some((floor) => floor.ecosystem === pkg.ecosystem && floor.package === pkg.name));
   const snapshot = await takeSnapshot(packages, snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)));
-  return { files, findings: findingsOf(packages, snapshot), problems: [...problems, ...snapshot.gaps] };
+  const findings = findingsOf(packages, snapshot);
+  const incomplete = [...problems, ...snapshot.gaps];
+  // Already enough to keep a floor: the wider lookup couldn't change that.
+  if (incomplete.length > 0 || floors.some((floor) => floorFindings(floor, findings).length > 0)) return { files, findings, problems: incomplete };
+  const judged = await judgeUnlocked(base, sources.lockfiles, unlocked, floors, settings, env);
+  return { files, findings: [...findings, ...judged.recorded], problems: judged.problems };
+}
+
+/**
+ * The resolutions without a lock aren't published, but the next one from scratch would bring what they have. `problems`:
+ * the findings without an exception, of any package, on a version the base doesn't have, and what the gate's comparison
+ * would fail on the others (advisories only: sources, publishers and the cooldown are judged on what's published). The
+ * gate lets a new version inherit the base's findings; here it inherits nothing, which at worst keeps a floor. `recorded`: those under a removed floor's own advisories, which the
+ * selection matches to their floor; this snapshot can report one the probe's own didn't. This snapshot's coverage gaps
+ * don't count, as in the gate's comparison; the probe's own, about the floors' packages, do.
+ */
+async function judgeUnlocked(
+  base: Tree, lockfiles: ReadonlyArray<string>, unlocked: ReadonlyArray<NpmLockfile>, floors: ReadonlyArray<Floor>, settings: Settings, env: GateEnvironment,
+): Promise<{ readonly recorded: ReadonlyArray<Finding>; readonly problems: ReadonlyArray<string> }> {
+  if (unlocked.length === 0) return { recorded: [], problems: [] };
+  const before = await readInventory(base, { lockfiles, gradleBuilds: [] });
+  const after = { ...before, npm: before.npm.map((lock) => unlocked.find((fresh) => fresh.path === lock.path) ?? lock) };
+  const [basePackages, packages] = [located(before), located(after)];
+  const snapshot = await takeSnapshot([...basePackages, ...packages], snapshotOptions(settings.config, env, new ActionsGitHub(env.fetch, env.githubToken)));
+  const isRecorded = (finding: Finding) => floors.some((floor) => floorFindings(floor, [finding]).length > 0);
+  const findings = findingsOf(packages, snapshot);
+  const others = findings.filter((finding) => !isRecorded(finding));
+  const baseVersions = new Set(basePackages.map(versionKey));
+  const onBase = (finding: Finding) => baseVersions.has(versionKey(finding));
+  const failuresOf = (baseline: ReadonlyArray<Finding>, judged: ReadonlyArray<Finding>) =>
+    comparisonVerdict(compareFindings(baseline, judged), settings.exceptions, snapshot, env.now().toISOString().slice(0, 10)).failures;
+  const failures = [...failuresOf([], others.filter((finding) => !onBase(finding))), ...failuresOf(findingsOf(basePackages, snapshot), others.filter(onBase))];
+  return { recorded: findings.filter(isRecorded), problems: failures.map((failure) => `npm without the lockfile: ${failure}`) };
 }
 
 /**
@@ -114,7 +149,7 @@ async function resolveNpm(context: ToolRunContext, root: string, lock: string, r
   await install();
   // npm updates the lock it found in place, a shrinkwrap included.
   if (await present(join(root, other))) throw new Error(`npm wrote ${other} next to the configured ${lock}`);
-  return { path: `${lock} resolved from scratch`, packages: lockedPackages(unlocked), bundleProblems: bundleProblems(unlocked) };
+  return { path: lock, packages: lockedPackages(unlocked), bundleProblems: bundleProblems(unlocked) };
 }
 
 async function present(path: string): Promise<boolean> {
