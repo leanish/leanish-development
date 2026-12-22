@@ -41,6 +41,18 @@ export interface Tracking {
 /** Why nothing executes on issues still changing when the sync's rounds ran out. */
 export const UNSETTLED = "the issues didn't settle this run";
 
+/** The open issues that track `plan`'s decision; several only while duplicates carry a person's authorization. */
+function openInstances(tracking: Tracking, plan: ChangePlan): SyncResult["tracked"] {
+  const id = subjectId({ kind: "decision", moves: decisionMoves(plan) });
+  return tracking.sync.tracked.filter((tracked) => tracked.state === "open" && tracked.record.pendingClose === undefined && subjectId(tracked.record.subject) === id);
+}
+
+/** The one issue that tracks `plan`'s decision now; undefined while the issues don't settle that. */
+export function currentIssueOf(tracking: Tracking, plan: ChangePlan): number | undefined {
+  const instances = tracking.sync.settled ? openInstances(tracking, plan) : [];
+  return instances.length === 1 ? instances[0]!.number : undefined;
+}
+
 /**
  * Whether `plan` may execute now, by its decision's current issue. An early attempt reserves `branch(labelEventId)` and
  * is written to the issue before this returns "proceed", so a crash after it can never start a second one.
@@ -56,7 +68,7 @@ export async function issueDisposition(
   const id = subjectId({ kind: "decision", moves: decisionMoves(plan) });
   const subject = tracking.assessment.subjects.find((entry) => subjectId(entry.subject) === id);
   if (subject === undefined) return { kind: "defer", reason: "no assessed decision matches this plan" };
-  const instances = tracking.sync.tracked.filter((tracked) => tracked.state === "open" && tracked.record.pendingClose === undefined && subjectId(tracked.record.subject) === id);
+  const instances = openInstances(tracking, plan);
   const issue = instances[0];
   if (issue === undefined) return { kind: "defer", reason: "no issue tracks this decision yet" };
   // Duplicates the sync left open carry a person's authorization (`reconcile`): which one stands is theirs to say.

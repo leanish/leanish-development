@@ -136,7 +136,8 @@ async function unchanged(sync: IssueSync, read: { readonly number: number; reado
 /**
  * The tool's issues as listed, with each one in `written` read by its number instead of the listing's copy, and kept
  * only as the listing would keep it (the token's login opened it, it carries the tool's label). One that is gone (a
- * person deleted or transferred it) drops out, as it does from the listing.
+ * person deleted or transferred it) drops out, as it does from the listing. So does one a person converted to a
+ * discussion, which GitHub keeps listing as closed: it holds nothing back, and nothing is written there.
  */
 async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<number>): Promise<Pick<SyncResult, "tracked" | "unreadable">> {
   const listed = await sync.issues.listIssues({ repo: sync.repo, creator: login, label: ISSUE_LABEL });
@@ -162,8 +163,9 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
   // failure fails the sync: a closing whose origin can't be read is taken neither for a person's nor for anything else.
   const undecided = read.filter((issue) => issue.state === "closed" && (issue.record.pendingClose === undefined || issue.reopened)).map((issue) => issue.number);
   const closings = undecided.length === 0 ? new Map<number, LatestClosing>() : await sync.issues.latestClosings({ repo: sync.repo, numbers: undecided });
+  const converted = new Set(undecided.filter((number) => !closings.has(number)));
   return {
-    tracked: read.map((issue) => {
+    tracked: read.filter((issue) => !converted.has(issue.number)).map((issue) => {
       const closing = closings.get(issue.number);
       return { ...issue, closedByPerson: closing?.byPerson === true, ...(closing === undefined ? {} : { closing: closing.id }) };
     }),

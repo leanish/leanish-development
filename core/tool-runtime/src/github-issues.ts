@@ -90,8 +90,9 @@ export interface GitHubIssues {
   createComment(args: { readonly repo: string; readonly number: number; readonly body: string }): Promise<GitHubIssueComment>;
   listEvents(args: { readonly repo: string; readonly number: number }): Promise<ReadonlyArray<GitHubIssueEvent>>;
   /**
-   * The latest closing of each of the closed issues `numbers`. Every number must be a closed issue: one with no closing to
-   * read throws, since that can't establish how it was closed.
+   * The latest closing of each of the closed issues `numbers`, without those converted to a discussion: GitHub keeps
+   * listing such an issue as closed, but nothing closed it. Every number must be a closed issue: any other one with no
+   * closing to read throws, since that can't establish how it was closed.
    */
   latestClosings(args: { readonly repo: string; readonly numbers: ReadonlyArray<number> }): Promise<ReadonlyMap<number, LatestClosing>>;
   /** Resolves when the label is gone, including when it already was. */
@@ -247,7 +248,7 @@ export function createGitHubIssues(options: CreateGitHubIssuesOptions): GitHubIs
           const alias = `issue${number}`;
           // Read whole either way; a refused closer comes back null, exactly as a person's closing would.
           const closing = latestClosing(operation, repository[alias]);
-          closings.set(number, refused.has(alias) ? { ...closing, byPerson: false } : closing);
+          if (closing !== undefined) closings.set(number, refused.has(alias) ? { ...closing, byPerson: false } : closing);
         }
       }
       return closings;
@@ -394,7 +395,7 @@ function toEvent(operation: string, value: unknown): GitHubIssueEvent {
 function closingsQuery(numbers: ReadonlyArray<number>): string {
   const issues = numbers.map((number) => `issue${number}: issue(number: ${number}) { ...latestClosing }`).join(" ");
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${issues} } }
-fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { id actor { __typename } closer { __typename } } } } }`;
+fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT, CONVERTED_TO_DISCUSSION_EVENT], last: 1) { nodes { __typename ... on ClosedEvent { id actor { __typename } closer { __typename } } } } }`;
 }
 
 /**
@@ -412,14 +413,17 @@ function graphQLReason(errors: unknown): string {
 
 /**
  * An issue's latest closing: its id, and whether a person made it (no closer, of any type: GitHub's union has more than
- * PRs and commits, and a user account as its actor). Every field is checked whatever the others say: a missing issue,
- * closing, field or type says nothing, so it throws rather than read as an answer. The id ends up in a hidden comment
- * marker, so it must be the plain token GitHub's node ids are.
+ * PRs and commits, and a user account as its actor); undefined when the issue was converted to a discussion after any
+ * closing, which GitHub records as a conversion and no closing. Every field is checked whatever the others say: a missing
+ * issue, closing, field or type says nothing, so it throws rather than read as an answer. The id ends up in a hidden
+ * comment marker, so it must be the plain token GitHub's node ids are.
  */
-function latestClosing(operation: string, issue: unknown): LatestClosing {
+function latestClosing(operation: string, issue: unknown): LatestClosing | undefined {
   const nodes = record(operation, record(operation, issue)["timelineItems"])["nodes"];
   if (!Array.isArray(nodes) || nodes.length !== 1) throw new GitHubApiError(operation, "malformed closing history");
   const closing = record(operation, nodes[0]);
+  if (closing["__typename"] === "ConvertedToDiscussionEvent") return undefined;
+  if (closing["__typename"] !== "ClosedEvent") throw new GitHubApiError(operation, "malformed closing history");
   const id = closing["id"];
   // Today's ids are base64url (`CE_lADO...`); `+` and `/` keep an id in GitHub's legacy base64 form readable too.
   if (typeof id !== "string" || !/^[A-Za-z0-9_=+/-]{1,200}$/.test(id)) throw new GitHubApiError(operation, "malformed closing id");

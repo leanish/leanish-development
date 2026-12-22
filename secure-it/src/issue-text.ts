@@ -128,6 +128,12 @@ export function trackingContent<T extends { readonly title: string; readonly bod
   return { ...content, title: withoutClosingKeywords(content.title), commitMessage: withoutClosingKeywords(content.commitMessage), body: `${body}\n\nTracks #${issue}${early ? ", taken early" : ""}.` };
 }
 
+/** `body` with the line that says which issue an ordinary PR tracks naming `issue`, everything else as it was. */
+export function withTrackedIssue(body: string, issue: number): string {
+  const last = [...body.matchAll(/^Tracks #\d+\.$/gm)].at(-1);
+  return last === undefined ? body : `${body.slice(0, last.index)}Tracks #${issue}.${body.slice(last.index + last[0].length)}`;
+}
+
 /** The hidden marker a notice comment ends with, so each notice is posted once however often a run retries. */
 export const noticeMarker = (id: string): string => `<!-- leanish:notice ${id} -->`;
 
