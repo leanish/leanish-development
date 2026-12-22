@@ -16,7 +16,8 @@
   ([known limit](docs/coverage-gaps.md#limits)).
 
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
-  in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
+  in the base and cover none in the PR's head. secure-it's floor-removal PRs don't, even when that moves a
+  resolved version. Only removals, written by the tool and the only change to the exceptions
   file verification admits; entries already unused, still covering a copy, or expired but still covering a version
   stay, and nothing is removed when either side's inventory is incomplete, which the run's log says.
 
@@ -65,12 +66,9 @@
   had closed it first. Each round of the issue sync makes one more GraphQL request per 100 closed issues it didn't close
   itself; if that read fails for anything but an issue gone meanwhile or a closer the token can't see, the sync fails,
   and the run defers that repository's fixes.
-- secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
-  PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
-  saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
-  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading
-  whose sync settles, in both cases only where it can read the issue's record (with signed records, not on issues
-  opened before this).
+- An issue's text says that closing it by hand dismisses its findings and a closing by a PR, a commit or a bot doesn't.
+  An issue opened earlier gets that line when secure-it next renders its visible text, not when it only updates its
+  record, and where it can read that record (with signed records, not on issues opened before this).
 - A PR is the tools' only when the write token's login opened it. The check reads that login once per command (one more
   request per run).
 - The tools sign what they act on in their PRs: the state line (head, base, adaptations), the PR's branch and base
@@ -104,7 +102,9 @@
   subpath only that one. Upgrade: earlier issues name an action in a subfolder by its repository, and nothing migrates
   them. With signed records they have no signature anyway. With `trusted-editors`, a finding recorded under the
   repository's name, and its dismissal, count only for the action at the repository's root. Findings of an action in a
-  subfolder are tracked separately, under its own name, so dismiss those again.
+  subfolder are tracked separately, under its own name, so dismiss those again. Before the first run, remove the
+  `leanish:secure-it-issue` label from open issues that track such an action under its repository's name: a run can otherwise close one as resolved while
+  the action still has the finding, on its new issue.
 - A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.

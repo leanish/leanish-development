@@ -5,7 +5,7 @@ import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 
 import type { Assessment, ObservedFinding, SubjectAssessment } from "../src/issue-model.ts";
 import { syncIssues } from "../src/issue-sync.ts";
-import { noticeMarker, recordOf } from "../src/issue-text.ts";
+import { recordOf } from "../src/issue-text.ts";
 import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
@@ -140,6 +140,9 @@ describe("syncIssues", () => {
     expect(recordOf(issues.issues.get(1)!.body, SEAL)?.pendingClose).toMatchObject({ reason: "superseded", successors: [2] });
     expect(issues.comments.get(1)).toHaveLength(1);
     expect(issues.comments.get(1)![0]!.body).toContain("superseded by #2");
+    // A later run has nothing to add about its own closing.
+    await syncIssues(sync(issues), assessed([waiting("lib", "1.0.2")], LATER));
+    expect(issues.comments.get(1)).toHaveLength(1);
   });
 
   it.each([
@@ -288,6 +291,26 @@ describe("syncIssues", () => {
       expect(openNumbers(issues)).toEqual([]);
     });
 
+    it("opens a new issue for a finding that was gone and came back, when a reference closed the old one", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      issues.closeByReference(1);
+      await syncIssues(sync(issues), assessed([], LATER));
+      expect(recordOf(issues.issues.get(1)!.body, SEAL)?.absences).toHaveLength(1);
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      expect(openNumbers(issues)).toEqual([2]);
+    });
+
+    it.each(["person", "reference"])("writes nothing on an issue a %s closed while the assessment is the same", async (who) => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      if (who === "person") issues.setState(1, "closed", "owner");
+      else issues.closeByReference(1);
+      issues.calls.length = 0;
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      expect(issues.calls.filter((call) => call.includes("#1"))).toEqual([]);
+    });
+
     it("takes a closing by hand with the tool's own login for a dismissal when the tool recorded no closing", async () => {
       const issues = new FakeIssues();
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
@@ -361,210 +384,6 @@ describe("syncIssues", () => {
       await expect(syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]))).rejects.toThrow(GitHubApiError);
       expect(issues.calls).toEqual([]);
       expect(issues.issues.size).toBe(1);
-    });
-  });
-
-  describe("explaining a closing it didn't make", () => {
-    const openNumbers = (issues: FakeIssues) => [...issues.issues.values()].filter((issue) => issue.state === "open").map((issue) => issue.number);
-    const commentsOn = (issues: FakeIssues, number: number) => (issues.comments.get(number) ?? []).map((comment) => comment.body);
-    const closingIds = (issues: FakeIssues, number: number) => (issues.events.get(number) ?? []).filter((event) => event.event === "closed").map((event) => `CE_${event.id}`);
-    const failedNote = (result: { readonly notes: ReadonlyArray<string> }) => result.notes.some((note) => note.startsWith("#1: secure-it couldn't comment on its closing yet"));
-    /** Another process's client on the same issues: it doesn't remember what this one posted, so only a marker stops a repeat. */
-    const nextRun = (issues: FakeIssues): FakeIssues => new Proxy(issues, {
-      get: (target, key) => {
-        const value: unknown = Reflect.get(target, key, target);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
-    });
-
-    it("says a person's closing dismisses, once, and records the closing it explained", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      const [comment, ...more] = commentsOn(issues, 1);
-      expect(more).toEqual([]);
-      expect(comment).toContain("secure-it takes this closing for a person's dismissal of these findings: `npm lib GHSA-1`.");
-      expect(comment).toContain("Reopening this issue undoes its dismissal");
-      expect(comment).toContain(noticeMarker(`closing:${closingIds(issues, 1)[0]}`));
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBe(closingIds(issues, 1)[0]);
-      issues.calls.length = 0;
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(issues.calls).toEqual([]);
-    });
-
-    it("says a reference's closing doesn't dismiss, naming the issue that tracks its findings now", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.closeByReference(1);
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(openNumbers(issues)).toEqual([2]);
-      const [comment, ...more] = commentsOn(issues, 1);
-      expect(more).toEqual([]);
-      expect(comment).toContain("secure-it doesn't take this closing for a dismissal: GitHub doesn't show a person closing it by hand.");
-      expect(comment).toContain("#2 now tracks findings this one had; to dismiss those, close it by hand.");
-    });
-
-    it("names no issue when none tracks the findings, and says how to dismiss them", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.closeByBot(1);
-      // An incomplete assessment doesn't take the finding for gone, nor open an issue for it.
-      await syncIssues(sync(issues), { ...assessed([]), complete: false });
-      expect(openNumbers(issues)).toEqual([]);
-      const [comment] = commentsOn(issues, 1);
-      expect(comment).toContain("It holds none of its findings back. To dismiss them, reopen this issue and close it by hand.");
-      expect(comment).not.toMatch(/#\d/);
-    });
-
-    it("explains a new closing after a reopening, even within the same second", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner", "2026-11-03T10:00:00Z");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "open", "owner", "2026-11-03T10:00:00Z");
-      issues.setState(1, "closed", "owner", "2026-11-03T10:00:00Z");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      const [first, second] = closingIds(issues, 1);
-      const comments = commentsOn(issues, 1);
-      expect(comments).toHaveLength(2);
-      expect(comments[0]).toContain(noticeMarker(`closing:${first}`));
-      expect(comments[1]).toContain(noticeMarker(`closing:${second}`));
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBe(second);
-    });
-
-    it("posts nothing new for the tool's own closings", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.2")], LATER));
-      expect(issues.issues.get(1)!.state).toBe("closed");
-      expect(commentsOn(issues, 1)).toHaveLength(1);
-      expect(commentsOn(issues, 1)[0]).toContain("superseded by #2");
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBeUndefined();
-    });
-
-    it("keeps the closing it explained through later record changes, and doesn't explain it again", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      const explained = recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged;
-      // A complete assessment without the finding records its absence on the closed issue.
-      await syncIssues(sync(issues), assessed([], LATER));
-      const record = recordOf(issues.issues.get(1)!.body, SEAL)!;
-      expect(record.absences).toHaveLength(1);
-      expect(record.acknowledged).toBe(explained);
-      expect(commentsOn(issues, 1)).toHaveLength(1);
-    });
-
-    it("names only the findings a dismissal covers, not one recorded gone before it", async () => {
-      const issues = new FakeIssues();
-      const both = { ...waiting("lib", "1.0.1"), findings: [finding("lib", "GHSA-1"), finding("lib", "GHSA-2")] };
-      await syncIssues(sync(issues), assessed([both]));
-      // A complete assessment no longer finds GHSA-2: its episode ends on #1, which stays open for GHSA-1.
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")], LATER));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")], LATER));
-      const [comment] = commentsOn(issues, 1);
-      expect(comment).toContain("secure-it takes this closing for a person's dismissal of these findings: `npm lib GHSA-1`.");
-      expect(comment).not.toContain("GHSA-2");
-    });
-
-    it("says a dismissal covers nothing when no finding of the issue is still present", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([{ subject: { kind: "package", ecosystem: "npm", name: "lib" }, findings: [], status: { kind: "informational" } }]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(sync(nextRun(issues)), assessed([]));
-      expect(commentsOn(issues, 1)[0]).toContain("secure-it takes this closing for a person's dismissal, but this issue no longer tracks any finding, so it covers none.");
-    });
-
-    it("doesn't ask to reopen an issue a reference closed once its findings are gone", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.closeByReference(1);
-      await syncIssues(sync(issues), assessed([], LATER));
-      const [comment, ...more] = commentsOn(issues, 1);
-      expect(more).toEqual([]);
-      expect(comment).toContain("It holds none of its findings back. This issue no longer tracks any of them, and no open issue does.");
-      expect(comment).not.toContain("To dismiss them");
-    });
-
-    it("names the issue that tracks a finding that was gone and came back", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.closeByReference(1);
-      await syncIssues(sync(issues), assessed([], LATER));
-      issues.setState(1, "open", "owner");
-      issues.closeByReference(1);
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(openNumbers(issues)).toEqual([2]);
-      expect(commentsOn(issues, 1).at(-1)).toContain("It holds none of its findings back. #2 now tracks findings this one had; to dismiss those, close it by hand.");
-    });
-
-    it("notes a comment that fails, records nothing, and explains it on a later run", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner");
-      issues.forbidden.add("createComment");
-      const failed = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(failed.settled).toBe(true);
-      expect(failedNote(failed)).toBe(true);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBeUndefined();
-      issues.forbidden.delete("createComment");
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(commentsOn(issues, 1)).toHaveLength(1);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBe(closingIds(issues, 1)[0]);
-    });
-
-    it("leaves alone a record another run wrote while it was commenting, and records the closing on a later run", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner");
-      const comment = issues.createComment.bind(issues);
-      const theirs = { finding: { ecosystem: "npm" as const, name: "lib", ids: ["GHSA-1"] }, at: LATER };
-      issues.createComment = async (args) => {
-        const issue = issues.issues.get(1)!;
-        issues.issues.set(1, { ...issue, body: ISSUE_WRITER.withRecord(issue.body, { ...recordOf(issue.body, SEAL)!, absences: [theirs] }) });
-        return comment(args);
-      };
-      const result = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(result.settled).toBe(true);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)).toMatchObject({ absences: [theirs] });
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBeUndefined();
-      issues.createComment = comment;
-      await syncIssues(sync(nextRun(issues)), assessed([], LATER));
-      expect(commentsOn(issues, 1)).toHaveLength(1);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)).toMatchObject({ absences: [theirs], acknowledged: closingIds(issues, 1)[0] });
-    });
-
-    it.each([
-      ["the record write after the comment fails", "update"],
-      ["the comment's answer is lost", "comment"],
-    ])("doesn't comment twice when %s", async (_, lost) => {
-      const issues = new FakeIssues();
-      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      issues.setState(1, "closed", "owner");
-      const update = issues.updateIssue.bind(issues);
-      const comment = issues.createComment.bind(issues);
-      if (lost === "update") {
-        issues.updateIssue = async (args) => {
-          if (args.body !== undefined && recordOf(args.body, SEAL)?.acknowledged !== undefined) throw new GitHubApiError("updateIssue", "server error", 502);
-          return update(args);
-        };
-      } else {
-        issues.createComment = async (args) => {
-          await comment(args);
-          throw new GitHubApiError("createComment", "server error", 502);
-        };
-      }
-      const failed = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
-      expect(failedNote(failed)).toBe(true);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBeUndefined();
-      issues.updateIssue = update;
-      issues.createComment = comment;
-      await syncIssues(sync(nextRun(issues)), assessed([waiting("lib", "1.0.1")]));
-      expect(commentsOn(issues, 1)).toHaveLength(1);
-      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBe(closingIds(issues, 1)[0]);
     });
   });
 

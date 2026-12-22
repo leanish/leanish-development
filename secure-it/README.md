@@ -94,13 +94,8 @@ An issue converted to a discussion before secure-it closed it counts as gone, li
 a person had closed it first: the issue sync leaves it alone, and a finding still there opens a new issue. Review of an
 open PR that still names it is a [known limitation](../docs/coverage-gaps.md#limits).
 
-An issue's text says so before its findings, and a run comments once on each closing it didn't make, after its issues
-are in line. For a person's closing it lists the findings dismissed, says this doesn't change what the gate checks or
-close an open PR, and that reopening the issue undoes this dismissal. For any other closing it says it isn't a dismissal, and names the open
-issues that track any of its findings now, or says how to dismiss them while some are still present. Reopening an issue and closing it again gets a new comment. The
-comment goes before the record that it was made, so a failure between the two never skips it; one that fails is noted
-in the report and tried again on the next run. If the comment is made but not recorded (its answer is lost, or the
-record write fails) and GitHub's comment listing doesn't show it yet on the next try, it can appear twice.
+An issue's text says before its findings which closings dismiss them. Reopening an issue a person closed undoes its
+dismissal; another issue a person closed can still dismiss the same findings.
 
 A stale bot closes as a bot, so after each of its closings a finding still there opens a new issue, which it will close
 again. Exempt secure-it's issues from it: for `actions/stale`, add the issue label to `exempt-issue-labels`:
@@ -305,8 +300,8 @@ finding can open one again after a complete assessment records it absent and it 
      a planned plugin move alone does not authorize extra declarations;
    - the gate's own policy (its config, its exceptions, workflows and actions outside planned pins) is untouched,
      major or not, except the exceptions the PR leaves unused, which secure-it removes itself before verifying
-     ([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson); a floor removal moves no
-     version and removes none);
+     ([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson); a PR that
+     only removes floors removes none);
    - interpreted declarations and constraints match the plan's Gradle reference, including strict pins and floor
      removals; the [security model](../docs/security-model.md#secure-it-and-bump-it) explains the comparison and its
      limit for pins Gradle does not interpret;

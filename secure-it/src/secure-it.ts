@@ -1076,7 +1076,7 @@ function matchesPlan(target: { readonly plan: ChangePlan; readonly unit?: Securi
 /**
  * Item 23 on the working copy as the agent left it, against `base`: on a snapshot of it, never the live working tree,
  * whose tree is then the only one publication commits. A plan that moves versions first loses the exceptions it leaves
- * unused (`exception-cleanup.ts`); a floor removal moves none.
+ * unused (`exception-cleanup.ts`); a floor removal doesn't.
  */
 async function verifyEdit(
   context: ToolRunContext,

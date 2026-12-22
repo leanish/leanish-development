@@ -56,8 +56,6 @@ export interface GitHubIssueEvent {
 
 /** An issue's latest closing, as GitHub's timeline records it. */
 export interface LatestClosing {
-  /** GitHub's node id of that closing: a later closing, even within the same second, has another. */
-  readonly id: string;
   /**
    * A person made it: GitHub records a user account as the actor and no closer. The actor alone proves nothing, since a
    * merged PR's closing shows whoever merged it. A PR, a commit, a bot or a closing with no actor is no person's.
@@ -253,7 +251,7 @@ export function createGitHubIssues(options: CreateGitHubIssuesOptions): GitHubIs
           }
           // Read whole either way; a refused closer comes back null, exactly as a person's closing would.
           const closing = latestClosing(operation, repository[alias]);
-          if (closing !== undefined) closings.set(number, failures.refusedClosers.has(alias) ? { ...closing, byPerson: false } : closing);
+          if (closing !== undefined) closings.set(number, failures.refusedClosers.has(alias) ? { byPerson: false } : closing);
         }
       }
       return closings;
@@ -400,7 +398,7 @@ function toEvent(operation: string, value: unknown): GitHubIssueEvent {
 function closingsQuery(numbers: ReadonlyArray<number>): string {
   const issues = numbers.map((number) => `issue${number}: issue(number: ${number}) { ...latestClosing }`).join(" ");
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${issues} } }
-fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT, CONVERTED_TO_DISCUSSION_EVENT], last: 1) { nodes { __typename ... on ClosedEvent { id actor { __typename } closer { __typename } } } } }`;
+fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT, CONVERTED_TO_DISCUSSION_EVENT], last: 1) { nodes { __typename ... on ClosedEvent { actor { __typename } closer { __typename } } } } }`;
 }
 
 /**
@@ -417,11 +415,10 @@ function graphQLReason(errors: unknown): string {
 }
 
 /**
- * An issue's latest closing: its id, and whether a person made it (no closer, of any type: GitHub's union has more than
+ * An issue's latest closing: whether a person made it (no closer, of any type: GitHub's union has more than
  * PRs and commits, and a user account as its actor); undefined when the issue was converted to a discussion after any
  * closing, which GitHub records as a conversion and no closing. Every field is checked whatever the others say: a missing
- * issue, closing, field or type says nothing, so it throws rather than read as an answer. The id ends up in a hidden
- * comment marker, so it must be the plain token GitHub's node ids are.
+ * issue, closing, field or type says nothing, so it throws rather than read as an answer.
  */
 function latestClosing(operation: string, issue: unknown): LatestClosing | undefined {
   const nodes = record(operation, record(operation, issue)["timelineItems"])["nodes"];
@@ -429,12 +426,9 @@ function latestClosing(operation: string, issue: unknown): LatestClosing | undef
   const closing = record(operation, nodes[0]);
   if (closing["__typename"] === "ConvertedToDiscussionEvent") return undefined;
   if (closing["__typename"] !== "ClosedEvent") throw new GitHubApiError(operation, "malformed closing history");
-  const id = closing["id"];
-  // Today's ids are base64url (`CE_lADO...`); `+` and `/` keep an id in GitHub's legacy base64 form readable too.
-  if (typeof id !== "string" || !/^[A-Za-z0-9_=+/-]{1,200}$/.test(id)) throw new GitHubApiError(operation, "malformed closing id");
   const closer = typeOf(operation, closing["closer"], "malformed closer");
   const actor = typeOf(operation, closing["actor"], "malformed actor");
-  return { id, byPerson: closer === null && actor === "User" };
+  return { byPerson: closer === null && actor === "User" };
 }
 
 /** The failures a closings answer may carry and still be read, by the alias of the issue each is about. */
