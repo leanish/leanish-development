@@ -94,8 +94,8 @@ and verification rules are unchanged.
 ## Repository policy
 
 The gate judges a PR with head's version and advisory policy. The tools read these
-files from base and preserve configuration and exceptions in their proposals through
-the policy fence, so those policies remain the same in head. The files are documented with the gate:
+files from base, and the policy fence keeps their proposals from changing the configuration
+and the exceptions, apart from the removals described below. The files are documented with the gate:
 
 | File | Reference |
 |---|---|

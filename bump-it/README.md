@@ -104,7 +104,7 @@ core/tool-runtime/run.sh bump-it review leanish/widget   # every few hours
   under it is bundled, aliased or locked at another version, or a locked copy of it (in any lockfile) is younger than
   the window. When a lookup fails (the catalog, a publish time or a missing one, the advisory snapshot, an identity
   check), the override stays, the note says why, and an existing PR is kept as it is rather than rewritten or retired. Not raised
-  at all: nested, version-qualified or object-form rules, `$` references, aliases, ranges, `@types/node`, overrides in a
+  at all: nested, version-qualified or object-form rules, `$` references, aliases, ranges, versions written with a `v` (`v1.2.3`), `@types/node`, overrides in a
   workspace's manifest or with no security floor, and compatibility floors.
 - The agent never changes npm dependency fields or lockfiles. The tool-written graph already includes refreshed or
   induced transitives, even when those versions are absent from the explicit move list; the agent preserves them.

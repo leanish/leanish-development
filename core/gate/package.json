@@ -60,6 +60,7 @@
     "./npm-required-overrides": "./src/npm-required-overrides.ts",
     "./npm-required-peers": "./src/npm-required-peers.ts",
     "./package-version": "./src/package-version.ts",
+    "./policy": "./src/policy.ts",
     "./process": "./src/process.ts",
     "./release-age": "./src/release-age.ts",
     "./repository-advisories": "./src/repository-advisories.ts",

@@ -350,7 +350,7 @@ Each security floor first qualifies alone. The tool then resolves the whole cand
 (npm on the base's own lockfile and once without it, Gradle without dependency locks), and checks that every advisory recorded by every removed floor stays absent from all
 resolved copies of that package. A failing joint result drops one implicated floor (or the last floor in deterministic
 order for a resolution-wide error) and resolves the remainder again. Retained floors and their reasons appear in the
-run report and the PR's plan notes. Incomplete inventories or advisory coverage cannot prove a removal.
+run report and the PR's plan notes. An incomplete inventory, or incomplete advisory coverage of the floors' packages, cannot prove a removal.
 
 - **npm:** an exported scratch copy loses the selected override versions and keeps its configured lockfile
   (`package-lock.json` or `npm-shrinkwrap.json`, which must be there); the other format is removed from the copy so it
@@ -358,7 +358,10 @@ run report and the PR's plan notes. Incomplete inventories or advisory coverage 
   release-age window and trusted-scope exclusions instead of resolving from scratch, so versions the overrides didn't
   hold normally stay where the base locked them (verification still refuses any direct-version drift). Locked young
   base versions receive no special exemption. Before that, the same command runs without any lockfile, and what it
-  resolves is only judged: the lockfile can hold a fixed copy npm wouldn't pick by itself, and then the floor stays. The tool writes the
+  resolves is only judged: the lockfile can hold a fixed copy npm wouldn't pick by itself, and then the floor stays. It
+  also stays when that resolution brings a version of any package that the base doesn't have and that has a finding without an exception, even one
+  the base has on another version. Only its advisories are judged: its
+  sources, publishers and cooldown aren't, since it's never published. The tool writes the
   successful joint result's exact manifest and lockfile bytes; npm-only removal uses no agent.
 - **Gradle:** a trusted init script removes only the selected exact advisory-bearing declarations from the selected
   configurations and disables dependency locking. Shared parent configurations stay intact; a floor declared directly

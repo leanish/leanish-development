@@ -225,14 +225,19 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   A numeric port in a URL (`https://github.com:443/acme/lib`) can be read as the owner (`443/acme`). These limits
   only add or miss repository advisories; OSV still covers the package.
 - **A GitHub Actions advisory filed under a URL**: the gate asks GitHub for `owner/repo` and `owner/repo/path`. An advisory
-  GitHub's database files under another form of the name, such as the action's full URL, isn't found.
+  GitHub's database files under another form of the name, such as the action's full URL, isn't found. Neither is one
+  filed under a name with capitals (`Owner/Repo`): the gate asks in lower case, and GitHub's filter distinguishes case.
+- **An exception by an alias only the reviewed record has**: when the scan misses a version that the advisory's
+  reviewed record says is affected, the finding keeps the ids its repository record had. An exception that names
+  another id of the same advisory, found only in the reviewed record, may not match; name the id the gate reports.
 - **An override whose copies are all nested**: bump-it can raise a security floor's exact override when every copy it
   governs is nested, but secure-it's next raise of it, starting from the raised version, is refused unless the plan also
   covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the
   finding stays open.
 - **An override raise that leaves a copy behind**: when npm keeps a copy of the package at its old version after
-  bump-it raises its override (one bundled in another package, say), the run refuses the whole routine update, unrelated
-  moves included, and says which copy. Major units continue on their own.
+  bump-it raises its override (one bundled in another package, say), or the update leaves no copy of the package at
+  all, the run refuses the whole routine update, unrelated moves included, and says why. Major units continue on their
+  own.
 - **Very large inputs with Claude Code (`@leanish/agent-runtime`)**: the input travels as one command-line argument,
   which the operating system limits (about 1 MB in all on macOS; 128 KB per argument on Linux with its usual 4 KB
   pages). A larger one fails before Claude Code starts.
