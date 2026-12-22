@@ -1,3 +1,20 @@
 {
-  "vulnerabilities": []
+  "vulnerabilities": [
+    {
+      "id": "GHSA-cf2h-pxjq-68xw",
+      "package": "minimatch",
+      "version": "11.0.2",
+      "paths": ["node_modules/minimatch"],
+      "reason": "only through eslint, a dev dependency that lints this repository's own files; the patterns it compiles come from this repository's eslint config and ESLint's defaults, never from outside input; CVE-2026-140008, 11.0.0 through 11.0.6 affected, fixed in 11.0.7; every fixed version needs @isaacs/nonrecursive-glob-match, whose first version naming its repository is 1.1.3, published 2026-12-17: move the root override to 11.0.14, which takes it, once both are 7 days old (2026-12-24)",
+      "expires": "2026-12-31"
+    },
+    {
+      "id": "GHSA-c859-jr93-m5j4",
+      "package": "minimatch",
+      "version": "11.0.2",
+      "paths": ["node_modules/minimatch"],
+      "reason": "only through eslint, a dev dependency that lints this repository's own files; neither ESLint nor its config array calls minimatch.escape(), the function the advisory is about; CVE-2026-140006, 7.4.0 through 11.0.7 affected, fixed in 11.0.8; it waits for the same move of the root override as GHSA-cf2h-pxjq-68xw (2026-12-24)",
+      "expires": "2026-12-31"
+    }
+  ]
 }
