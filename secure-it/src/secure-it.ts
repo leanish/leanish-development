@@ -1123,7 +1123,7 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
   const env = await deps.gate(context);
   const inventories = deps.gradle(context);
   const publication = publicationOf(context, deps);
-  // Trusted packages as the default branch configures them: their young versions in a PR need no grant.
+  // Trusted packages as the base branch configures them: their young versions in a PR need no grant.
   const { config } = await readSettings(await deps.trees.commit(context.workingCopy, context.workingCopy.headSha));
   const trusted = (pkg: { readonly ecosystem: SecurityFix["ecosystem"]; readonly name: string }) => isTrustedPackage(config.trustedPackages, pkg);
   const branches = new Set<string>();
@@ -1219,7 +1219,7 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
         notes.push({ number: pr.number, notes: removal.notes });
         if (removal.plan === undefined) {
           if (removal.notes.length > 0) throw new Error(`floor-removal recomputation is blocked; keeping the PR: ${removal.notes.join("; ")}`);
-          await closeAndDelete(publication, pr.number, pr.headSha, "The default branch no longer has removable security floors.");
+          await closeAndDelete(publication, pr.number, pr.headSha, "The base branch no longer has removable security floors.");
           return "retired";
         }
         if ((await deps.disposition({ kind: "review", plan: removal.plan, pr: pr.number })).kind === "defer") return "deferred";
@@ -1246,7 +1246,7 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
       if (prepared.ungrouped !== undefined && takenEarly && previous.moves.some((move) => move.ecosystem === "npm")) throw prepared.ungrouped;
       const selected = await reviewPlan(execution, previous, prepared, { tree: base, gradle: baseGradle }, takenEarly);
       if (selected === undefined) {
-        await closeAndDelete(publication, pr.number, pr.headSha, "No actionable fixes remain for this security unit on the default branch. Blocked fixes are reported by secure-it.");
+        await closeAndDelete(publication, pr.number, pr.headSha, "No actionable fixes remain for this security unit on the base branch. Blocked fixes are reported by secure-it.");
         if (takenEarly) await reviewClosed(issues, pr, previous);
         return "retired";
       }
@@ -1300,7 +1300,7 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
         await prepareNpmFiles(execution, plan, base, true);
       }
       // Fixes remain (the recomputation said so): an edit that left the base as it was fails verification, it isn't retired.
-      const published = await verifyAndPublish(pr, merge.prepared, { tree: base, gradle: baseGradle }, plan, content, "after merging the default branch");
+      const published = await verifyAndPublish(pr, merge.prepared, { tree: base, gradle: baseGradle }, plan, content, "after merging the base branch");
       return "deferred" in published ? "deferred" : "rebased";
     },
     async adapt(pr, prepared, _context, attempt, failingChecks) {

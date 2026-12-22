@@ -228,7 +228,7 @@ async function retire(context: PublicationContext, number: number, head: string)
   try {
     const current = await github.getPullRequest({ repo, number });
     if (!isOwnPullRequest(rules, current, repo, base, context.login) || current.headSha !== head || !stillDraftWithState(current)) return left;
-    const comment = `${rules.tool} couldn't confirm updating this PR's description after pushing to it, so the description may not match its head. Closing it: a later run recomputes the change from the default branch.`;
+    const comment = `${rules.tool} couldn't confirm updating this PR's description after pushing to it, so the description may not match its head. Closing it: a later run recomputes the change from the base branch.`;
     return await closeIf(context, number, head, comment, stillDraftWithState, "any") ? "closed the PR, and a later run recomputes it" : left;
   } catch (err) {
     // Its state removed or edited between the two reads: taken over, as above.

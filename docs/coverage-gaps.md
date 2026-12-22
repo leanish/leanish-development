@@ -156,11 +156,12 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   the issue while it's open, or make it count as dismissed once secure-it closes it, so no new issue opens for its
   findings while they're still there. The boundary survives an interrupted run, so the window lasts until a later run
   finishes that closing.
-- **A base branch no run covers any more keeps its issues (secure-it)**: an issue belongs to the base branch it was
-  opened for, by name, and only that branch's runs update or close it. After a branch is renamed or deleted, or a
-  configuration's `branch` or the repository's default branch changes, the old name's open issues stay as they were
-  until a person closes them, and the new name starts without their dismissals and `take-early` authorizations. An issue
-  opened before issues named their branch belongs to none, the same way: a run names the open ones in its report.
+- **A base branch no run covers any more keeps its issues (secure-it)**: an issue belongs to the exact name of the base
+  branch it was opened for, and only runs on that name update or close it. Once none does (the branch was renamed or
+  deleted, or the configuration's `branch` or the repository's default branch changed), its open issues stay as they
+  were until a person closes them, and another name starts without their dismissals and `take-early` authorizations. A
+  branch created again with the same name goes on with them. An issue opened before issues named their branch belongs to
+  none, the same way: a run warns with the numbers of the open ones it can read.
 - **bump-it's deferred majors mix the branches that share a state directory**: which majors go first next run is kept
   per repository in `dirs.state`, not per branch, so a run on one branch reorders the next one on another. Give each
   branch's configuration its own `dirs.state` to keep them apart.

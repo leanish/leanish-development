@@ -368,7 +368,7 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
         throw new Error(`wrapper recomputation is unavailable; keeping the PR: ${computed.plan.notes.join("; ")}`);
       }
       if (computed === undefined || empty(computed)) {
-        await closeAndDelete(execution.publication, pr.number, pr.headSha, "Recomputed on the default branch: this unit has nothing left to move.");
+        await closeAndDelete(execution.publication, pr.number, pr.headSha, "Recomputed on the base branch: this unit has nothing left to move.");
         return "retired";
       }
       // A major's adaptation survives a clean merge while its selected targets stay the same.

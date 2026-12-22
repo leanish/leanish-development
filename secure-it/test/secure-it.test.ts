@@ -538,14 +538,16 @@ describe("secure-it run", () => {
     const prs = [...h.github.prs.values()];
     expect(prs.map((pr) => pr.baseRef)).toEqual(["main", "release/1.x"]);
     expect(new Set(prs.map((pr) => pr.headRef)).size).toBe(2);
-    const issues = (h.context.issues as FakeIssues).issues;
+    const { issues, calls } = h.context.issues as FakeIssues;
     expect(prs.map((pr) => trackedIssueOf(pr.body))).toEqual([1, 2]);
     expect(recordOf(issues.get(1)!.body, SEAL)?.base).toBe("main");
     expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))?.base).toBe("release/1.x");
-    // Each run finds only its own: nothing changes.
+    // Each run finds only its own, and writes nothing.
+    calls.length = 0;
     expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
     expect(await secureIt(h.deps).run(release)).toMatchObject({ outcome: "already-open" });
-    expect([h.github.prs.size, issues.size]).toEqual([2, 2]);
+    expect([h.github.prs.size, issues.size, h.workspace.publications.length]).toEqual([2, 2, 2]);
+    expect(calls).toEqual([]);
   });
 
   it("batches non-major packages, verifies them, and opens one security PR carrying the plan", async () => {
@@ -628,12 +630,12 @@ describe("secure-it run", () => {
     expect(planOf(changed.github.prs.get(7)!.body)?.moves[0]?.to).toBe("8.3.3");
   });
 
-  it("stops reconciling when the default branch moved while the run computed its plan", async () => {
+  it("stops reconciling when the base branch moved while the run computed its plan", async () => {
     const h = harness({ prs: [await vitePr({}, vite({ to: { version: "8.3.2", line: "8", aged: true, major: false, blockers: [] } }))] });
     h.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
     const prepare = h.workspace.prepareBranch.bind(h.workspace);
     h.workspace.prepareBranch = async (workingCopy, args) => prepare({ ...workingCopy, headSha: "f".repeat(40) }, args);
-    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "failed", detail: expect.stringContaining("the default branch moved while secure-it ran") });
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "failed", detail: expect.stringContaining("the base branch moved while secure-it ran") });
     expect(h.reverted).toEqual([]);
     expect(h.agentCalls).toEqual([]);
   });
@@ -926,6 +928,21 @@ describe("secure-it run", () => {
       const body = issuesOf(h).issues.get(1)!.body;
       expect(body).toContain("**Taken early.**");
       expect(body).not.toContain("Taking it early");
+    });
+
+    it("takes a decision early only on the base branch whose issue has the label", async () => {
+      const h = harness({ fixes: [young] });
+      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x" } };
+      await flow(h).run(h.context);
+      await flow(h).run(release);
+      issuesOf(h).permissions.set("owner", "admin");
+      issuesOf(h).comment(2, "owner", "take-early: the 1.x line is exposed");
+      issuesOf(h).label(2, "owner", "take-early");
+      await flow(h).run(h.context);
+      expect([h.agentCalls, h.github.prs.size]).toEqual([[], 0]);
+      expect(await flow(h).run(release)).toMatchObject({ outcome: "published" });
+      expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "release/1.x", body: expect.stringContaining("Tracks #2, taken early.") }]);
+      expect(recordOf(issuesOf(h).issues.get(1)!.body, SEAL)).toMatchObject({ attempts: [] });
     });
 
     it("says what to check, and runs nothing, when recording an early attempt is refused as forbidden", async () => {
@@ -1918,7 +1935,7 @@ describe("secure-it review", () => {
     const lost = harness({ prs: [await vitePr()], baseSha: NEW_BASE, problems: ["vite at node_modules/vite is 8.3.1, not 8.3.3"] });
     await track(lost);
     lost.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
-    expect(await secureIt(lost.deps).review(lost.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: expect.stringContaining("after merging the default branch") }] });
+    expect(await secureIt(lost.deps).review(lost.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: expect.stringContaining("after merging the base branch") }] });
     expect(lost.github.prs.get(7)?.state).toBe("open");
 
     const merged = harness({ prs: [await vitePr()], baseSha: NEW_BASE });

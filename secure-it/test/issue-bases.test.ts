@@ -57,12 +57,21 @@ describe("issues of two base branches", () => {
     expect(issues.calls).toEqual([]);
   });
 
-  it("closes only the fixed branch's issue, and asks nothing about the other's", async () => {
+  it("closes only the fixed branch's issue, and leaves the other's open as it was", async () => {
     const issues = await bothOpen();
-    // Each would make a run that took it for its own read its events or its closing.
-    issues.label(2, "owner", "take-early");
-    issues.setState(2, "closed", "owner");
     const other = issues.issues.get(2);
+    await run(issues, assessed("main", [], LATER));
+    expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
+    expect(issues.issues.get(2)).toEqual(other);
+    expect(other).toMatchObject({ state: "open" });
+  });
+
+  it.each([
+    { by: "a person", close: async (issues: FakeIssues) => issues.setState(2, "closed", "owner"), asks: { events: false, closing: true } },
+    { by: "secure-it", close: async (issues: FakeIssues) => void await run(issues, assessed(RELEASE, [], LATER)), asks: { events: true, closing: false } },
+  ])("asks nothing about another branch's issue closed by $by, which its own runs ask about", async ({ close, asks }) => {
+    const issues = await bothOpen();
+    await close(issues);
     const events: number[] = [];
     const listEvents = issues.listEvents.bind(issues);
     issues.listEvents = async (args) => {
@@ -70,11 +79,18 @@ describe("issues of two base branches", () => {
       return listEvents(args);
     };
     issues.closingQueries.length = 0;
-    await run(issues, assessed("main", [], LATER));
-    expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
-    expect(issues.issues.get(2)).toEqual(other);
-    expect(events).not.toContain(2);
-    expect(issues.closingQueries.flat()).not.toContain(2);
+    const asked = () => ({ events: events.includes(2), closing: issues.closingQueries.flat().includes(2) });
+    await run(issues, assessed("main", [FIX], LATER));
+    expect(asked()).toEqual({ events: false, closing: false });
+    await run(issues, assessed(RELEASE, [], LATER));
+    expect(asked()).toEqual(asks);
+  });
+
+  it("refuses to sync a branch's issues with another's assessment", async () => {
+    const issues = await bothOpen();
+    const sync = { issues, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body };
+    await expect(syncIssues(sync, assessed(RELEASE, []))).rejects.toThrow("can't sync the issues of `main`");
+    expect([...issues.issues.values()].map((issue) => issue.state)).toEqual(["open", "open"]);
   });
 
   it("takes a dismissal on one branch for nothing on the other", async () => {

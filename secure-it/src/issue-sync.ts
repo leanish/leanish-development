@@ -50,6 +50,7 @@ const ROUNDS = 4;
 export const SHOWN_MARGIN_MS = 120_000;
 
 export async function syncIssues(sync: IssueSync, assessment: Assessment): Promise<SyncResult> {
+  if (assessment.base !== sync.base) throw new Error(`an assessment of \`${assessment.base}\` can't sync the issues of \`${sync.base}\``);
   const writer = issueWriter(sync.clean, sync);
   const login = await sync.issues.login();
   const notes: string[] = [];

@@ -199,7 +199,7 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
       publication,
       pr.number,
       pr.headSha,
-      `CI still fails after ${state.adaptations} adaptation(s); ${context.rules.tool} is giving this one up. The next run starts over from the current default branch.`,
+      `CI still fails after ${state.adaptations} adaptation(s); ${context.rules.tool} is giving this one up. The next run starts over from the current base branch.`,
     );
     await steps.closed?.(pr);
     return result("closed", `CI failed after ${state.adaptations} adaptation(s)`);

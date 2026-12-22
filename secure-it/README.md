@@ -14,10 +14,11 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 
 Every finding a run sees on its base branch (`branch`, or the repository's default one), one a valid exception covers
 included, is tracked by an issue the tool opens with the write PAT (it needs **Issues: read and write**, see
-[adopting the tools](../docs/adopting-tools.md)), except where a person [dismissed](#dismissing-findings) it: a dismissed finding shows again only in an issue whose
-subject also has a finding not dismissed, or once it came back after it was gone. An issue belongs to that branch, which
-its text names: no [other branch's runs](../docs/tool-configuration.md#several-branches-of-one-repository) read or change
-it. It tracks one subject:
+[adopting the tools](../docs/adopting-tools.md)), except where a person [dismissed](#dismissing-findings) it: a
+dismissed finding shows again only in an issue whose subject also has a finding not dismissed, or once it came back
+after it was gone. An issue belongs to that branch, which its text names: no
+[other branch's runs](../docs/tool-configuration.md#several-branches-of-one-repository) go by it or change it. It tracks
+one subject:
 
 - **A decision:** the exact moves a unit would make. Past the release-age wait, or a trusted package's ordinary fix
   (said as a trusted exception), a run tries to fix it right away. Its PR says `Tracks #N.`, never a closing keyword. A PR
@@ -150,7 +151,7 @@ finding can open one again after a complete assessment records it absent and it 
 
 ## What a run does
 
-1. **Finds what fails.** It runs `candidates --rule security` on the default branch's head. The Gradle inventory runs
+1. **Finds what fails.** It runs `candidates --rule security` on the base branch's head. The Gradle inventory runs
    the build, so it runs sandboxed (see [Isolation](#isolation)).
 2. **Groups actionable fixes.**
    - Every non-major package goes in one routine security batch, across npm, Gradle and Actions.
@@ -230,7 +231,7 @@ finding can open one again after a complete assessment records it absent and it 
      commits and refresh the plan section if its notes changed; its review owns further work. The unit reports
      `already-open`. Other major units still proceed. An already-open malware unit is left to review without
      planning other work.
-   - One with a different plan, while its head is still the tool's: that PR is reconciled. The default branch is
+   - One with a different plan, while its head is still the tool's: that PR is reconciled. The base branch is
      prepared as a clean base checkout for the new plan, so nothing the old plan did lingers. After verification,
      the tool appends the verified tree to the existing PR history as a normal commit.
    - One someone else pushed to: their PR is kept. An ordinary eligible fix goes in a PR of its own; an early
