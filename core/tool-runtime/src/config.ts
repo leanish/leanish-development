@@ -108,10 +108,11 @@ export function parseToolConfig(tool: ToolName, text: string, where: string, hom
   const read = secrets["read"] === undefined ? `leanish-${tool}-read` : string(secrets["read"], `${where}: secrets.read`);
   if (write === read) throw new Error(`${where}: secrets.write and secrets.read must be different items: the agent only gets the read-only one`);
   const signing = secrets["signing"] === undefined ? `leanish-${tool}-signing` : string(secrets["signing"], `${where}: secrets.signing`);
-  if (signing === write || signing === read) throw new Error(`${where}: secrets.signing must be its own item, not a token's`);
   // Never inferred from a missing key: a key that can't be read stops a signed tool, it doesn't turn signing off.
   const records = root["records"] === undefined ? "signed" : string(root["records"], `${where}: records`);
   if (!(RECORD_MODES as ReadonlyArray<string>).includes(records)) throw new Error(`${where}: records must be one of ${RECORD_MODES.join(", ")}; got '${records}'`);
+  // Without signed records the item is never read, so its name can't clash with anything.
+  if (records === "signed" && (signing === write || signing === read)) throw new Error(`${where}: secrets.signing must be its own item, not a token's`);
   const identity = object(root["commitIdentity"], `${where}: commitIdentity`, ["name", "email"]);
   const dirs = root["dirs"] === undefined ? {} : object(root["dirs"], `${where}: dirs`, ["state", "cache"]);
 

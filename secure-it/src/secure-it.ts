@@ -50,11 +50,11 @@ import { type PackageVersion, subjectId, type YoungVersion } from "./issue-model
 import { observationsOf } from "./issue-observations.ts";
 import { postNotice } from "./issue-notices.ts";
 import { syncIssues } from "./issue-sync.ts";
-import { attemptBranches, type Disposition, inactiveLabelNotices, issueDisposition, type Tracking, type TrackedExecution, UNSETTLED } from "./issue-tracking.ts";
+import { attemptBranches, currentIssueOf, type Disposition, inactiveLabelNotices, issueDisposition, type Tracking, type TrackedExecution, UNSETTLED } from "./issue-tracking.ts";
 import { type AttemptClient, type AttemptPatch, endAttempt, recoverAttempts, settleAttempt, showPullRequest } from "./issue-attempts.ts";
 import { EarlyPrs, takenEarlyOf, trackedIssueOf } from "./decision-issues.ts";
 import { datedYoung, earlyDecisions, reviewClosed, reviewDisposition, reviewExecution, type ReviewIssues, type ReviewPermit } from "./issue-review.ts";
-import { trackingContent } from "./issue-text.ts";
+import { trackingContent, withTrackedIssue } from "./issue-text.ts";
 import { removalTransform } from "./floor-gradle.ts";
 import { probeOnBase } from "./floor-probe.ts";
 import { type ComputedRemoval, type RemovalProbe, floorsOf, selectRemovals } from "./floor-removal.ts";
@@ -282,6 +282,8 @@ interface Execution {
   readonly branches: Set<string>;
   /** Whether the issue records a PR as a running early attempt, read once per PR in this run/tick; execution still asks its issue afresh. */
   readonly early: EarlyPrs;
+  /** The run's issues once synced; absent before that, when the sync failed, and in a review. */
+  readonly tracking?: Tracking;
 }
 
 interface PlanBase {
@@ -344,7 +346,9 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   const own = retired.own;
   // A unit with a package of an early PR that couldn't be retired waits this run, so no second PR opens beside that one.
   const waits = (unit: SecurityUnit) => unit.work.some((fix) => retired.stuck.has(packageKey(fix)));
-  const governed = { ...execution, deps: { ...deps, disposition: tracking instanceof Error ? untracked(execution, tracking) : trackedDisposition(execution, tracking) } };
+  const governed: Execution = tracking instanceof Error
+    ? { ...execution, deps: { ...deps, disposition: untracked(execution, tracking) } }
+    : { ...execution, tracking, deps: { ...deps, disposition: trackedDisposition(execution, tracking) } };
   const { units } = prepared;
   for (const unit of units) {
     if (waits(unit) && !prepared.failures.has(unit)) {
@@ -442,17 +446,25 @@ async function parentsFirst(fixes: ReadonlyArray<SecurityFix>, base: PlanBase, e
 }
 
 /**
- * An open PR of the same plan keeps its commits; its plan section is rewritten when what it says (notes) changed.
+ * An open PR of the same plan keeps its commits; its plan section is rewritten when what it says (notes) changed, and
+ * its `Tracks` line when `issue`, its decision's current one, isn't the one it names (a reference closed that one, say).
  * Only the notes come from the recomputed plan: the rest, such as the cooldown hold its verification recorded (a
  * fresh plan has none yet), stays as published. Compared as written (`withPlanSection`), so evidence that no longer fits
  * with the new notes gives way there instead of failing the comparison.
  */
-async function refreshText(execution: Execution, pr: GitHubPullRequest, plan: ChangePlan): Promise<void> {
+async function refreshText(execution: Execution, pr: GitHubPullRequest, plan: ChangePlan, issue?: number): Promise<void> {
   const previous = planOf(pr.body);
   if (previous === undefined) return;
   const refreshed = withNotesOf(previous, plan);
-  if (withPlanSection(pr.body, refreshed) === withPlanSection(pr.body, previous)) return;
-  await rewriteText(execution.publication, pr.number, pr.headSha, (body) => withPlanSection(body, refreshed));
+  const rewrite = (body: string) => withPlanSection(issue === undefined ? body : withTrackedIssue(body, issue), refreshed);
+  if (rewrite(pr.body) === withPlanSection(pr.body, previous)) return;
+  await rewriteText(execution.publication, pr.number, pr.headSha, rewrite);
+}
+
+/** The issue an open PR of `plan` should name; undefined for one taken early, whose line names its attempt's issue. */
+async function issueToName(execution: Execution, pr: GitHubPullRequest, plan: ChangePlan): Promise<number | undefined> {
+  if (execution.tracking === undefined || takenEarlyOf(pr.body) || await execution.early.is(pr, plan)) return undefined;
+  return currentIssueOf(execution.tracking, plan);
 }
 
 /** `published` with `recomputed`'s notes (a floor removal's own, or the plan's). */
@@ -636,7 +648,7 @@ async function runUnit(
   if (reused !== undefined) assertNoUndecidedMoves(planOf(reused.pr.body)?.moves, undecided);
   if (already !== undefined) {
     const { pr } = already;
-    await refreshText(execution, pr, plan);
+    await refreshText(execution, pr, plan, await issueToName(execution, pr, plan));
     return { ...details, outcome: "already-open", pullRequest: pr.url };
   }
   const disposition = await execution.deps.disposition({ kind: "unit", plan, ...(owned[0] === undefined ? {} : { branch: owned[0].pr.headRef }) });

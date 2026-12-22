@@ -554,6 +554,14 @@ describe("secure-it run", () => {
     expect(recordOf(replacements[0]!.body, SEAL)).toMatchObject({ attempts: [] });
     expect(recordOf(replacements[0]!.body, SEAL)!.grant).toBeUndefined();
     expect([h.agentCalls, h.workspace.publications]).toEqual([[], []]);
+    // The PR names the issue that tracks its decision now, still signed as the tool's, and only once.
+    const pr = h.github.prs.get(7)!;
+    expect(trackedIssueOf(pr.body)).toBe(replacements[0]!.number);
+    expect(pr.body).not.toContain(`Tracks #${original}.`);
+    expect(verifiedStateOf({ ...SIGNED, rules: RULES, repo: REPO }, pr)).toEqual({ head: HEAD_SHA, base: BASE_SHA, adaptations: 0 });
+    h.github.calls.length = 0;
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
+    expect(h.github.calls.filter((call) => call.startsWith("updatePullRequest"))).toEqual([]);
   });
 
   it("publishes beside a human-pushed draft once a reference closed its issue, as for any fix that draft can't carry", async () => {

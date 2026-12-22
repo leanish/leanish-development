@@ -74,7 +74,13 @@ export async function raiseOverrides(
       continue;
     }
     if (found.to === undefined) continue;
-    text = withOverride(text, key, from, found.to, manifest.path);
+    try {
+      text = withOverride(text, key, from, found.to, manifest.path);
+    } catch (err) {
+      // A manifest npm didn't format, where the edit can't be told apart: the rest of the routine doesn't depend on it.
+      notes.push(stays((err as Error).message));
+      continue;
+    }
     raises.push({ key, from, to: found.to });
     notes.push(`${manifest.path}: override ${key} ${from} → ${found.to} (security floor ${floor.version} stays)`);
   }

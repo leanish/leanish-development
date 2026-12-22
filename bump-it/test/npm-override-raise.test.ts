@@ -202,6 +202,16 @@ describe("routine raise of an exact, security-floored override", () => {
     expect(result.undecided ?? []).toEqual([]);
   });
 
+  it("keeps an override it can't rewrite in place, with a note, instead of failing the routine", async () => {
+    const h = await fixture();
+    // Not npm's own formatting, with a second pair that reads the same.
+    await writeFile(join(h.dir, "package.json"), `{ "name": "root", "config": { "child": "1.0.0" },\n  "dependencies": { "parent": "^1.0.0" }, "overrides": { "child": "1.0.0" } }\n`);
+    const result = await computeNpm(h.inputs);
+    expect(result.files.has("package.json")).toBe(false);
+    expect(result.notes).toContainEqual(expect.stringMatching(/^package\.json: override child stays at 1\.0\.0: .*isn't there exactly once to replace$/));
+    expect(result.undecided ?? []).toEqual([]);
+  });
+
   it("does nothing in a major", async () => {
     const h = await fixture();
     const result = await computeNpm({ ...h.inputs, kind: "major", moves: [{ name: "parent", to: "1.0.0", lockfile: "package-lock.json", workspace: ".", declaredAs: "parent", spec: "^1.0.0" }] });

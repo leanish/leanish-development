@@ -85,9 +85,13 @@ other.
 Only a person's closing dismisses. An issue GitHub closed because a PR or commit referenced it (`Fixes #12`), or that a
 bot closed, isn't dismissed: nobody decided anything about its findings. It stays closed, and
 a finding still there opens a new issue, with no `take-early` grant or attempt of the old one. An open PR for that
-decision carries on as above, except one a person pushed to: the run leaves it alone and may open another beside it. To
+decision carries on as above, except one a person pushed to: the run leaves it alone and may open another beside it.
+Unless it was taken early, the next run that finds it up to date points its `Tracks` line at the new issue. To
 dismiss findings after such a closing, reopen the issue and close it by hand. Automation using a person's token closes
 as that person, so its closing does dismiss ([known limitation](../docs/coverage-gaps.md#limits)).
+
+An issue converted to a discussion before secure-it closed it counts as gone, like one deleted or transferred, even if
+a person had closed it first: the issue sync leaves it alone, and a finding still there opens a new issue.
 
 An issue's text says so before its findings, and a run comments once on each closing it didn't make, after its issues
 are in line. For a person's closing it lists the findings dismissed, says this doesn't change what the gate checks or

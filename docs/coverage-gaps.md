@@ -174,8 +174,9 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   are gone and record a resolution (a later run finishes that recorded closing even with gaps), so on a repository the gate always reports a gap for (an advisory range it can't read, say), an issue whose
   findings are gone stays open until that gap goes or a person closes it. It says meanwhile that the run couldn't assess
   it, naming what it tracks, rather than its last status.
-- **A different token login (secure-it)**: issues are found by their creator, so a write PAT from another account
-  starts over: it opens new issues, and the old ones' dismissals and attempts no longer count.
+- **A different token login (secure-it, bump-it)**: issues and PRs are found by their creator, with signed records or
+  without, so a write PAT from another account starts over. secure-it opens new issues, and the old ones' dismissals
+  and attempts no longer count. Both tools leave the other account's open PRs alone and may open new ones beside them.
 
 - **A push that lands without the tool knowing (secure-it, bump-it)**: if the process dies right after a push, or
   `git push` reports a failure GitHub didn't have, the PR's body still names the previous head. Runs read that as

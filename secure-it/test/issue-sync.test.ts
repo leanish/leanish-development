@@ -319,6 +319,26 @@ describe("syncIssues", () => {
       expect(new Set(issues.closingQueries.flat())).toEqual(new Set([1]));
     });
 
+    it("treats an issue converted to a discussion as gone: the sync goes on, writes nothing there, and tracks its finding anew", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1"), waiting("other", "2.0.1")]));
+      // A person closed and reopened it before: that closing is no dismissal of what the conversion left untracked.
+      issues.setState(1, "closed", "owner", "2026-11-03T10:00:00Z");
+      issues.setState(1, "open", "owner", "2026-11-03T10:01:00Z");
+      issues.convertToDiscussion(1);
+      issues.calls.length = 0;
+      const result = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1"), waiting("other", "2.0.1")]));
+      expect(result.settled).toBe(true);
+      expect(openNumbers(issues)).toEqual([2, 3]);
+      expect(issues.calls).toContain("createIssue #3");
+      expect(issues.calls.filter((call) => call.includes("#1"))).toEqual([]);
+      expect(result.tracked.map((issue) => issue.number).sort()).toEqual([2, 3]);
+      // Its finding gone, nothing is recorded on it either, and later runs find nothing to do.
+      issues.calls.length = 0;
+      await syncIssues(sync(issues), assessed([waiting("other", "2.0.1")], LATER));
+      expect(issues.calls.filter((call) => call.includes("#1"))).toEqual([]);
+    });
+
     it("fails the sync when the closings can't be read, rather than take one for a dismissal or a reference", async () => {
       const issues = new FakeIssues();
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));

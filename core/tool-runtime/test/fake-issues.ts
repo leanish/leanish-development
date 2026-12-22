@@ -25,6 +25,8 @@ export class FakeIssues implements GitHubIssues {
   readonly repoLabels = new Map<string, string>();
   /** Issues whose latest closing wasn't a person's. Any other closing reads as one, as the tool's own does on GitHub. */
   #closedByNoPerson = new Set<number>();
+  /** Issues converted to a discussion: still listed, as closed, with no closing. */
+  #converted = new Set<number>();
   #listed = new Map<number, GitHubIssue>();
   #next = 1;
   #ids = 1000;
@@ -87,7 +89,7 @@ export class FakeIssues implements GitHubIssues {
   async latestClosings({ numbers }: { repo: string; numbers: ReadonlyArray<number> }): Promise<ReadonlyMap<number, LatestClosing>> {
     this.#refuse("latestClosings");
     this.closingQueries.push([...numbers]);
-    return new Map(numbers.map((number) => {
+    return new Map(numbers.filter((number) => !this.#converted.has(number)).map((number) => {
       const closed = (this.events.get(number) ?? []).filter((event) => event.event === "closed").at(-1);
       if (closed === undefined) throw new GitHubApiError("latestClosings", "malformed closing history");
       return [number, { id: `CE_${closed.id}`, byPerson: !this.#closedByNoPerson.has(number) }];
@@ -142,6 +144,12 @@ export class FakeIssues implements GitHubIssues {
   closeByBot(number: number, at?: string): void {
     this.setState(number, "closed", "github-actions[bot]", at);
     this.#closedByNoPerson.add(number);
+  }
+
+  /** A person converting an issue to a discussion: GitHub closes it and records the conversion, no closing. */
+  convertToDiscussion(number: number): void {
+    this.issues.set(number, { ...this.issues.get(number)!, state: "closed", stateReason: "completed" });
+    this.#converted.add(number);
   }
 
   #event(number: number, event: { event: string; actor: string; label?: string; createdAt?: string }): void {
