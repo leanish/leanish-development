@@ -1261,8 +1261,9 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
       const selected = await reviewPlan(execution, previous, prepared, { tree: base, gradle: baseGradle }, takenEarly);
       if (selected === undefined) {
         // No unit has the name an earlier version recorded for an action in a subfolder: that isn't one the base no longer
-        // needs. Only an unsigned plan can be that old.
-        const renamed = context.trust.mode === "signed" ? undefined : planned.fixes.find((fix) => previous.moves.some((move) => namesRepositoryOf(move, fix)));
+        // needs. Only an unsigned plan can be that old, and only a major's or one taken early is matched by that name.
+        const byName = previous.kind === "major" || takenEarly;
+        const renamed = context.trust.mode === "signed" || !byName ? undefined : planned.fixes.find((fix) => previous.moves.some((move) => namesRepositoryOf(move, fix)));
         if (renamed !== undefined) {
           throw new Error(`its plan names ${actionRepository(renamed.name)}, as versions before 0.12.0 named every action in it, and ${renamed.name} still needs a fix; keeping the PR until a person merges or closes it`);
         }

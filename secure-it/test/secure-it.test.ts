@@ -1945,8 +1945,8 @@ describe("secure-it review", () => {
 
   describe("a major's PR from before 0.12.0, whose plan names an action in a subfolder by its repository", () => {
     const action = (name: string) => vite({ ecosystem: "GitHub Actions", name, from: "v1.0.0", locations: [".github/workflows/ci.yml"], to: { version: "v2.0.0", line: "2", aged: true, major: true, blockers: [] } });
-    const reviewOf = async (fixes: SecurityFix[], trust: ToolRunContext["trust"]) => {
-      const h = harness({ prs: [await vitePr({}, action("acme/tools"))], baseSha: NEW_BASE, fixes });
+    const reviewOf = async (fixes: SecurityFix[], trust: ToolRunContext["trust"], moved = action("acme/tools")) => {
+      const h = harness({ prs: [await vitePr({}, moved)], baseSha: NEW_BASE, fixes });
       await track(h);
       const pr = h.github.prs.get(7)!;
       h.workspace.setRemoteHead(pr.headRef, HEAD_SHA);
@@ -1968,6 +1968,12 @@ describe("secure-it review", () => {
       ["plans are signed, so this one isn't from before", [action("acme/tools/setup")], SIGNED.trust],
     ])("is retired when %s", async (_label, fixes, trust) => {
       const { result } = await reviewOf(fixes, trust);
+      expect(result).toMatchObject({ reviewed: [{ number: 7, outcome: "retired" }] });
+    });
+
+    it("doesn't keep a routine's PR when only a major is left, as that has its own", async () => {
+      const routine = vite({ ...action("acme/tools"), to: { version: "v1.0.1", line: "1", aged: true, major: false, blockers: [] } });
+      const { result } = await reviewOf([action("acme/tools/setup")], { mode: "trusted-editors" }, routine);
       expect(result).toMatchObject({ reviewed: [{ number: 7, outcome: "retired" }] });
     });
   });
@@ -2440,7 +2446,7 @@ describe("the cooldown hold", () => {
    * `pr` as a take-early attempt published it: tracking its issue, which records the label, the reason and the attempt
    * this PR runs, so review goes on with it while its versions are young.
    */
-  async function early(h: Harness, pr: GitHubPullRequest, granted?: Array<{ ecosystem: "npm" | "Maven"; name: string; version: string; eligibleAt: string }>): Promise<GitHubPullRequest> {
+  async function early(h: Harness, pr: GitHubPullRequest, granted?: Array<{ ecosystem: "npm" | "Maven" | "GitHub Actions"; name: string; version: string; eligibleAt: string }>): Promise<GitHubPullRequest> {
     const issues = h.context.issues as FakeIssues;
     const plan = planOf(pr.body)!;
     const young = granted ?? (plan.cooldown ?? []).map(({ ecosystem, name, version, eligibleAt }) => ({ ecosystem, name, version, eligibleAt }));
@@ -3738,6 +3744,17 @@ describe("the cooldown hold", () => {
       expect([h.workspace.preparations, h.workspace.publications, h.workspace.deletions, h.agentCalls]).toEqual([[], [], [], []]);
       expect((h.context.issues as FakeIssues).calls).toEqual([]);
     }
+  });
+
+  it("keeps a PR taken early before 0.12.0, untouched, when its action in a subfolder still needs the fix under its own name", async () => {
+    const action = (name: string) => vite({ ecosystem: "GitHub Actions", name, from: "v1.0.0", locations: [".github/workflows/ci.yml"], to: { version: "v1.0.1", line: "1", aged: false, major: false, blockers: [] } });
+    const pr = await vitePr({}, action("acme/tools"));
+    const h = harness({ prs: [pr], baseSha: "f".repeat(40), fixes: [action("acme/tools/setup")] });
+    h.workspace.setRemoteHead(pr.headRef, HEAD_SHA);
+    const tracked = await early(h, pr, [{ ecosystem: "GitHub Actions", name: "acme/tools", version: "v1.0.1", eligibleAt: HELD.eligibleAt }]);
+    expect(await secureIt(h.deps).review({ ...h.context, trust: { mode: "trusted-editors" } })).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: expect.stringContaining("acme/tools/setup still needs a fix; keeping the PR") }] });
+    expect(h.github.prs.get(7)).toEqual(tracked);
+    expect([h.workspace.deletions, h.workspace.publications, h.agentCalls]).toEqual([[], [], []]);
   });
 
   it("leaves a PR taken early to the owner when, on a moved base, its fix now requires a young dependency its grant didn't cover", async () => {
