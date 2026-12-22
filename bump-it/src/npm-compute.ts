@@ -73,7 +73,10 @@ export interface NpmResult {
 /** How many lock passes a lockfile gets before bump-it gives up on npm keeping the targets. */
 export const MAX_PASSES = 4;
 
-/** The most characters a PR's split notes take: notes are recorded in its plan block, whose size is limited. */
+/**
+ * The most characters of split notes a PR lists. Notes are recorded in its plan block, and this keeps them a small part
+ * of what fits there (`SECTION_LIMIT` in plan-blocks), with a line for the ones left out.
+ */
 const SPLIT_NOTES_LIMIT = 2_000;
 
 type Manifest = Record<string, unknown>;
