@@ -494,22 +494,23 @@ describe("reviewed records overriding wider repository ranges", () => {
   });
 
   it.each([
-    ["<5.0.0", true],
-    ["unreadable range", false],
-  ])("keeps an Actions finding when the reviewed record doesn't clear it (%s)", async (range, affected) => {
+    ["reviewed", "<5.0.0", true],
+    ["reviewed", "unreadable range", false],
+    ["malware", "unreadable range", false],
+  ])("keeps an Actions finding, which fails a scan, when the %s record doesn't clear it (%s)", async (type, range, affected) => {
     const pkg = { ecosystem: "GitHub Actions", name: "owner/action", version: "4.1.138" } as const;
     const snapshot = await takeSnapshot([pkg], reviewedOptions(pkg, [{ ...nettyAdvisory(), vulnerabilities: [
       { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: "<5.0.0" },
     ] }], {
-      [`https://api.github.com/advisories/${NETTY_GHSA}`]: { body: { ghsa_id: NETTY_GHSA, type: "reviewed", vulnerabilities: [
+      [`https://api.github.com/advisories/${NETTY_GHSA}`]: { body: { ghsa_id: NETTY_GHSA, type, vulnerabilities: [
         { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: range },
       ] } },
     }));
     expect(sources(snapshot.advisories(pkg))).toEqual([[NETTY_GHSA, affected ? "github" : "repository"]]);
-    expect(scanOf(pkg, snapshot).failures).toHaveLength(affected ? 1 : 0);
+    expect(scanOf(pkg, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
     expect(snapshot.gaps).toEqual([]);
-    expect(snapshot.notes).toHaveLength(affected ? 1 : 0);
-    if (affected) expect(snapshot.notes[0]).toContain("reviewed record says affected but the scan didn't report it");
+    expect(snapshot.notes).toEqual([expect.stringContaining(affected
+      ? "reviewed record says affected but the scan didn't report it" : "reviewed record doesn't say whether this version is affected")]);
   });
 
   it.each([[["CWE-506"]], [[]]])("counts an Actions finding GitHub's malware record confirms as reviewed malware, however its repository tags it (%j)", async (cweIds) => {
@@ -545,7 +546,21 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(sources(snapshot.advisories(pkg))).toEqual([[NETTY_GHSA, "repository"]]);
     expect(snapshot.gaps).toEqual([expect.stringContaining("HTTP 403")]);
     expect(snapshot.notes).toEqual([]);
+    expect(scanOf(pkg, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
   });
+
+  it.each([[[], 404, false], [[], 500, true], [["CWE-506"], 404, false], [["CWE-506"], 500, true]])(
+    "warns about a repository finding (%j) only when the reviewed lookup answers: HTTP %i", async (cweIds, status, fails) => {
+      const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: cweIds }], { [OSV_RECORD]: { status } }));
+      const located = [{ ...NETTY_OLD, locations: ["lockfile"] }];
+      const findings = findingsOf(located, snapshot);
+      expect(findings).toMatchObject([{ reviewed: false, repositoryOnly: !fails }]);
+      const scan = scanOf(NETTY_OLD, snapshot);
+      expect([scan.failures.length, scan.warnings.length]).toEqual(fails ? [1, 0] : [0, 1]);
+      // A PR that leaves the version as it was: malware nobody could check fails as it does everywhere else.
+      const compared = comparisonVerdict(compareFindings(findings, findings), NO_EXCEPTIONS, snapshot, "2026-10-29");
+      expect(compared.failures).toHaveLength(fails && cweIds.length > 0 ? 1 : 0);
+    });
 
   it("keeps an Actions record with a gap when the global response can't be parsed", async () => {
     const pkg = { ecosystem: "GitHub Actions", name: "owner/action", version: "4.1.138" } as const;
@@ -589,7 +604,7 @@ describe("doubtful reviewed records never authorize a drop", () => {
   it.each([
     ["affected", { versions: [NETTY.version] }, undefined, "says affected", false],
     ["withdrawn", { versions: [] }, "2026-10-28", "was withdrawn", false],
-    ["unknown", {}, undefined, undefined, false],
+    ["unknown", {}, undefined, "doesn't say whether this version is affected", false],
     ["malformed", { versions: [null] }, undefined, undefined, true],
     ["clear", { versions: [] }, undefined, "the reviewed ranges apply", false],
   ])("checks a discovered CVE after a clearing GHSA (%s)", async (_name, ranges, withdrawn, note, gap) => {

@@ -56,7 +56,7 @@ export class AdvisoryRecords {
   /**
    * The reviewed record must independently clear the version before it can override a repository finding.
    * GitHub's individual-record endpoint takes GHSA ids; OSV also accepts CVE aliases. GitHub's malware records only
-   * count when they confirm the version: they never clear one.
+   * count when they confirm the version, or can't say whether they do: they never clear one.
    */
   async reviewed(id: string, pkg: PackageVersion): Promise<ReviewedRecord | undefined> {
     const github = pkg.ecosystem === "GitHub Actions";
@@ -75,7 +75,7 @@ export class AdvisoryRecords {
     if (raw["type"] === "unreviewed") return undefined;
     if (raw["type"] !== "reviewed" && raw["type"] !== "malware") throw new Error(`GitHub advisory ${id} has no readable type`);
     const record = githubRecord(raw, id, pkg, [pkg.version]);
-    if (raw["type"] === "malware" && record.verdicts[pkg.version] !== "affected") return undefined;
+    if (raw["type"] === "malware" && (!record.namesPackage || record.verdicts[pkg.version] === "not-affected")) return undefined;
     const cwes = Array.isArray(raw["cwes"]) ? raw["cwes"].map((cwe: unknown) => (isObject(cwe) ? cwe["cwe_id"] : undefined)) : [];
     return { ...record, malicious: raw["type"] === "malware" || isMalware([record.id, ...record.aliases], strings(cwes)) };
   }

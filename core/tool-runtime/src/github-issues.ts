@@ -90,9 +90,10 @@ export interface GitHubIssues {
   createComment(args: { readonly repo: string; readonly number: number; readonly body: string }): Promise<GitHubIssueComment>;
   listEvents(args: { readonly repo: string; readonly number: number }): Promise<ReadonlyArray<GitHubIssueEvent>>;
   /**
-   * The latest closing of each of the closed issues `numbers`, without those converted to a discussion: GitHub keeps
-   * listing such an issue as closed, but nothing closed it. Every number must be a closed issue: any other one with no
-   * closing to read throws, since that can't establish how it was closed.
+   * The latest closing of each of the closed issues `numbers`, without those converted to a discussion (GitHub keeps
+   * listing such an issue as closed, but nothing closed it) or that GitHub no longer finds (deleted or transferred since
+   * they were listed). Every other number must be a closed issue: one with no closing to read throws, since that can't
+   * establish how it was closed.
    */
   latestClosings(args: { readonly repo: string; readonly numbers: ReadonlyArray<number> }): Promise<ReadonlyMap<number, LatestClosing>>;
   /** Resolves when the label is gone, including when it already was. */
@@ -241,14 +242,18 @@ export function createGitHubIssues(options: CreateGitHubIssuesOptions): GitHubIs
         const answer = record(operation, await ok(operation, "/graphql", { method: "POST", body: JSON.stringify({ query: closingsQuery(batch), variables: { owner, name } }) }));
         // GraphQL answers a partial failure with HTTP 200, the failed part null and the reason here: read before any data.
         const aliases = new Set(batch.map((number) => `issue${number}`));
-        const refused = answer["errors"] === undefined ? new Set<string>() : refusedClosers(answer["errors"], aliases);
-        if (refused === undefined) throw new GitHubApiError(operation, graphQLReason(answer["errors"]));
+        const failures = answer["errors"] === undefined ? { refusedClosers: new Set<string>(), gone: new Set<string>() } : issueFailures(answer["errors"], aliases);
+        if (failures === undefined) throw new GitHubApiError(operation, graphQLReason(answer["errors"]));
         const repository = record(operation, record(operation, answer["data"])["repository"]);
         for (const number of batch) {
           const alias = `issue${number}`;
+          if (failures.gone.has(alias)) {
+            if (repository[alias] !== null) throw new GitHubApiError(operation, "an issue both answered and not found");
+            continue;
+          }
           // Read whole either way; a refused closer comes back null, exactly as a person's closing would.
           const closing = latestClosing(operation, repository[alias]);
-          if (closing !== undefined) closings.set(number, refused.has(alias) ? { ...closing, byPerson: false } : closing);
+          if (closing !== undefined) closings.set(number, failures.refusedClosers.has(alias) ? { ...closing, byPerson: false } : closing);
         }
       }
       return closings;
@@ -432,24 +437,33 @@ function latestClosing(operation: string, issue: unknown): LatestClosing | undef
   return { id, byPerson: closer === null && actor === "User" };
 }
 
-/**
- * The issues, by alias, whose closer GitHub refused to show the token (a PR or commit in a private repository it doesn't
- * cover), when every error is exactly that; undefined when any isn't, so the read fails. As measured with a token limited
- * to Issues, GitHub refused only a closer that exists, so such a closing is taken for no person's: a PR or commit was
- * behind it. Even if that ever stops holding, a refusal only keeps a closing from dismissing.
- */
-function refusedClosers(errors: unknown, aliases: ReadonlySet<string>): ReadonlySet<string> | undefined {
+/** The failures a closings answer may carry and still be read, by the alias of the issue each is about. */
+interface IssueFailures {
+  /**
+   * Issues whose closer GitHub refused to show the token (a PR or commit in a private repository it doesn't cover). As
+   * measured with a token limited to Issues, GitHub refused only a closer that exists, so such a closing is taken for no
+   * person's: a PR or commit was behind it. Even if that ever stops holding, a refusal only keeps a closing from dismissing.
+   */
+  readonly refusedClosers: ReadonlySet<string>;
+  /** Issues GitHub doesn't find: deleted or transferred since they were listed. */
+  readonly gone: ReadonlySet<string>;
+}
+
+/** What `errors` say, when each is exactly one of those failures; undefined when any isn't, so the read fails. */
+function issueFailures(errors: unknown, aliases: ReadonlySet<string>): IssueFailures | undefined {
   if (!Array.isArray(errors) || errors.length === 0) return undefined;
-  const refused = new Set<string>();
+  const refusedClosers = new Set<string>();
+  const gone = new Set<string>();
   for (const error of errors) {
     const entry = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
     const path = entry["path"];
-    const closerPath = Array.isArray(path) && path.length === 6 && path[0] === "repository" && path[2] === "timelineItems"
-      && path[3] === "nodes" && path[4] === 0 && path[5] === "closer";
-    if (entry["type"] !== "FORBIDDEN" || !closerPath || typeof path[1] !== "string" || !aliases.has(path[1])) return undefined;
-    refused.add(path[1]);
+    if (!Array.isArray(path) || path[0] !== "repository" || typeof path[1] !== "string" || !aliases.has(path[1])) return undefined;
+    const field = path.slice(2).join(".");
+    if (entry["type"] === "FORBIDDEN" && field === "timelineItems.nodes.0.closer") refusedClosers.add(path[1]);
+    else if (entry["type"] === "NOT_FOUND" && field === "") gone.add(path[1]);
+    else return undefined;
   }
-  return refused;
+  return { refusedClosers, gone };
 }
 
 /** A GraphQL object's type, or null where GitHub sent an explicit null. */

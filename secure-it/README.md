@@ -91,7 +91,8 @@ dismiss findings after such a closing, reopen the issue and close it by hand. Au
 as that person, so its closing does dismiss ([known limitation](../docs/coverage-gaps.md#limits)).
 
 An issue converted to a discussion before secure-it closed it counts as gone, like one deleted or transferred, even if
-a person had closed it first: the issue sync leaves it alone, and a finding still there opens a new issue.
+a person had closed it first: the issue sync leaves it alone, and a finding still there opens a new issue. Review of an
+open PR that still names it is a [known limitation](../docs/coverage-gaps.md#limits).
 
 An issue's text says so before its findings, and a run comments once on each closing it didn't make, after its issues
 are in line. For a person's closing it lists the findings dismissed, says this doesn't change what the gate checks or
