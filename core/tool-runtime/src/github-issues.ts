@@ -458,9 +458,9 @@ function issueFailures(errors: unknown, aliases: ReadonlySet<string>): IssueFail
     const entry = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
     const path = entry["path"];
     if (!Array.isArray(path) || path[0] !== "repository" || typeof path[1] !== "string" || !aliases.has(path[1])) return undefined;
-    const field = path.slice(2).join(".");
-    if (entry["type"] === "FORBIDDEN" && field === "timelineItems.nodes.0.closer") refusedClosers.add(path[1]);
-    else if (entry["type"] === "NOT_FOUND" && field === "") gone.add(path[1]);
+    const closer = path.length === 6 && path[2] === "timelineItems" && path[3] === "nodes" && path[4] === 0 && path[5] === "closer";
+    if (entry["type"] === "FORBIDDEN" && closer) refusedClosers.add(path[1]);
+    else if (entry["type"] === "NOT_FOUND" && path.length === 2) gone.add(path[1]);
     else return undefined;
   }
   return { refusedClosers, gone };

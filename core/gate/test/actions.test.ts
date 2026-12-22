@@ -521,6 +521,18 @@ describe("GitHub's advisory database", () => {
     await expect(paging('<https://evil.example/page2>; rel="next"').advisories("a/b", "v1.0.0")).rejects.toThrow("a next page off GitHub's API host");
   });
 
+  it.each([["reviewed"], ["malware"], ["page=2"]])("refuses a 404 for the list, which GitHub gives even when it's empty (%s)", async (missing) => {
+    const affects = (type: string) => `${API}/advisories?ecosystem=actions&affects=${encodeURIComponent("a/b@v1.0.0")}&type=${type}&per_page=100`;
+    const answers = {
+      [affects("reviewed")]: { body: [], headers: { link: `<${API}/advisories?page=2>; rel="next"` } },
+      [`${API}/advisories?page=2`]: { body: [] },
+      [affects("malware")]: { body: [] },
+    };
+    expect(await new ActionsGitHub(fakeFetch(answers), undefined).advisories("a/b", "v1.0.0")).toEqual([]);
+    const gone = Object.fromEntries(Object.entries(answers).map(([url, answer]) => [url, url.includes(missing) ? { status: 404 } : answer]));
+    await expect(new ActionsGitHub(fakeFetch(gone), undefined).advisories("a/b", "v1.0.0")).rejects.toThrow("GitHub's advisories for a/b@v1.0.0 couldn't be listed (HTTP 404)");
+  });
+
   it("refuses a record the reviewed query returns that isn't reviewed: only reviewed ones may trigger a fix", async () => {
     const affects = (type: string) => `${API}/advisories?ecosystem=actions&affects=${encodeURIComponent("a/b@v1.0.0")}&type=${type}&per_page=100`;
     const gh = new ActionsGitHub(fakeFetch({ [affects("reviewed")]: { body: [{ ghsa_id: "GHSA-unrv-unrv-unrv", type: "unreviewed" }] }, [affects("malware")]: { body: [] } }), undefined);

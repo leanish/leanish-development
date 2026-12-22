@@ -3,7 +3,8 @@
  * when its release was published, which releases a repository has, and
  * GitHub's global advisory database (OSV holds GitHub Actions advisories but
  * doesn't match versions against them; GitHub's `affects=` filter does).
- * Every call fails closed: an error other than a 404 throws.
+ * Every call fails closed: an error other than a 404 throws, and so does a
+ * 404 for the advisories, whose list GitHub gives even when it's empty.
  */
 import { type Fetch, githubRefusal } from "./http.ts";
 import { isObject, optionalString } from "./json.ts";
@@ -111,7 +112,7 @@ export class ActionsGitHub {
       let path: string | undefined = `/advisories?ecosystem=actions&${affects}&type=${type}&per_page=100`;
       while (path !== undefined) {
         const { body, next } = await this.getPage(path);
-        if (body === undefined) break;
+        if (body === undefined) throw new Error(`GitHub's advisories for ${action}@${version} couldn't be listed (HTTP 404)`);
         if (!Array.isArray(body)) throw new Error(`GitHub advisories for ${action}@${version} aren't a list`);
         for (const entry of body) {
           const advisory = globalAdvisory(entry, type === "malware");

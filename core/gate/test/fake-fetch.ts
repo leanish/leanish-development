@@ -9,7 +9,8 @@ export interface FakeResponse {
 
 /**
  * A fake `fetch` answering from `routes` (exact URL → response, or a function
- * of the URL and request); anything else is a 404. Records every request.
+ * of the URL and request); anything else is a 404, except a listing of
+ * GitHub's advisories, which is empty then, as GitHub's is. Records every request.
  */
 export function fakeFetch(
   routes: Record<string, FakeResponse | ((init?: Parameters<Fetch>[1]) => FakeResponse)>,
@@ -18,7 +19,8 @@ export function fakeFetch(
   return async (url, init) => {
     requests.push({ url, headers: init?.headers ?? {} });
     const route = routes[url];
-    const response: FakeResponse = route === undefined ? { status: 404, body: {} } : typeof route === "function" ? route(init) : route;
+    const unrouted: FakeResponse = url.startsWith("https://api.github.com/advisories?") ? { body: [] } : { status: 404, body: {} };
+    const response: FakeResponse = route === undefined ? unrouted : typeof route === "function" ? route(init) : route;
     const status = response.status ?? 200;
     const headers = Object.fromEntries(Object.entries(response.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
     return {
