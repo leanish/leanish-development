@@ -1,6 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/claude-code-runner.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: imports this package's modules from `../src/` instead of `../../src/`; stub binaries speak stream-json;
-// write access, usage and failure reasons are covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start.
+// write access, usage and failure reasons are covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start;
+// the Haiku window tests reuse one stub.
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
@@ -168,9 +169,10 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
 
   it.each(["sandbox", "restricted"] as const)("sets Haiku model windows in %s for any requested model and removes global env overrides", async (confinement) => {
     vi.stubEnv("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "1000000");
+    // One stub for all the runs, each overwriting its record: macOS can take most of a second to start a new executable.
+    const { bin, record } = await makeStub([result(ANSWER)]);
     for (const model of ["claude-haiku-5-5", "haiku", "claude-sonnet-5-5", undefined]) {
       for (const env of [undefined, { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "500000" }]) {
-        const { bin, record } = await makeStub([result(ANSWER)]);
         await new ClaudeCodeRunner({ confinement, bin, ...(env === undefined ? {} : { env }) }).run(call({ ...(model === undefined ? {} : { model }), ...(env === undefined ? {} : { env }) }));
         const text = await readFile(record, "utf8");
         expect(text).toContain("COMPACT=[] PRESENT=[]");
