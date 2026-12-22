@@ -232,7 +232,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   finding stays open.
 - **An override raise that leaves a copy behind**: when npm keeps a copy of the package at its old version after
   bump-it raises its override (one bundled in another package, say), the run refuses the whole routine update, unrelated
-  moves included, and says which copy. Majors still get their PRs.
+  moves included, and says which copy. Major units continue on their own.
 - **Very large inputs with Claude Code (`@leanish/agent-runtime`)**: the input travels as one command-line argument,
   which the operating system limits (about 1 MB in all on macOS; 128 KB per argument on Linux with its usual 4 KB
   pages). A larger one fails before Claude Code starts.

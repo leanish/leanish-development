@@ -84,7 +84,7 @@
   unreleased 0.12.0 build in #470's reduced format, stays alone until a person closes it. Close the tools' open PRs
   before the first run or review of this version, with either setting: nothing migrates PRs of earlier versions, and
   with `trusted-editors` the tools can rewrite one to a different update, or close it. A later run plans again what
-  remains; a fix that was taken early needs a new authorization while its versions are young.
+  remains; a fix that was taken early needs a new authorization, on its new issue, while its versions are young.
 - secure-it signs the hidden record in its issues the same way, under the same setting: with signed records, a record
   someone edited or wrote reads as none. An open issue whose record doesn't read blocks new issues until a person
   restores the record the tool wrote or closes the issue, and a closed one no longer counts as a dismissal. Upgrade:
@@ -102,8 +102,9 @@
   identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
   release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
   subpath only that one. Upgrade: earlier issues name an action in a subfolder by its repository, and nothing migrates
-  them. With signed records they have no signature anyway. With `trusted-editors`, such an issue closes as resolved and
-  the actions that have its finding get their own; a dismissal doesn't carry over, so dismiss those again.
+  them. With signed records they have no signature anyway. With `trusted-editors`, such an issue and its dismissal count
+  only for the action at the repository's root. Findings of an action in a subfolder are tracked separately, under its
+  own name, so dismiss those again.
 - A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.
