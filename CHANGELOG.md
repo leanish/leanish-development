@@ -78,7 +78,7 @@
   that branch's runs read, update or close them. Runs on several branches of one repository, one after the other, no
   longer close each other's issues or share dismissals and `take-early` authorizations;
   [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
-  early attempt whose PR a person moved to another base branch ends as interrupted instead of following that PR.
+  early attempt whose PR a person moved to another base branch ends instead of following that PR.
   Upgrade: secure-it can't tell which branch an issue opened before this belongs to, so it no longer reads it. Close
   secure-it's open issues, and any draft PR it took early for one of them; the next run opens new issues, and dismissals
   and authorizations have to be given again. An ordinary PR whose plan doesn't change can keep naming its old issue.

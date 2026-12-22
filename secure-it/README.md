@@ -13,8 +13,8 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 ## Issues decide what runs
 
 Every finding a run sees on its base branch (`branch`, or the repository's default one), one a valid exception covers
-included, is tracked by an issue the tool opens with the write PAT (it needs **Issues: read and write**, see [adopting the tools](../docs/adopting-tools.md)),
-except where a person [dismissed](#dismissing-findings) it: a dismissed finding shows again only in an issue whose
+included, is tracked by an issue the tool opens with the write PAT (it needs **Issues: read and write**, see
+[adopting the tools](../docs/adopting-tools.md)), except where a person [dismissed](#dismissing-findings) it: a dismissed finding shows again only in an issue whose
 subject also has a finding not dismissed, or once it came back after it was gone. An issue belongs to that branch, which
 its text names: no [other branch's runs](../docs/tool-configuration.md#several-branches-of-one-repository) read or change
 it. It tracks one subject:
@@ -120,7 +120,8 @@ fixes that work afresh, in the batch it now belongs to.
 
 - **One label, one attempt**, recorded on the issue before anything executes. An attempt that the agent couldn't
   apply, that failed, or that a crash interrupted ends; so does one whose PR a person moved to another base branch, or
-  whose PR closed without merging, which also takes the label off. Only a new reason and a new label authorize another, and a retry never reduces the decision.
+  whose PR closed without merging, which also takes the label off. Only a new reason and a new label authorize
+  another, and a retry never reduces the decision.
 - **A label covers what the issue showed when it was added.** A young version the issue shows only later (the same
   moves now bring in another, say) needs a new reason and label. It counts as shown only once a later read of the
   issue confirms it was published (plus two minutes for clock skew); until then no label authorizes anything there.
@@ -410,7 +411,7 @@ The tick from [`core/tool-runtime`](../core/tool-runtime), with secure-it's step
   recorded cooldown holds nothing. A date that can't be read keeps it waiting, with its time reported as unknown.
   Green CI, or only the gate's `cooldown` job failing in its hold step after a passing comparison, is `held`; other
   failures are adapted as usual. Once all granted versions aged, review closes the draft before branch, base or CI
-  work (`graduated`), ends its attempt and returns its label. The next run plans afresh from the default branch.
+  work (`graduated`), ends its attempt and returns its label. The next run plans afresh from the base branch.
   A person who marked it ready owns it: review leaves it alone, including at graduation. While it is young, review
   proceeds only while its grant stands (see [Issues](#issues-decide-what-runs)); verification admits only that grant's
   versions and trusted packages. The recorded cooldown is evidence, not authorization.
