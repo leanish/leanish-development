@@ -341,6 +341,42 @@ describe("publication", () => {
     expect(sent[1]).toEqual(sent[0]);
   });
 
+  /** Every body update applies, with #7 at the tool's push, and its answer is lost. */
+  function loseUpdateAnswers(github: FakeGitHub): void {
+    const update = github.updatePullRequest.bind(github);
+    github.updatePullRequest = async (args) => {
+      await update(args);
+      github.prs.set(7, { ...github.prs.get(7)!, headSha: PUSHED_SHA });
+      throw new Error("socket hang up");
+    };
+  }
+
+  it("goes on with the PR when the update landed but neither answer arrived", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    const workspace = new InMemoryWorkspace();
+    const result = await publishUpdate(context(github, workspace), existing, 7, CONTENT);
+    expect(result.pushed).toBe(true);
+    expect(stateOf(result.pr.body)?.head).toBe(PUSHED_SHA);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(workspace.deletions).toEqual([]);
+  });
+
+  it("reports an error but closes nothing when the check whether it landed fails and the next read shows it did", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    let reads = 0;
+    const read = github.getPullRequest.bind(github);
+    github.getPullRequest = async (args) => {
+      // Before the update, each attempt's own re-read, then the check whether it landed.
+      if (++reads === 4) throw new Error("socket hang up");
+      return read(args);
+    };
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
+  });
+
   it("leaves the PR when someone removes its state right before the close", async () => {
     const github = new FakeGitHub(ownPr());
     failingBodyUpdates(github);
@@ -348,8 +384,9 @@ describe("publication", () => {
     let reads = 0;
     const read = github.getPullRequest.bind(github);
     github.getPullRequest = async (args) => {
-      // Before the update, each attempt's own re-read, then retirement's two: the last is the one right before closing.
-      if (++reads === 5) github.prs.set(7, { ...github.prs.get(7)!, body: `Rewritten.\n\n${RULES.marker}\n` });
+      // Before the update, each attempt's own re-read, the check whether it landed, then retirement's two: the last is
+      // the one right before closing.
+      if (++reads === 6) github.prs.set(7, { ...github.prs.get(7)!, body: `Rewritten.\n\n${RULES.marker}\n` });
       return read(args);
     };
     await expect(publishUpdate(context(github, workspace), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);

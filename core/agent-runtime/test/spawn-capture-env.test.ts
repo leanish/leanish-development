@@ -188,6 +188,27 @@ function isRunning(pid: number): boolean {
   }
 }
 
+describe("spawnCapture's stdin", () => {
+  async function run(script: string, stdin?: string) {
+    const dir = await mkdtemp(join(tmpdir(), "spawn-capture-stdin-"));
+    const bin = join(dir, "reader");
+    await writeFile(bin, `#!/bin/sh\n${script}\n`);
+    await chmod(bin, 0o755);
+    return spawnCapture({ bin, args: [], cwd: dir, env: {}, timeoutMs: 10_000, captureCapBytes: 1024, label: "Test", ...(stdin === undefined ? {} : { stdin }) });
+  }
+
+  it("writes the text and closes stdin, and leaves it empty without one", async () => {
+    expect((await run("cat", "café\n")).responseText).toBe("café\n");
+    expect((await run("cat")).responseText).toBe("");
+  });
+
+  it("goes by the exit code when the process ends without reading it all", async () => {
+    const large = "x".repeat(4 * 1024 * 1024);
+    expect((await run("echo done", large)).responseText).toBe("done\n");
+    await expect(run("exit 3", large)).rejects.toThrow(/exited with code 3/);
+  });
+});
+
 describe("spawnCapture's stdout lines", () => {
   it("hands every stdout line to onStdoutLine as it arrives, redacted, also when the run then fails", async () => {
     const dir = await mkdtemp(join(tmpdir(), "spawn-capture-lines-"));

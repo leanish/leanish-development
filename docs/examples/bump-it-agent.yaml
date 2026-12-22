@@ -7,9 +7,9 @@ agent:
   codingAgent: claude-code
   model: claude-haiku-5-5
   effort: high
-# Default Keychain services: leanish-bump-it-write and leanish-bump-it-read.
-# Optional overrides; both tools may use the same write/read pair:
-# secrets: { write: shared-write, read: shared-read, signing: shared-signing }
+# Default Keychain services: leanish-bump-it-write, leanish-bump-it-read and leanish-bump-it-signing.
+# Optional overrides; both tools may use the same write/read pair, each with its own signing key:
+# secrets: { write: shared-write, read: shared-read }
 # Records are signed with the signing key by default; trusted-editors signs nothing and reads no key:
 # records: trusted-editors
 commitIdentity:

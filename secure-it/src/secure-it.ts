@@ -485,7 +485,7 @@ function declaringLocations(gradle: GradleInventory | undefined, name: string): 
 
 // Automatic floor removal, kept on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
 /**
- * Proves which security floors can go, by probing the base without them (npm on its lockfile, Gradle unlocked). The probe is how
+ * Proves which security floors can go, by probing the base without them (npm on its lockfile and without it, Gradle unlocked). The probe is how
  * secure-it learns what removing them would resolve, so no disposition precedes it: it runs only versions the base's
  * own requirements select. A young one it resolves is a known limit, and the removal it proves still asks before
  * executing (`runRemoval`, review's rebase).

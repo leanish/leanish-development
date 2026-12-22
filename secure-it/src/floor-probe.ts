@@ -6,7 +6,8 @@ import { ActionsGitHub } from "@leanish/gate/actions-github";
 import { findingsOf } from "@leanish/gate/findings";
 import { type Floor, FLOORS_PATH, overrideAt } from "@leanish/gate/floors";
 import { type GateEnvironment, inventoryProblems, readSettings, snapshotOptions, treeSources } from "@leanish/gate/gate";
-import { located, readInventory } from "@leanish/gate/inventory";
+import { located, type NpmLockfile, readInventory } from "@leanish/gate/inventory";
+import { lockedPackages } from "@leanish/gate/npm-lock";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import { type Tree, workingTree } from "@leanish/gate/tree";
@@ -50,11 +51,12 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
     await writeLocalFile(dir, path, files.get(path)!);
   }
   const sources = await treeSources(base);
+  const unlocked: NpmLockfile[] = [];
   for (const manifest of [...files.keys()].filter((path) => basename(path) === "package.json")) {
     const locks = sources.lockfiles.filter((path) => dirname(path) === dirname(manifest));
     if (locks.length !== 1) throw new Error(`${manifest}: floor removal requires exactly one configured sibling npm lockfile`);
     const lock = locks[0]!;
-    await lockedNpm(context, dir, lock, run);
+    unlocked.push(await resolveNpm(context, dir, lock, run));
     if (await readFile(join(dir, manifest), "utf8") !== files.get(manifest)) throw new Error(`${manifest}: npm rewrote the planned manifest`);
     await assertLocalFile(dir, lock);
     files.set(lock, await readFile(join(dir, lock), "utf8"));
@@ -69,22 +71,25 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
   const { config } = await readSettings(base);
   const inventory = await readInventory(scratch, { ...sources, gradleBuilds: floors.some((floor) => floor.ecosystem === "Maven") ? sources.gradleBuilds : [] }, { gradle });
   const problems = inventoryProblems(inventory, config);
-  const packages = located(inventory).filter((pkg) => floors.some((floor) => floor.ecosystem === pkg.ecosystem && floor.package === pkg.name));
+  const packages = located({ ...inventory, npm: [...inventory.npm, ...unlocked] }).filter((pkg) => floors.some((floor) => floor.ecosystem === pkg.ecosystem && floor.package === pkg.name));
   const snapshot = await takeSnapshot(packages, snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)));
   return { files, findings: findingsOf(packages, snapshot), problems: [...problems, ...snapshot.gaps] };
 }
 
 /**
- * Reconciles the base's own lock without the removed overrides instead of resolving from scratch, which moved every
- * direct dependency with a newer aged version in range, so verification refused the whole removal. Verification still
- * refuses any direct-version drift npm makes here.
+ * Resolves twice without the removed overrides. What's published reconciles the base's own lock: resolving from scratch
+ * moved every direct dependency with a newer aged version in range, so verification refused the whole removal (it still
+ * refuses any direct-version drift npm makes here). The resolution without a lock is only returned, to be judged: the
+ * base's lock can hold a fixed copy npm wouldn't pick by itself (its `latest` tag on an affected version, say), and
+ * without the floor the next resolution would bring the affected one back.
  */
-async function lockedNpm(context: ToolRunContext, root: string, lock: string, run: RunProcess): Promise<void> {
+async function resolveNpm(context: ToolRunContext, root: string, lock: string, run: RunProcess): Promise<NpmLockfile> {
   const dir = dirname(lock);
   const cwd = dir === "." ? root : join(root, dir);
   // A missing lock would let npm resolve from scratch, which is not what this proof publishes.
   await assertLocalFile(root, lock);
   if (!await present(join(root, lock))) throw new Error(`${lock}: floor removal needs the configured lockfile`);
+  const committed = await readFile(join(root, lock), "utf8");
   // The other format would shadow (or be shadowed by) the configured lock, so it can't take part.
   const other = join(dir, basename(lock) === "npm-shrinkwrap.json" ? "package-lock.json" : "npm-shrinkwrap.json");
   await removeLocalFile(root, other);
@@ -92,11 +97,23 @@ async function lockedNpm(context: ToolRunContext, root: string, lock: string, ru
     workingCopy: { ...context.workingCopy, path: cwd }, command: ["npm", ...args],
   }, run);
   await requireNpmExcludes(npm, cwd, context.releaseAgeExclude, "trusted-package exclusions in a floor proof");
-  const result = await npm(cwd, ["install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false",
-    `--min-release-age=${context.releaseAgeDays}`, ...context.releaseAgeExclude.map((name) => `--min-release-age-exclude=${name}`)]);
-  if (result.code !== 0) throw new Error(`npm resolution without the floors failed: ${result.stderr.trim() || result.stdout.trim()}`);
+  const install = async (): Promise<void> => {
+    const result = await npm(cwd, ["install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false",
+      `--min-release-age=${context.releaseAgeDays}`, ...context.releaseAgeExclude.map((name) => `--min-release-age-exclude=${name}`)]);
+    if (result.code !== 0) throw new Error(`npm resolution without the floors failed: ${result.stderr.trim() || result.stdout.trim()}`);
+  };
+  await removeLocalFile(root, lock);
+  await install();
+  // Without a lock to update, npm writes this format whichever one is configured.
+  const written = join(dir, "package-lock.json");
+  await assertLocalFile(root, written);
+  const unlocked = lockedPackages(JSON.parse(await readFile(join(root, written), "utf8")));
+  await removeLocalFile(root, written);
+  await writeLocalFile(root, lock, committed);
+  await install();
   // npm updates the lock it found in place, a shrinkwrap included.
   if (await present(join(root, other))) throw new Error(`npm wrote ${other} next to the configured ${lock}`);
+  return { path: lock, packages: unlocked, bundleProblems: [] };
 }
 
 async function present(path: string): Promise<boolean> {

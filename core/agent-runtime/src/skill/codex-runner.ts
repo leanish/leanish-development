@@ -286,7 +286,8 @@ export class CodexRunner implements CodingAgentRunner {
       if (model !== undefined) {
         args.push("--model", model);
       }
-      args.push(prompt);
+      // The prompt comes on stdin.
+      args.push("-");
 
       await this.#readQuotaBaseline(meter, mount.cwd, env, invocation, deadline);
       const timeoutMs = this.#remainingMs(deadline);
@@ -294,6 +295,7 @@ export class CodexRunner implements CodingAgentRunner {
       const result = await spawnCapture({
         bin: this.#bin,
         args,
+        stdin: prompt,
         cwd: mount.cwd,
         env,
         timeoutMs,

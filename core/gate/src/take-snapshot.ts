@@ -71,7 +71,7 @@ export async function takeSnapshot(
 /**
  * Reconcile only repository records the per-version scan didn't replace. A separate reviewed-id read must
  * confirm the package and clear this version too; a scan omission alone cannot remove a finding, nor leave one a
- * reviewed record confirms as only the repository's.
+ * reviewed record confirms as only the repository's. Malware can only be confirmed: no reviewed range clears it.
  */
 async function applyReviewedRecords(
   packages: ReadonlyArray<PackageVersion>,
@@ -85,7 +85,7 @@ async function applyReviewedRecords(
     const notes: Array<{ key: string; text: string }> = [];
     const gaps: Array<{ key: string; text: string }> = [];
     for (const advisory of snapshot.advisories(pkg)) {
-      if (advisory.source !== "repository" || advisory.malicious) {
+      if (advisory.source !== "repository") {
         kept.push(advisory);
         continue;
       }
@@ -94,7 +94,7 @@ async function applyReviewedRecords(
       // Seed from this package's complete snapshot evidence, including other versions and removed-record metadata.
       const ids = [advisory.id, ...snapshot.aliases(advisory.id, pkg)];
       const reviewed = await reviewedGroup(ids, pkg, records);
-      if (reviewed.problems.length === 0 && reviewed.records.length > 0
+      if (!advisory.malicious && reviewed.problems.length === 0 && reviewed.records.length > 0
         && reviewed.records.every((record) => !record.withdrawn && record.verdicts[pkg.version] === "not-affected")) {
         notes.push({ key: `drop:${group}`, text: `${at}: its reviewed ranges clear this version; the reviewed ranges apply` });
         continue;

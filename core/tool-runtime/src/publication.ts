@@ -203,7 +203,8 @@ export async function publishUpdate(
 /**
  * The body update that follows a push. Until it lands, the body names the previous commit, and the tool's next look
  * takes its own push for someone else's. Tried twice: the same text, so the second try also covers a response lost after
- * the first applied. Then the PR is retired, so a later run recomputes it, unless someone took it over. Always an error.
+ * the first applied. If neither answer arrives but the body already names the pushed commit, it landed. Otherwise the PR
+ * is retired, so a later run recomputes it, unless someone took it over, and the run reports an error.
  */
 async function updateAfterPush(context: PublicationContext, number: number, head: string, update: () => Promise<GitHubPullRequest>): Promise<GitHubPullRequest> {
   try {
@@ -214,22 +215,36 @@ async function updateAfterPush(context: PublicationContext, number: number, head
   try {
     return await update();
   } catch (err) {
+    const landed = await landedUpdate(context, number, head);
+    if (landed !== undefined) return landed;
     throw new Error(`${context.rules.tool}: pushed ${head} to ${context.repo}#${number} but couldn't confirm its body update (${reasonOf(err)}); ${await retire(context, number, head)}`, { cause: err });
   }
 }
 
-/** Closes a PR whose body update couldn't be confirmed, while it's still the tool's draft at that head; says what happened. */
+/** The PR, when it's still the tool's at `head` and its body names it; undefined when it isn't, or can't be read. */
+async function landedUpdate(context: PublicationContext, number: number, head: string): Promise<GitHubPullRequest | undefined> {
+  try {
+    return (await reReadOwn(context, number, [head])).pr;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Closes a PR whose body update couldn't be confirmed, while it's still the tool's draft at that head and its body names another; says what happened. */
 async function retire(context: PublicationContext, number: number, head: string): Promise<string> {
   const { github, repo, base, rules } = context;
-  const left = "it's no longer the tool's open draft at that head, so the tool leaves it: if it's still open and nobody took it over, close it, and a later run recomputes it";
+  const left = "it's no longer the tool's open draft at that head with an outdated body, so the tool leaves it: if it's still open and nobody took it over, close it, and a later run recomputes it";
   // A removed state or a PR marked ready: someone took it over, and it's theirs to decide.
-  // Of any head: the body still names the previous one when the update never applied.
-  const stillDraftWithState = (pr: GitHubPullRequest) => pr.isDraft && verifiedStateOf(context, pr) !== undefined;
+  // A body that names `head` is up to date: the update landed after all.
+  const stillOutdatedDraft = (pr: GitHubPullRequest) => {
+    const state = verifiedStateOf(context, pr);
+    return pr.isDraft && state !== undefined && state.head !== head;
+  };
   try {
     const current = await github.getPullRequest({ repo, number });
-    if (!isOwnPullRequest(rules, current, repo, base, context.login) || current.headSha !== head || !stillDraftWithState(current)) return left;
+    if (!isOwnPullRequest(rules, current, repo, base, context.login) || current.headSha !== head || !stillOutdatedDraft(current)) return left;
     const comment = `${rules.tool} couldn't confirm updating this PR's description after pushing to it, so the description may not match its head. Closing it: a later run recomputes the change from the default branch.`;
-    return await closeIf(context, number, head, comment, stillDraftWithState, "any") ? "closed the PR, and a later run recomputes it" : left;
+    return await closeIf(context, number, head, comment, stillOutdatedDraft, "any") ? "closed the PR, and a later run recomputes it" : left;
   } catch (err) {
     // Its state removed or edited between the two reads: taken over, as above.
     if (err instanceof TakenOverError) return left;
