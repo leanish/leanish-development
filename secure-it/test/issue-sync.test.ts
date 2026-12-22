@@ -296,11 +296,12 @@ describe("syncIssues", () => {
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       issues.closeByReference(1);
       await syncIssues(sync(issues), assessed([], LATER));
+      expect(recordOf(issues.issues.get(1)!.body, SEAL)?.absences).toHaveLength(1);
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       expect(openNumbers(issues)).toEqual([2]);
     });
 
-    it.each(["person", "reference"])("writes nothing on an issue a %s closed", async (who) => {
+    it.each(["person", "reference"])("writes nothing on an issue a %s closed while the assessment is the same", async (who) => {
       const issues = new FakeIssues();
       await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
       if (who === "person") issues.setState(1, "closed", "owner");
