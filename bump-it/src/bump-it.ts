@@ -3,7 +3,6 @@ import { fileURLToPath } from "node:url";
 
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { BumpCandidate } from "@leanish/gate/candidates";
-import { actionRepository, namesRepositoryOf } from "@leanish/gate/package-version";
 import type { ToolHandlers, ToolRunContext } from "@leanish/tool-runtime/command";
 import { DEFAULT_MAX_NEW_MAJORS_PER_RUN } from "@leanish/tool-runtime/config";
 import type { FileState } from "@leanish/tool-runtime/git-copies";
@@ -354,13 +353,6 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
         throw new Error(`recomputation is blocked; keeping the PR: ${wrapper.notes!.join("; ")}`);
       }
       const unit = unitFor(previous, found.bumps, wrapper);
-      // No unit has the name an earlier version recorded for an action in a subfolder: that isn't one with nothing left
-      // to move. Only an unsigned plan can be that old.
-      const renamed = unit !== undefined || context.trust.mode === "signed" ? undefined
-        : majorUnits(found.bumps).flatMap((major) => major.moves).find((move) => previous.moves.some((moved) => namesRepositoryOf(moved, move)));
-      if (renamed !== undefined) {
-        throw new Error(`its plan names ${actionRepository(renamed.name)}, as versions before 0.12.0 named every action in it, and ${renamed.name} still has a major; keeping the PR until a person merges or closes it`);
-      }
       const computed = unit === undefined ? undefined : await compute(execution, unit, base, gradle, found.npmPeers, wrapper);
       // As for an identity: a direct-peer set whose checks failed leaves out moves that may still be needed.
       if (computed?.undecided !== undefined) {

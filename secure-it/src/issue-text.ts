@@ -231,7 +231,7 @@ function essentialLines(assessment: SubjectAssessment, record: IssueRecord, deta
   const lines: string[] = [];
   switch (status.kind) {
     case "informational":
-      lines.push("**Reported only.** Only the package's own repository publishes these advisories: secure-it doesn't act on them until GitHub's advisory database or OSV does.");
+      lines.push("**Reported only.** No reviewed source (GitHub's advisory database or OSV) confirms these advisories for the installed versions: secure-it doesn't act on them until one does.");
       break;
     case "blocked": {
       const detail = shortenedDetail(status.detail, detailLimit);
@@ -319,7 +319,7 @@ function findingLines(findings: ReadonlyArray<ObservedFinding>): string[] {
   const rows = [...findings]
     .sort((a, b) => `${a.name}|${a.ids[0]}`.localeCompare(`${b.name}|${b.ids[0]}`))
     .map((finding) => {
-      const source = finding.malicious ? "malware" : finding.reviewed ? "reviewed" : "package repository only";
+      const source = finding.malicious ? "malware" : finding.reviewed ? "reviewed" : "not confirmed by a reviewed source";
       return `| ${literal(finding.name, { table: true })} | ${literal(finding.ids.join(", "), { table: true })} | ${literal(finding.versions.join(", "), { table: true })} | ${source} | ${literal(finding.severity ?? "unknown", { table: true })} |`;
     });
   return ["| Package | Advisory | Installed | Source | Severity |", "| --- | --- | --- | --- | --- |", ...rows];

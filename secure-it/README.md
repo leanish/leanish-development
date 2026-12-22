@@ -441,8 +441,7 @@ comparison sees elsewhere on the base, say), as the grant took them (a later reb
 of their wait, or "unknown" when a date can't be read; each
 verification rebuilds that list, for the warning only: the issue's grant stays what authorizes them. When only such
 versions are young, the warning says the gate's `cooldown` check can be green, and that taking the PR earlier is still a
-person's call: every check green, the reason written on the PR, then marking it ready and merging it. A PR taken early
-before 0.12.0 shows them from its next verified publication.
+person's call: every check green, the reason written on the PR, then marking it ready and merging it.
 
 For every held version that fixes advisories (the gate records them, whether or not anything justified the version,
 and an exception's named one, reviewed or not), the warning also says where those advisories appear. After the

@@ -20,7 +20,7 @@ import { type ClosingNotice, closingNotices } from "./issue-closings.ts";
 import type { Assessment, PendingClose } from "./issue-model.ts";
 import { postNotice } from "./issue-notices.ts";
 import { type IssueOperation, reconcile, type TrackedIssue } from "./issue-reconcile.ts";
-import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, noticeMarker, recordOf } from "./issue-text.ts";
+import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, recordOf } from "./issue-text.ts";
 
 export interface IssueSync extends IssueSeal {
   readonly issues: GitHubIssues;
@@ -64,7 +64,7 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
       notes.push(...result.notes);
       const settled = result.operations.length === 0;
       // Only once settled are the issues that now track a closed one's findings all open, so its notice can name them.
-      const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, assessment, notes) : read.tracked;
+      const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, notes) : read.tracked;
       return { tracked, unreadable: read.unreadable, notes: [...new Set(notes)], settled };
     }
     const seen = new Map(read.tracked.map((issue) => [issue.number, issue]));
@@ -99,9 +99,9 @@ async function withEventBoundary(sync: IssueSync, writer: IssueWriter, operation
  * lost, or the record write failed), a later try whose comment listing doesn't show it yet posts it again. One issue
  * failing is noted, and a later run tries again; it fails nothing else.
  */
-async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, assessment: Assessment, notes: string[]): Promise<T[]> {
-  const present = assessment.subjects.flatMap((subject) => subject.findings);
-  const notices = new Map(closingNotices(tracked, present).map((notice) => [notice.number, notice]));
+async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, notes: string[]): Promise<T[]> {
+
+  const notices = new Map(closingNotices(tracked).map((notice) => [notice.number, notice]));
   const result: T[] = [];
   for (const issue of tracked) {
     const notice = notices.get(issue.number);
@@ -183,25 +183,16 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
  * (closed and reopened by hand, then superseded by the tool). The tool's closing is the first `closed` event by the
  * token's login after the last one it saw when it recorded the closing (`afterEvent`), and only a `reopened` after that
  * counts: another account closing and reopening it in between is never taken for the tool's closing. A person using
- * the token's own account can be (a documented limit in docs/coverage-gaps.md). A closing
- * recorded before `afterEvent` existed goes by its notice comment, which the tool posts right before closing, at a
- * second's precision; without the notice (deleted, or not listed), any reopening counts, so a person's is never lost.
+ * the token's own account can be (a documented limit in docs/coverage-gaps.md). Every closing
+ * the tool writes records it; without it, any reopening counts, so a person's is never lost.
  */
 async function reopenedAfterClosing(sync: IssueSync, login: string, number: number, pending: PendingClose): Promise<boolean> {
   const events = await sync.issues.listEvents({ repo: sync.repo, number });
   const reopenings = events.filter((event) => event.event === "reopened");
   if (reopenings.length === 0) return false;
-  const closings = events.filter((event) => event.event === "closed" && event.actor === login);
-  let toolClosing: number | undefined;
-  if (pending.afterEvent !== undefined) {
-    toolClosing = closings.filter((event) => event.id > pending.afterEvent!).sort((a, b) => a.id - b.id)[0]?.id;
-  } else {
-    // Only the tool's own notice dates its closing: a marker someone else posted later would hide a person's reopening.
-    const marker = noticeMarker(pending.id);
-    const notice = (await sync.issues.listComments({ repo: sync.repo, number })).find((comment) => comment.author === login && comment.body.includes(marker));
-    if (notice === undefined) return true;
-    toolClosing = closings.filter((event) => Date.parse(event.createdAt) >= Date.parse(notice.createdAt)).sort((a, b) => a.id - b.id)[0]?.id;
-  }
+  const { afterEvent } = pending;
+  if (afterEvent === undefined) return true;
+  const toolClosing = events.filter((event) => event.event === "closed" && event.actor === login && event.id > afterEvent).sort((x, y) => x.id - y.id)[0]?.id;
   return toolClosing !== undefined && reopenings.some((event) => event.id > toolClosing);
 }
 

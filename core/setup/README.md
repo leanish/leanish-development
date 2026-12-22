@@ -96,7 +96,10 @@ node core/setup/src/cli.ts release --candidate v0.7.0-rc.1
   out). GitHub can't pre-select repositories, so the person picks only the
   opted-in ones; they can also change the expiry or a name GitHub reports as taken.
   Service and login are single-quoted after validation. `-U` updates an existing
-  item for re-enrollment or token rotation.
+  item for re-enrollment or token rotation. With signed records (the default), `signingKey`
+  adds the signing key's service, a command that generates the key onto the clipboard and
+  the one that stores it, without `-U`: a new key would leave what the old one signed
+  unrecognized. Clear the clipboard once it's stored.
   The **person** runs these in their own Terminal; bare `-w` comes last and
   prompts privately. The agent never executes them, receives a token or puts a
   value in arguments, files, shell history or logs (see the [guided workflow](install.md),

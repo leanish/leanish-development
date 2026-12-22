@@ -5,7 +5,7 @@
  */
 import { literal } from "@leanish/tool-runtime/pr-text";
 
-import { carriesOn, type FindingKey, type IssueRecord, sameFinding } from "./issue-model.ts";
+import { type FindingKey, type IssueRecord, sameFinding } from "./issue-model.ts";
 import type { TrackedIssue } from "./issue-reconcile.ts";
 
 export interface ClosingNotice {
@@ -19,19 +19,13 @@ export interface ClosingNotice {
 
 /**
  * A notice for each closed issue whose latest closing the tool didn't make and no run explained yet: only those have
- * their closing read (`TrackedIssue.closing`), so the tool's own closings, explained when it made them, get none. One
- * whose findings `present` (this run's) has under other names waits until each has its own issue, to name them.
+ * their closing read (`TrackedIssue.closing`), so the tool's own closings, explained when it made them, get none.
  */
-export function closingNotices(tracked: ReadonlyArray<TrackedIssue>, present: ReadonlyArray<FindingKey>): ClosingNotice[] {
-  const tracks = (findings: ReadonlyArray<FindingKey>, now: FindingKey) => findings.some((finding) => sameFinding(finding, now));
-  // Neither shown by an open issue nor dismissed: its issue is still to open.
-  const untracked = present.filter((now) => !tracked.some((issue) => (issue.state === "open" || issue.closedByPerson) && tracks(presentFindings(issue.record), now)));
-  const renamed = (finding: FindingKey) => !present.some((now) => sameFinding(finding, now)) && present.some((now) => carriesOn(finding, now));
+export function closingNotices(tracked: ReadonlyArray<TrackedIssue>): ClosingNotice[] {
   return tracked.flatMap((issue) => {
     if (issue.state !== "closed" || issue.closing === undefined || issue.record.acknowledged === issue.closing) return [];
-    if (untracked.some((now) => !tracks(issue.record.findings, now) && issue.record.findings.some((finding) => carriesOn(finding, now)))) return [];
     const successors = successorsOf(issue.record, tracked);
-    const running = presentFindings(issue.record).filter((finding) => !renamed(finding));
+    const running = presentFindings(issue.record);
     const body = issue.closedByPerson ? dismissal(running, successors) : noDismissal(running, successors);
     return [{ number: issue.number, closing: issue.closing, noticeId: `closing:${issue.closing}`, body }];
   });
@@ -78,7 +72,7 @@ function trackedNow(successors: ReadonlyArray<number>): string {
 
 /** The open issues that are their subject's current one and track any of `record`'s findings, still running. */
 function successorsOf(record: IssueRecord, tracked: ReadonlyArray<TrackedIssue>): number[] {
-  const tracks = (other: IssueRecord, finding: FindingKey) => presentFindings(other).some((own) => carriesOn(finding, own));
+  const tracks = (other: IssueRecord, finding: FindingKey) => presentFindings(other).some((own) => sameFinding(finding, own));
   return tracked
     .filter((issue) => issue.state === "open" && issue.record.pendingClose === undefined && record.findings.some((finding) => tracks(issue.record, finding)))
     .map((issue) => issue.number)

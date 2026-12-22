@@ -51,7 +51,7 @@ their separate JSONL outcome/summary contract.
    the person to revoke it immediately and create a replacement privately. The
    result's `signingKey`, when records are signed (the default), is the same kind of
    secret, handled the same way: the person generates it once and reuses it, in their
-   own Terminal. With `records: trusted-editors` there is none.
+   own Terminal, and clears the clipboard once it's stored. With `records: trusted-editors` there is none.
 5. Run `node core/setup/src/cli.ts verify-tokens <tool> --owner <owner>` after the
    person reports enrollment complete. Only this process may read the configured
    Keychain items internally. A failed permission blocks. An exit-0 result can
