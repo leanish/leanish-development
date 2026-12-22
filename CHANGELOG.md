@@ -9,7 +9,7 @@
   from a stable pin, no added advisory or malware, same publisher), and every copy of the package moves with it. The PR
   notes the move; the floor record stays a minimum, and adding, raising or removing it stays secure-it's job. Before,
   such an override stayed at its version until an advisory moved it. It still does, with a note, in a manifest npm didn't
-  format where the text to change isn't there exactly once. When a lookup the choice depends on fails (the
+  format where the text to change can't be told apart. When a lookup the choice depends on fails (the
   registry, OSV-Scanner or a repository's advisories) the override stays, with a note, and an existing PR isn't
   rewritten. A source repository GitHub can't find is only a reported coverage gap, as for any other move. secure-it's
   next raise of that override starts from the installed version.
@@ -59,7 +59,7 @@
   attempt of the old one. The first run after upgrading does that for such closings made earlier, where it can read the
   issue's record (with signed records, not on issues opened before this). An open PR of that decision not taken early
   names the new issue in its `Tracks` line from the next run that finds it up to date. An issue converted to a discussion
-  before secure-it closed it counts as gone, like one deleted or transferred. Each round of the
+  before secure-it closed it counts as gone, like one deleted or transferred, even if a person had closed it first. Each round of the
   issue sync makes one more GraphQL request per 100 issues it didn't close itself; if that read fails otherwise, the sync
   fails, and the run defers that repository's fixes.
 - secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
