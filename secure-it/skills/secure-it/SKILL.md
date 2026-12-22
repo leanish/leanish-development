@@ -182,8 +182,8 @@ that rewrites a lockfile. Never lower/unset the window or add exclusions of your
 - Only the non-npm moves: Gradle declarations, build and settings files, `gradle/libs.versions.toml`,
   and `floorsFile` (`.github/dependency-floors.json`).
 - Code, tests and docs **only when a move has `major: true`**, and only to adapt to that major.
-- Never change a Gradle `strictly(...)` version (a catalog's `strictly = ...` included), even when it pins a moved
-  dependency at `from`: a strict version is the repository owner's deliberate pin. If the plan can't be applied
+- Never change a Gradle `strictly(...)` version (a catalog's `strictly = ...` included), whatever version it pins: a
+  strict version is the repository owner's deliberate pin. If the plan can't be applied
   without changing one, answer `cannot-apply` naming the file and the declaration. Never write one either: your
   declarations use a plain version, even when what brings the vulnerable version pins it strictly. The tool compares
   strict declarations and strict constraints Gradle interprets against the planned reference. Pins Gradle does not
@@ -214,10 +214,14 @@ that rewrites a lockfile. Never lower/unset the window or add exclusions of your
   `gradle-declared`.
 - `gradle-declared`: a dependency the build declares. Change its version where it's declared (the version catalog if
   it comes from there, else the build file). Locations are the Gradle configurations that resolve it
-  (`:buildscript.classpath` included), not files: find where those builds declare it, in whatever form and file, and
-  change only those declarations. `from` is the version Gradle resolves there: the declaration can name a lower one
-  when another dependency brings a newer version, and you change it to `to` all the same. A name
-  `<id>:<id>.gradle.plugin` is a plugin, declared by its id.
+  (`:buildscript.classpath` included), not files: find the versioned declarations of this dependency that those exact
+  configurations declare or inherit, in whatever form and file, and change only those.
+  - Find them by those configurations, not by `from`. That's usually the version Gradle resolves there: the declaration
+    can name a lower one when another dependency brings a newer version, and you change it to `to` all the same. A
+    declaration that is a recorded floor keeps the floor rules above.
+  - When changing one would also move another dependency (a version shared in the catalog), narrow the edit to this
+    dependency. When it would also move a configuration that no move of this dependency lists, answer `cannot-apply`.
+  - A name `<id>:<id>.gradle.plugin` is a plugin, declared by its id.
 - `gradle-floor`: a transitive dependency, or one a plugin declares (no file of the repository declares it, so leave
   the plugin's own declaration alone: yours goes next to it). In each configuration of `locations`
   (`:runtimeClasspath`, `buildSrc/:compileClasspath`, …), declare it explicitly at exactly `<to>` as a plain version
