@@ -783,6 +783,13 @@ describe("syncIssues", () => {
       expect(issues.issues.get(2)).toMatchObject({ state: "open" });
     });
 
+    it("is superseded by the issues of every action in the repository that has its finding", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      await syncIssues(trusting(issues), assessed([action("acme/tools/setup"), action("acme/tools/cache")], LATER));
+      expect(recordOf(issues.issues.get(1)!.body, READ)).toMatchObject({ absences: [], pendingClose: { reason: "superseded", successors: [2, 3] } });
+    });
+
     it("stays open while an unreadable issue keeps its successor from opening", async () => {
       const issues = new FakeIssues();
       await syncIssues(trusting(issues), assessed([action("acme/tools"), waiting("lib", "1.0.1")]));

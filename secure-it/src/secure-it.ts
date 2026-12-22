@@ -1262,9 +1262,9 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
       if (selected === undefined) {
         // No unit has the name an earlier version recorded for an action in a subfolder: that isn't one the base no longer
         // needs. Only an unsigned plan can be that old.
-        const renamed = context.trust.mode === "signed" ? undefined : planned.fixes.find((fix) => previous.moves.some((move) => namesRepositoryOf(move, fix)));
+        const renamed = context.trust.mode === "signed" ? undefined : planned.fixes.find((fix) => previous.moves.some((move) => namesRepositoryOf(move, fix) && move.from === fix.from));
         if (renamed !== undefined) {
-          throw new Error(`its plan names ${actionRepository(renamed.name)}, from before 0.12.0, and ${renamed.name} still needs a fix; keeping the PR until a person merges or closes it`);
+          throw new Error(`its plan names ${actionRepository(renamed.name)}, as versions before 0.12.0 named every action in it, and ${renamed.name} still needs a fix at ${renamed.from}; keeping the PR until a person merges or closes it`);
         }
         await closeAndDelete(publication, pr.number, pr.headSha, "No actionable fixes remain for this security unit on the default branch. Blocked fixes are reported by secure-it.");
         if (takenEarly) await reviewClosed(issues, pr, previous);

@@ -357,9 +357,9 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
       // No unit has the name an earlier version recorded for an action in a subfolder: that isn't one with nothing left
       // to move. Only an unsigned plan can be that old.
       const renamed = unit !== undefined || context.trust.mode === "signed" ? undefined
-        : majorUnits(found.bumps).flatMap((major) => major.moves).find((move) => previous.moves.some((moved) => namesRepositoryOf(moved, move)));
+        : majorUnits(found.bumps).flatMap((major) => major.moves).find((move) => previous.moves.some((moved) => namesRepositoryOf(moved, move) && moved.from === move.from));
       if (renamed !== undefined) {
-        throw new Error(`its plan names ${actionRepository(renamed.name)}, from before 0.12.0, and ${renamed.name} still has a major; keeping the PR until a person merges or closes it`);
+        throw new Error(`its plan names ${actionRepository(renamed.name)}, as versions before 0.12.0 named every action in it, and ${renamed.name} is still at ${renamed.from}; keeping the PR until a person merges or closes it`);
       }
       const computed = unit === undefined ? undefined : await compute(execution, unit, base, gradle, found.npmPeers, wrapper);
       // As for an identity: a direct-peer set whose checks failed leaves out moves that may still be needed.

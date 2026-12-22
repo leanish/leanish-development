@@ -1018,7 +1018,7 @@ describe("bump-it review", () => {
 
     it("stays, untouched, while an action in that repository still has a major", async () => {
       const { h, pr, result } = await reviewOf([action("acme/tools/setup")], { mode: "trusted-editors" });
-      expect(result).toMatchObject({ reviewed: [{ number: pr.number, outcome: "error", detail: "its plan names acme/tools, from before 0.12.0, and acme/tools/setup still has a major; keeping the PR until a person merges or closes it" }] });
+      expect(result).toMatchObject({ reviewed: [{ number: pr.number, outcome: "error", detail: "its plan names acme/tools, as versions before 0.12.0 named every action in it, and acme/tools/setup is still at v1.0.0; keeping the PR until a person merges or closes it" }] });
       expect(h.github.prs.get(pr.number)).toEqual(pr);
       expect(h.github.branches.has(pr.headRef)).toBe(true);
       expect([h.workspace.deletions, h.workspace.publications, h.agentCalls, h.computed, h.reverted]).toEqual([[], [], [], [], []]);
@@ -1027,6 +1027,7 @@ describe("bump-it review", () => {
     it.each([
       ["none has one left", [], { mode: "trusted-editors" } as const],
       ["only another repository's has one", [action("acme/toolset/setup")], { mode: "trusted-editors" } as const],
+      ["the one that has one is at another version", [{ ...action("acme/tools/setup"), from: "v1.1.0" }], { mode: "trusted-editors" } as const],
       ["plans are signed, so this one isn't from before", [action("acme/tools/setup")], SIGNED.trust],
     ])("is retired when %s", async (_label, bumps, trust) => {
       const { result } = await reviewOf(bumps, trust);
