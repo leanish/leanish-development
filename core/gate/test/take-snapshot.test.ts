@@ -512,18 +512,25 @@ describe("reviewed records overriding wider repository ranges", () => {
     if (affected) expect(snapshot.notes[0]).toContain("reviewed record says affected but the scan didn't report it");
   });
 
-  it("counts an Actions finding GitHub's malware record confirms as reviewed", async () => {
+  it.each([[["CWE-506"]], [[]]])("counts an Actions finding GitHub's malware record confirms as reviewed malware, however its repository tags it (%j)", async (cweIds) => {
     const pkg = { ecosystem: "GitHub Actions", name: "owner/action", version: "4.1.138" } as const;
-    const snapshot = await takeSnapshot([pkg], reviewedOptions(pkg, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"], vulnerabilities: [
+    const snapshot = await takeSnapshot([pkg], reviewedOptions(pkg, [{ ...nettyAdvisory(), cwe_ids: cweIds, vulnerabilities: [
       { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: "<5.0.0" },
     ] }], {
       [`https://api.github.com/advisories/${NETTY_GHSA}`]: { body: { ghsa_id: NETTY_GHSA, type: "malware", vulnerabilities: [
         { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: "<5.0.0" },
       ] } },
     }));
-    expect(sources(snapshot.advisories(pkg))).toEqual([[NETTY_GHSA, "github"]]);
+    expect(snapshot.advisories(pkg)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "github" }]);
     expect(scanOf(pkg, snapshot).failures).toHaveLength(1);
     expect(snapshot.gaps).toEqual([]);
+  });
+
+  it("makes a repository finding malware when the OSV record that confirms it says so", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [nettyAdvisory()], {
+      [OSV_RECORD]: { body: { ...nettyReviewed(), database_specific: { cwe_ids: ["CWE-506"] } } },
+    }));
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "osv" }]);
   });
 
   it("keeps a tokenless Actions finding with a gap when GitHub refuses the reviewed lookup", async () => {

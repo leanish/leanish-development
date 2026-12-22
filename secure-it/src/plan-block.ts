@@ -69,10 +69,10 @@ export function planSection(plan: ChangePlan): string {
 function removalSection(plan: ChangePlan): string {
   const removal = plan.floorRemoval!;
   const rows = removal.floors.map((floor) => `| ${floor.ecosystem} | ${cell(floor.package)} | ${cell(floor.version)} | ${cell(floor.declaredIn)} | ${cell(floor.advisories.join(", "))} |`);
-  const people = ["Security floors removed after one joint resolution (npm on the base's lockfile and without it, Gradle unlocked) kept every recorded advisory fixed.", "",
+  const people = ["Security floors removed: resolving without all of them (npm on the base's lockfile and without it, Gradle unlocked) kept every recorded advisory fixed.", "",
     "| Ecosystem | Package | Floor | Declaration | Advisories |", "|---|---|---|---|---|", ...rows, "",
     ...removal.notes.map((note) => `- ${literal(note)}`)].join("\n");
-  const footer = "Compatibility floors are preserved. All induced versions are judged by compare before publication.";
+  const footer = "Compatibility floors are preserved. compare judges every version in the published tree before publication.";
   return sectionOf({ heading: HEADING, people, footer, payload: plan, name: "floor-removal plan" });
 }
 

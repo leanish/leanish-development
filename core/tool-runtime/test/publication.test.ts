@@ -377,6 +377,23 @@ describe("publication", () => {
     expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
   });
 
+  it("closes nothing when only the read right before closing shows the update landed", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    const outdated = github.prs.get(7)!.body;
+    let reads = 0;
+    const read = github.getPullRequest.bind(github);
+    github.getPullRequest = async (args) => {
+      const pr = await read(args);
+      // Before the update, each attempt's own re-read, the check whether it landed and retirement's first still get the old body.
+      return ++reads < 6 ? { ...pr, body: outdated } : pr;
+    };
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);
+    expect(reads).toBe(6);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
+  });
+
   it("leaves the PR when someone removes its state right before the close", async () => {
     const github = new FakeGitHub(ownPr());
     failingBodyUpdates(github);

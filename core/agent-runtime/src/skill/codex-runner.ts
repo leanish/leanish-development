@@ -40,7 +40,7 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  *     -c default_permissions="agent-runtime" -c permissions.agent-runtime.… \
  *     -c approval_policy="never" \
  *     [--add-dir <wc-path>] ... [-c model_reasoning_effort=<effort>] \
- *     [--model <model>] "<the entrypoint's SKILL.md and its input>"
+ *     [--model <model>] -        # the entrypoint's SKILL.md and its input, on stdin
  *
  * Access (`invocation.access`, from the descriptor) picks the permission
  * profile (see `codex-permissions.ts`): `read-only` can read, not write, and
