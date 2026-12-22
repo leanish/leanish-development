@@ -306,15 +306,20 @@ function decisionNotes(lockfile: string, decision: Decision): string[] {
 }
 
 /**
- * A note for each moved package whose only copy became several versions: another dependent's range doesn't reach the
- * new version, so npm installs both. The move stands; a person decides whether the extra copy is worth it.
+ * A note for each moved package whose only copy became several versions, usually because another dependent's range
+ * doesn't reach the new one. The move stands; a person decides whether the extra copy is worth it. It names one path per
+ * version, because notes are recorded in the PR's plan block, whose size is limited.
  */
 function splitNotes(lockfile: string, base: NpmGraph, head: NpmGraph, moves: ReadonlyArray<DeclarationMove>): string[] {
   const copiesOf = (graph: NpmGraph, name: string) => graph.copies().filter((copy) => copy.name === name && !copy.bundled);
   return [...new Set(moves.map((move) => move.name))].flatMap((name) => {
     const copies = copiesOf(head, name);
-    if (copiesOf(base, name).length !== 1 || new Set(copies.map((copy) => copy.version)).size < 2) return [];
-    const places = copies.map((copy) => `${copy.version} at ${copy.path}`).sort();
+    const versions = [...new Set(copies.map((copy) => copy.version))].sort();
+    if (copiesOf(base, name).length !== 1 || versions.length < 2) return [];
+    const places = versions.map((version) => {
+      const [first, ...others] = copies.filter((copy) => copy.version === version).map((copy) => copy.path).sort();
+      return `${version} at ${first}${others.length > 0 ? ` and ${others.length} more` : ""}`;
+    });
     return [`${lockfile}: ${name} went from one copy to ${copies.length}: ${places.join(", ")}`];
   });
 }

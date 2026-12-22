@@ -478,6 +478,13 @@ describe("exact npm computation", () => {
     expect(result.notes).toContain(`package-lock.json: parent went from one copy to 2: 1.0.0 at ${nested}, 1.1.0 at node_modules/parent`);
   });
 
+  it("names each version of a split package once, with one path", async () => {
+    const parents = Object.fromEntries(Array.from({ length: 6 }, (_, index) => [`node_modules/p${index}/node_modules/parent`, { version: "1.0.0" }]));
+    const result = await movedParent("major", parents);
+    expect(result.notes).toContain(
+      "package-lock.json: parent went from one copy to 7: 1.0.0 at node_modules/p0/node_modules/parent and 5 more, 1.1.0 at node_modules/parent");
+  });
+
   it.each([
     ["one copy stays one", {}, {}],
     ["the second copy ships inside its parent", { [nested]: { version: "1.0.0", inBundle: true } }, {}],
