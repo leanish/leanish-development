@@ -5,7 +5,7 @@
  */
 import { literal } from "@leanish/tool-runtime/pr-text";
 
-import { type FindingKey, type IssueRecord, sameFinding } from "./issue-model.ts";
+import { carriesOn, type FindingKey, type IssueRecord, sameFinding } from "./issue-model.ts";
 import type { TrackedIssue } from "./issue-reconcile.ts";
 
 export interface ClosingNotice {
@@ -67,8 +67,7 @@ function noDismissal(record: IssueRecord, successors: ReadonlyArray<number>): st
 
 /** The open issues that are their subject's current one and track any of `record`'s findings, still running. */
 function successorsOf(record: IssueRecord, tracked: ReadonlyArray<TrackedIssue>): number[] {
-  const tracks = (other: IssueRecord, finding: FindingKey) => other.findings.some((own) => sameFinding(own, finding))
-    && !other.absences.some((absence) => sameFinding(absence.finding, finding));
+  const tracks = (other: IssueRecord, finding: FindingKey) => presentFindings(other).some((own) => carriesOn(finding, own));
   return tracked
     .filter((issue) => issue.state === "open" && issue.record.pendingClose === undefined && record.findings.some((finding) => tracks(issue.record, finding)))
     .map((issue) => issue.number)

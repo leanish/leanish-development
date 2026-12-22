@@ -17,7 +17,7 @@ import type { GitHubIssue, GitHubIssues, LatestClosing } from "@leanish/tool-run
 
 import { issueWrite } from "./issue-access.ts";
 import { type ClosingNotice, closingNotices } from "./issue-closings.ts";
-import { type Assessment, type PendingClose, withSubfolderActions } from "./issue-model.ts";
+import type { Assessment, PendingClose } from "./issue-model.ts";
 import { postNotice } from "./issue-notices.ts";
 import { type IssueOperation, reconcile, type TrackedIssue } from "./issue-reconcile.ts";
 import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, noticeMarker, recordOf } from "./issue-text.ts";
@@ -59,7 +59,7 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
     const read = await readTracked(sync, login, written);
     // Read first: a pending young version this round confirms was published before this clock reading.
     const shownFrom = new Date(clock().getTime() + SHOWN_MARGIN_MS).toISOString();
-    const result = reconcile({ ...assessment, at: shownFrom }, sync.trust.mode === "signed" ? read.tracked : withSubfolders(read.tracked, assessment), writer, read.unreadable);
+    const result = reconcile({ ...assessment, at: shownFrom }, read.tracked, writer, read.unreadable);
     if (result.operations.length === 0 || round === ROUNDS) {
       notes.push(...result.notes);
       const settled = result.operations.length === 0;
@@ -78,12 +78,6 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
       written.add(await apply(sync, operation.kind === "close" ? await withEventBoundary(sync, writer, operation) : operation));
     }
   }
-}
-
-/** `tracked` with the unsigned records an earlier version may have written read as this one names actions; a signed one is never that old. */
-function withSubfolders(tracked: ReadonlyArray<TrackedIssue>, assessment: Assessment): TrackedIssue[] {
-  const present = assessment.subjects.flatMap((subject) => subject.findings);
-  return tracked.map((issue) => ({ ...issue, record: withSubfolderActions(issue.record, present) }));
 }
 
 /**

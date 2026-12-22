@@ -101,11 +101,10 @@
   identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
   release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
   subpath only that one. Upgrade: earlier issues and PRs name an action in a subfolder by its repository. With signed
-  records they have no signature anyway. With `trusted-editors`, secure-it takes such an issue's finding as that of the
-  subfolder actions that have it now, unless the repository's own action still does: an open issue closes once theirs are
-  open, and a dismissal goes on. A PR for such an action's major isn't recognized: when its base moves and
-  one of them still needs a move from the PR's version, review keeps the PR, with an error, until a person merges or
-  closes it. A run may open another beside it.
+  records they have no signature anyway. With `trusted-editors`, an open issue named that way closes once the actions
+  that have its finding have their own, and a dismissal doesn't carry over: their issues open, to dismiss again. A PR
+  for such an action's major isn't recognized: when its base moves and an action in that repository still needs a move,
+  review keeps the PR, with an error, until a person merges or closes it. A run may open another beside it.
 - A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.

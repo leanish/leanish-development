@@ -1954,9 +1954,9 @@ describe("secure-it review", () => {
       return { h, pr, result: await secureIt(h.deps).review({ ...h.context, trust }) };
     };
 
-    it("stays, untouched, while an action in that repository still needs a fix", async () => {
-      const { h, pr, result } = await reviewOf([action("acme/tools/setup")], { mode: "trusted-editors" });
-      expect(result).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: "its plan names acme/tools, as versions before 0.12.0 named every action in it, and acme/tools/setup still needs a fix at v1.0.0; keeping the PR until a person merges or closes it" }] });
+    it.each(["v1.0.0", "v1.1.0"])("stays, untouched, while an action in that repository, now at %s, still needs a fix", async (from) => {
+      const { h, pr, result } = await reviewOf([{ ...action("acme/tools/setup"), from }], { mode: "trusted-editors" });
+      expect(result).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: "its plan names acme/tools, as versions before 0.12.0 named every action in it, and acme/tools/setup still needs a fix; keeping the PR until a person merges or closes it" }] });
       expect(h.github.prs.get(7)).toEqual(pr);
       expect(h.github.branches.has(pr.headRef)).toBe(true);
       expect([h.workspace.deletions, h.workspace.publications, h.agentCalls, h.reverted]).toEqual([[], [], [], []]);
@@ -1965,7 +1965,6 @@ describe("secure-it review", () => {
     it.each([
       ["none needs one", [], { mode: "trusted-editors" } as const],
       ["only another repository's needs one", [action("acme/toolset/setup")], { mode: "trusted-editors" } as const],
-      ["the one that needs one is at another version", [{ ...action("acme/tools/setup"), from: "v1.1.0" }], { mode: "trusted-editors" } as const],
       ["plans are signed, so this one isn't from before", [action("acme/tools/setup")], SIGNED.trust],
     ])("is retired when %s", async (_label, fixes, trust) => {
       const { result } = await reviewOf(fixes, trust);

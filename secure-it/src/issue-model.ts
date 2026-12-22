@@ -203,17 +203,12 @@ export function sameFinding(a: FindingKey, b: FindingKey): boolean {
 }
 
 /**
- * `record` from before 0.12.0, which named an action in a subfolder by its repository, naming the ones in `present` that
- * have its finding now: otherwise that finding would read as gone. One the repository's own action still has stays
- * under the repository alone, and one recorded absent stays ended.
+ * Whether `current` carries on with `recorded`: the same finding, or the same advisory on an action in a subfolder of
+ * the repository `recorded` names, as versions before 0.12.0 named every action in it. It only tells what replaces an
+ * issue: a dismissal goes by `sameFinding`, so it never reaches an action the person may not have seen.
  */
-export function withSubfolderActions(record: IssueRecord, present: ReadonlyArray<FindingKey>): IssueRecord {
-  const renamed = (finding: FindingKey): ReadonlyArray<FindingKey> => {
-    if (present.some((seen) => sameFinding(finding, seen)) || record.absences.some((absence) => sameFinding(absence.finding, finding))) return [finding];
-    const actions = present.filter((seen) => namesRepositoryOf(finding, seen) && sameFinding({ ...finding, name: seen.name }, seen));
-    return actions.length === 0 ? [finding] : actions.map((seen) => keyOf({ ...seen, ids: [...finding.ids, ...seen.ids] }));
-  };
-  return { ...record, findings: record.findings.flatMap(renamed) };
+export function carriesOn(recorded: FindingKey, current: FindingKey): boolean {
+  return sameFinding(recorded, current) || (namesRepositoryOf(recorded, current) && sameFinding({ ...recorded, name: current.name }, current));
 }
 
 /** The packages a subject is about. */

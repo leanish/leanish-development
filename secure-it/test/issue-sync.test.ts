@@ -768,26 +768,21 @@ describe("syncIssues", () => {
       findings: [{ ...finding(name, id), ecosystem: "GitHub Actions" }],
       status: { kind: "eligible", trusted: [] },
     });
-    const stateOf = (issues: FakeIssues, number: number) => {
-      const issue = issues.issues.get(number)!;
-      return { state: issue.state, reason: issue.stateReason, absences: recordOf(issue.body, READ)!.absences };
+    const openTitles = (issues: FakeIssues) => [...issues.issues.values()].filter((issue) => issue.state === "open").map((issue) => issue.title);
+    const upgraded = async (before: (issues: FakeIssues) => void, after: SubjectAssessment[]) => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      before(issues);
+      const result = await syncIssues(trusting(issues), assessed(after, LATER));
+      expect(result.settled).toBe(true);
+      return issues;
     };
 
-    it("is superseded by the issue that names the action, not closed as resolved", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      const result = await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
-      expect(result.settled).toBe(true);
-      expect(stateOf(issues, 1)).toEqual({ state: "closed", reason: "not_planned", absences: [] });
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("superseded by #2")]);
-      expect(issues.issues.get(2)).toMatchObject({ state: "open" });
-    });
-
-    it("is superseded by the issues of every action in the repository that has its finding", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      await syncIssues(trusting(issues), assessed([action("acme/tools/setup"), action("acme/tools/cache")], LATER));
-      expect(recordOf(issues.issues.get(1)!.body, READ)).toMatchObject({ absences: [], pendingClose: { reason: "superseded", successors: [2, 3] } });
+    it("is superseded by the issues of the actions that have its finding, not closed as resolved", async () => {
+      const issues = await upgraded(() => {}, [action("acme/tools/setup"), action("acme/tools/cache")]);
+      expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "not_planned" });
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("superseded by #2, #3")]);
+      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup"), expect.stringContaining("acme/tools/cache")]);
     });
 
     it("stays open while an unreadable issue keeps its successor from opening", async () => {
@@ -799,39 +794,36 @@ describe("syncIssues", () => {
       const result = await syncIssues(trusting(issues), assessed([action("acme/tools/setup"), waiting("lib", "1.0.1")], LATER));
       expect(result.unreadable).toEqual([lib]);
       expect(issues.issues.size).toBe(2);
-      expect(stateOf(issues, tools)).toEqual({ state: "open", reason: null, absences: [] });
+      expect(issues.issues.get(tools)).toMatchObject({ state: "open", stateReason: null });
     });
 
-    it("keeps a person's dismissal, until the finding goes", async () => {
+    it("shows the actions that have its finding while an incomplete assessment keeps it open", async () => {
       const issues = new FakeIssues();
       await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
-      expect(issues.issues.size).toBe(1);
-      expect(stateOf(issues, 1).absences).toEqual([]);
-      await syncIssues(trusting(issues), assessed([], LATER));
-      expect(stateOf(issues, 1).absences).toHaveLength(1);
-      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
-      expect(issues.issues.get(2)).toMatchObject({ state: "open" });
+      await syncIssues(trusting(issues), { ...assessed([action("acme/tools/setup")], LATER), complete: false });
+      expect(issues.issues.get(1)!.state).toBe("open");
+      expect(issues.issues.get(1)!.body).toContain("acme/tools/setup");
     });
 
-    it("covers only the repository's own action while that one still has the finding", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(trusting(issues), assessed([action("acme/tools"), action("acme/tools/setup")], LATER));
-      expect([...issues.issues.values()].filter((issue) => issue.state === "open").map((issue) => issue.title)).toEqual([expect.stringContaining("acme/tools/setup")]);
+    it("dismisses nothing under the new names: each action's finding gets its own issue", async () => {
+      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
+      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup")]);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("tracks no finding still present, so it covers none")]);
     });
 
-    it("isn't matched by another advisory, another repository or, once signed, at all", async () => {
-      const others = new FakeIssues();
-      await syncIssues(trusting(others), assessed([action("acme/tools")]));
-      await syncIssues(trusting(others), assessed([action("acme/tools/setup", "GHSA-2"), action("acme/toolset/setup")], LATER));
-      expect(stateOf(others, 1)).toMatchObject({ state: "closed", reason: "completed" });
-      const signed = new FakeIssues();
-      await syncIssues(sync(signed), assessed([action("acme/tools")]));
-      await syncIssues(sync(signed), assessed([action("acme/tools/setup")], LATER));
-      expect(signed.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
+    it("keeps dismissing the repository's own action, and only that one", async () => {
+      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools"), action("acme/tools/setup")]);
+      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup")]);
+    });
+
+    it("names the issue that tracks its finding now when it explains a closing no person made", async () => {
+      const issues = await upgraded((before) => before.closeByReference(1), [action("acme/tools/setup")]);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks findings this one had; to dismiss those, close it by hand.")]);
+    });
+
+    it("closes as resolved when only another advisory or another repository's action is left", async () => {
+      const issues = await upgraded(() => {}, [action("acme/tools/setup", "GHSA-2"), action("acme/toolset/setup")]);
+      expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
     });
   });
 });
