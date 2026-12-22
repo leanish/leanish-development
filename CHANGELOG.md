@@ -53,7 +53,7 @@
   its reviewed record puts the version among the affected ones, it counts as reviewed (and as malware, if that record
   says so) even if OSV-Scanner doesn't report it: a full scan fails without a valid exception (malware has none), and
   secure-it considers it when planning fixes. When a reviewed source can't be read, or its record can't say whether the
-  version is affected, the finding still fails as before.
+  version is affected, the finding still fails, as in 0.11.1.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
