@@ -148,6 +148,10 @@ section fits without dropping any lines, with either a plain or compressed plan 
 all, every package keeps its per-path rows. This is display only, kept out of the plan block, its digest and
 verification; the table is recomputed from the lockfiles whenever bump-it rewrites a body (a fresh run, a rebase, an
 adaptation), and a body whose lockfiles can't be read, or no longer give the recorded changes, shows per-path rows.
+When a move leaves a package's only copy split into several versions, because another dependency's range doesn't reach
+the new one, the PR notes it: `rolldown went from one copy to 2: 1.2.19 at node_modules/vite/node_modules/rolldown,
+1.3.2 at node_modules/rolldown`. The move stays, and whether the extra copy is worth it is the reviewer's call. Bundled
+copies, packages already split in the base and packages bump-it didn't move directly get no note.
 A routine with only npm and wrapper moves needs no agent.
 
 ### Gradle wrapper

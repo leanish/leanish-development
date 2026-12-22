@@ -64,7 +64,7 @@ export interface NpmResult {
   readonly changes: ReadonlyArray<CopyChange>;
   /** Packages (`rehoistKey`) whose changes are only copies moving between paths: display only, see `provenRehoists`. */
   readonly rehoisted?: ReadonlyArray<string>;
-  /** Copies left as they were, and why. */
+  /** Copies left as they were, and why; packages whose move split their only copy. */
   readonly notes: ReadonlyArray<string>;
   /** Overrides held because a lookup failed (`raiseOverrides`): whether they'd move can't be decided. */
   readonly undecided?: ReadonlyArray<string>;
@@ -257,6 +257,7 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
   }
   const headGraph = new NpmGraph(JSON.parse(finalText));
   assertRaisesLanded(headGraph, raised?.raises ?? [], lockfile);
+  notes.push(...splitNotes(lockfile, baseGraph, headGraph, inputs.moves.filter((move) => move.lockfile === lockfile)));
   return { files, changes: changesBetween(lockfile, baseGraph, headGraph), rehoisted: provenRehoists(lockfile, baseGraph, headGraph), notes, undecided: raised?.undecided ?? [] };
 }
 
@@ -302,6 +303,20 @@ function decisionNotes(lockfile: string, decision: Decision): string[] {
     return [`${location} stays at ${decision.target ?? decision.copy.version}: ${decision.why}`];
   }
   return [];
+}
+
+/**
+ * A note for each moved package whose only copy became several versions: another dependent's range doesn't reach the
+ * new version, so npm installs both. The move stands; a person decides whether the extra copy is worth it.
+ */
+function splitNotes(lockfile: string, base: NpmGraph, head: NpmGraph, moves: ReadonlyArray<DeclarationMove>): string[] {
+  const copiesOf = (graph: NpmGraph, name: string) => graph.copies().filter((copy) => copy.name === name && !copy.bundled);
+  return [...new Set(moves.map((move) => move.name))].flatMap((name) => {
+    const copies = copiesOf(head, name);
+    if (copiesOf(base, name).length !== 1 || new Set(copies.map((copy) => copy.version)).size < 2) return [];
+    const places = copies.map((copy) => `${copy.version} at ${copy.path}`).sort();
+    return [`${lockfile}: ${name} went from one copy to ${copies.length}: ${places.join(", ")}`];
+  });
 }
 
 function retainedTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, unpinned: ReadonlySet<string>, accepted: ReadonlyMap<string, string>): Map<string, string> {

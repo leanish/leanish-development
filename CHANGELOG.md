@@ -11,6 +11,9 @@
   such an override stayed at its version until an advisory moved it. When a lookup fails the override stays, with a
   note, and an existing PR isn't rewritten. secure-it's next raise of that override starts from the installed version.
 
+- A bump-it PR notes when moving a package leaves its only npm copy split into several versions, because another
+  dependency's range doesn't reach the new one, with each version and its path. It changes no move.
+
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
   in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
   file verification admits; entries already unused, still covering a copy, or expired but still covering a version

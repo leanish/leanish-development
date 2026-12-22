@@ -451,6 +451,44 @@ describe("exact npm computation", () => {
     ]);
     expect(result.rehoisted).toEqual(["package-lock.json\0child"]);
   });
+
+  /** Computes the move of `parent` to 1.1.0 over a base where `frozen` asks `parentSpec` of it; npm then installs `copies`. */
+  async function movedParent(kind: "routine" | "major", copies: Record<string, unknown>, baseCopies: Record<string, unknown> = {}) {
+    const h = await fixture();
+    const root = { ...manifest, dependencies: { parent: "^1.0.0", frozen: "^1.0.0" } };
+    const graph = (parent: string, others: Record<string, unknown>) => ({
+      lockfileVersion: 3,
+      packages: { "": root, "node_modules/parent": { version: parent }, "node_modules/frozen": { version: "1.0.0", dependencies: { parent: "~1.0.0" } }, ...others },
+    });
+    const base = graph("1.0.0", baseCopies);
+    await writeFile(join(h.dir, "package-lock.json"), json(base));
+    const npm: NpmCommand = async (dir, args) => {
+      if (args[0] === "--version") return { code: 0, stdout: "11.20.0", stderr: "" };
+      const root = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+      const moved = graph("1.1.0", copies);
+      await writeFile(join(dir, "package-lock.json"), json({ ...moved, packages: { ...moved.packages, "": root } }));
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    return await computeNpm({ ...h.inputs, kind, npm, baseLocks: new Map([["package-lock.json", base]]) });
+  }
+  const nested = "node_modules/frozen/node_modules/parent";
+
+  it.each(["routine", "major"] as const)("notes a %s move that leaves a package's only copy split into two versions", async (kind) => {
+    const result = await movedParent(kind, { [nested]: { version: "1.0.0" } });
+    expect(result.notes).toContain(`package-lock.json: parent went from one copy to 2: 1.0.0 at ${nested}, 1.1.0 at node_modules/parent`);
+  });
+
+  it.each([
+    ["one copy stays one", {}, {}],
+    ["the second copy ships inside its parent", { [nested]: { version: "1.0.0", inBundle: true } }, {}],
+    ["both copies are the same version", { [nested]: { version: "1.1.0" } }, {}],
+    ["the base already had two", { [nested]: { version: "1.0.0" } }, { [nested]: { version: "1.0.0" } }],
+    ["another package splits", { "node_modules/other": { version: "1.0.0" }, "node_modules/frozen/node_modules/other": { version: "1.1.0" } }, { "node_modules/other": { version: "1.0.0" } }],
+  ])("notes no split when %s", async (_case, copies, baseCopies) => {
+    const result = await movedParent("major", copies, baseCopies);
+    expect(result.notes.filter((note) => note.includes("went from one copy"))).toEqual([]);
+  });
+
   it.each(["missing", "throwing", "invalid"])("excludes an unreadable locked publish time (%s), notes it and keeps the base target", async (failure) => {
     const h = await fixture();
     const published = vi.fn(async (name: string) => {
