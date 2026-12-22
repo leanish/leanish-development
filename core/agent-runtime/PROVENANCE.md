@@ -49,7 +49,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/codex-prompt.ts` | — | new | replaces the source's `slash-command-prompt.ts`, whose `/<skill>` Codex reads as plain text |
 | `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | — |
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
-| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); `writeMountGitDirs` and `shellIsolationEnv` exported for the Claude Code runner; the prompt comes from `codex-prompt.ts` |
+| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); `writeMountGitDirs` and `shellIsolationEnv` exported for the Claude Code runner; the prompt comes from `codex-prompt.ts` and goes on stdin |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
 | `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
@@ -59,7 +59,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | — |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
-| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded |
+| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
 | `src/skill/tail.ts` | `core/runtime/src/skill/tail.ts` | copied | — |
@@ -84,7 +84,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/working-copy/local-git-workspace.ts` | `core/runtime/src/working-copy/local-git-workspace.ts` | copied | `RepoSource` instead of catalog-it's `Project`, its id checked before the workspace touches any directory; the `remote-merging` start (a conflicting merge left in progress) and publishing that merge once resolved; `beforePush`, called with the commit before it's pushed; replace refs disabled; stale remote-tracking refs that conflict with a fetched or pushed branch's path are deleted first; a failed git call's error quotes its stderr (bounded, credentials masked) instead of inheriting or dropping it |
 | `src/working-copy/workspace.ts` | `core/runtime/src/working-copy/workspace.ts` | copied | `RepoSource` instead of catalog-it's `Project` |
 | `test/api-cost.test.ts` | `core/runtime/test/unit/api-cost.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
-| `test/claude-code-runner.test.ts` | `core/runtime/test/unit/claude-code-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; stub binaries speak stream-json; both confinements, write access, usage and failure reasons covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start |
+| `test/claude-code-runner.test.ts` | `core/runtime/test/unit/claude-code-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; stub binaries speak stream-json; both confinements, write access, usage and failure reasons covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start; the Haiku window tests reuse one stub |
 | `test/claude-code-stream.test.ts` | — | new | — |
 | `test/codex-model.test.ts` | `core/runtime/test/unit/codex-model.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/codex-permissions.test.ts` | `core/runtime/test/unit/codex-permissions.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
@@ -114,7 +114,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/run-skill.test.ts` | `core/runtime/test/unit/run-skill-usage.test.ts`, `run-skill-invocation.test.ts` | adapted | the same cases against `SkillContext`/`SkillCall`; lazy credentials: resolved once per call right before the runner, never for a call that fails before it, their resolver's error the call's and logged without its message, a `null` from it no credentials, its credentials handed on as the object form's |
 | `test/schema-subset.test.ts` | `core/runtime/test/unit/schema-subset.test.ts` at `17883e3` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/skill-loader.test.ts` | `core/runtime/test/unit/skill-loader.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
-| `test/spawn-capture-env.test.ts` | `core/runtime/test/unit/spawn-capture-env.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the per-line stdout callback covered; timeout tests synchronize startup and assert process state |
+| `test/spawn-capture-env.test.ts` | `core/runtime/test/unit/spawn-capture-env.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the per-line stdout callback and stdin covered; timeout tests synchronize startup and assert process state |
 | `test/stage-skills.test.ts` | `core/runtime/test/unit/stage-skills.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/synthesize-fixture.test.ts` | `core/runtime/test/unit/synthesize-fixture.test.ts` at `17883e3` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/usage-totals.test.ts` | `core/runtime/test/unit/usage-totals.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |

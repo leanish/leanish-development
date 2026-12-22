@@ -12,7 +12,7 @@
  * Id lookups are shared across every version in this snapshot.
  */
 import type { ActionsGitHub } from "./actions-github.ts";
-import { AdvisoryRecords, type EvidenceRecord } from "./advisory-records.ts";
+import { AdvisoryRecords, type ReviewedRecord } from "./advisory-records.ts";
 import { mapLimited } from "./http.ts";
 import { scanWithOsvScanner, type OsvRecord, type OsvScannerOptions } from "./osv-scanner.ts";
 import { label, packageKey, type PackageVersion, uniqueVersions, versionKey } from "./package-version.ts";
@@ -71,7 +71,8 @@ export async function takeSnapshot(
 /**
  * Reconcile only repository records the per-version scan didn't replace. A separate reviewed-id read must
  * confirm the package and clear this version too; a scan omission alone cannot remove a finding, nor leave one a
- * reviewed record confirms as only the repository's.
+ * reviewed record confirms as only the repository's. Malware can only be confirmed: no reviewed range clears it, and a
+ * confirming record that calls it malware makes it so.
  */
 async function applyReviewedRecords(
   packages: ReadonlyArray<PackageVersion>,
@@ -85,7 +86,7 @@ async function applyReviewedRecords(
     const notes: Array<{ key: string; text: string }> = [];
     const gaps: Array<{ key: string; text: string }> = [];
     for (const advisory of snapshot.advisories(pkg)) {
-      if (advisory.source !== "repository" || advisory.malicious) {
+      if (advisory.source !== "repository") {
         kept.push(advisory);
         continue;
       }
@@ -94,13 +95,15 @@ async function applyReviewedRecords(
       // Seed from this package's complete snapshot evidence, including other versions and removed-record metadata.
       const ids = [advisory.id, ...snapshot.aliases(advisory.id, pkg)];
       const reviewed = await reviewedGroup(ids, pkg, records);
-      if (reviewed.problems.length === 0 && reviewed.records.length > 0
+      if (!advisory.malicious && reviewed.problems.length === 0 && reviewed.records.length > 0
         && reviewed.records.every((record) => !record.withdrawn && record.verdicts[pkg.version] === "not-affected")) {
         notes.push({ key: `drop:${group}`, text: `${at}: its reviewed ranges clear this version; the reviewed ranges apply` });
         continue;
       }
-      const confirmed = reviewed.records.some((record) => !record.withdrawn && record.verdicts[pkg.version] === "affected");
-      kept.push(confirmed ? { ...advisory, source: pkg.ecosystem === "GitHub Actions" ? "github" : "osv" } : advisory);
+      const confirming = reviewed.records.filter((record) => !record.withdrawn && record.verdicts[pkg.version] === "affected");
+      const confirmed = confirming.length > 0;
+      kept.push(!confirmed ? advisory : { ...advisory, source: pkg.ecosystem === "GitHub Actions" ? "github" : "osv",
+        malicious: advisory.malicious || confirming.some((record) => record.malicious) });
       if (reviewed.records.some((record) => record.withdrawn)) notes.push({ key: `withdrawn:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record was withdrawn; repository record kept` });
       if (confirmed) notes.push({ key: `disagreement:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record says affected but the scan didn't report it; it counts as reviewed` });
       if (reviewed.problems.length > 0) gaps.push({ key: `${packageKey(pkg)}|${group}`, text: `${at}: the reviewed database couldn't be asked (${reviewed.problems.join("; ").slice(0, 300)}); ${confirmed ? "another reviewed record confirms it" : "repository record kept"}` });
@@ -122,9 +125,9 @@ function distinctMessages(messages: ReadonlyArray<{ key: string; text: string }>
 }
 
 /** Every known and discovered alias is checked: one clearing response cannot hide another's contradiction. */
-async function reviewedGroup(ids: ReadonlyArray<string>, pkg: PackageVersion, records: AdvisoryRecords): Promise<{ records: EvidenceRecord[]; problems: string[] }> {
+async function reviewedGroup(ids: ReadonlyArray<string>, pkg: PackageVersion, records: AdvisoryRecords): Promise<{ records: ReviewedRecord[]; problems: string[] }> {
   const known = new Set(ids);
-  const found: EvidenceRecord[] = [];
+  const found: ReviewedRecord[] = [];
   const problems: string[] = [];
   let lookedUp = 0;
   for (const id of known) {

@@ -347,7 +347,7 @@ base. Its draft PR uses `secure-it/<date>-floor-removal`. It never removes compa
 removal with version fixes, and an open fix PR does not prevent this unit from running.
 
 Each security floor first qualifies alone. The tool then resolves the whole candidate removal set **together**
-(npm on the base's own lockfile, Gradle without dependency locks), and checks that every advisory recorded by every removed floor stays absent from all
+(npm on the base's own lockfile and once without it, Gradle without dependency locks), and checks that every advisory recorded by every removed floor stays absent from all
 resolved copies of that package. A failing joint result drops one implicated floor (or the last floor in deterministic
 order for a resolution-wide error) and resolves the remainder again. Retained floors and their reasons appear in the
 run report and the PR's plan notes. Incomplete inventories or advisory coverage cannot prove a removal.
@@ -357,7 +357,8 @@ run report and the PR's plan notes. Incomplete inventories or advisory coverage 
   can't influence npm. Sandboxed `npm install --package-lock-only --ignore-scripts` reconciles that lock under the configured
   release-age window and trusted-scope exclusions instead of resolving from scratch, so versions the overrides didn't
   hold normally stay where the base locked them (verification still refuses any direct-version drift). Locked young
-  base versions receive no special exemption. The tool writes the
+  base versions receive no special exemption. Before that, the same command runs without any lockfile, and what it
+  resolves is only judged: the lockfile can hold a fixed copy npm wouldn't pick by itself, and then the floor stays. The tool writes the
   successful joint result's exact manifest and lockfile bytes; npm-only removal uses no agent.
 - **Gradle:** a trusted init script removes only the selected exact advisory-bearing declarations from the selected
   configurations and disables dependency locking. Shared parent configurations stay intact; a floor declared directly

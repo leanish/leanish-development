@@ -8,7 +8,7 @@ import type { SkillInvocation } from "./runner.ts";
  * doesn't always do, so it works without the skill's rules or answer format. The frontmatter goes too, since the
  * answer's schema is there.
  *
- * It all rides inside a single CLI argument because the runner spawns the process directly — no shell parsing.
+ * It goes on `codex exec`'s stdin: as a command-line argument, the operating system would limit its size.
  */
 export async function buildCodexPrompt(invocation: SkillInvocation, skillFile: string): Promise<string> {
   const parts = [

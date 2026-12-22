@@ -404,14 +404,30 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(snapshot.gaps).toEqual([expect.stringContaining("more than 16 ids")]);
   });
 
-  it("always keeps repository malware without consulting the reviewed record", async () => {
-    const requests: Array<{ url: string; headers: Record<string, string> }> = [];
+  it("keeps repository malware the reviewed ranges leave out, as the repository's", async () => {
     const snapshot = await takeSnapshot([NETTY], reviewedOptions(NETTY, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
       [OSV_RECORD]: { body: nettyReviewed() },
-    }, {}, requests));
+    }));
     expect(snapshot.advisories(NETTY)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "repository" }]);
-    expect(requests.some((request) => request.url.includes("/vulns/"))).toBe(false);
-    expect(scanReports(NETTY, snapshot)).toHaveLength(1);
+    expect(snapshot.notes).toEqual([]);
+    expect(snapshot.gaps).toEqual([]);
+    expect(scanOf(NETTY, snapshot)).toMatchObject({ failures: [], warnings: [expect.stringContaining(NETTY_GHSA)] });
+  });
+
+  it("counts repository malware a reviewed record confirms as reviewed, so a scan fails", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
+      [OSV_RECORD]: { body: nettyReviewed() },
+    }));
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "osv" }]);
+    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
+  });
+
+  it("keeps repository malware with a gap when its reviewed record can't be read", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
+      [OSV_RECORD]: { status: 500 },
+    }));
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "repository" }]);
+    expect(snapshot.gaps).toEqual([expect.stringMatching(/HTTP 500.*repository record kept$/)]);
   });
 
   it("bounds concurrent reviewed lookups across packages", async () => {
@@ -494,6 +510,27 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(snapshot.gaps).toEqual([]);
     expect(snapshot.notes).toHaveLength(affected ? 1 : 0);
     if (affected) expect(snapshot.notes[0]).toContain("reviewed record says affected but the scan didn't report it");
+  });
+
+  it.each([[["CWE-506"]], [[]]])("counts an Actions finding GitHub's malware record confirms as reviewed malware, however its repository tags it (%j)", async (cweIds) => {
+    const pkg = { ecosystem: "GitHub Actions", name: "owner/action", version: "4.1.138" } as const;
+    const snapshot = await takeSnapshot([pkg], reviewedOptions(pkg, [{ ...nettyAdvisory(), cwe_ids: cweIds, vulnerabilities: [
+      { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: "<5.0.0" },
+    ] }], {
+      [`https://api.github.com/advisories/${NETTY_GHSA}`]: { body: { ghsa_id: NETTY_GHSA, type: "malware", vulnerabilities: [
+        { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: "<5.0.0" },
+      ] } },
+    }));
+    expect(snapshot.advisories(pkg)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "github" }]);
+    expect(scanOf(pkg, snapshot).failures).toHaveLength(1);
+    expect(snapshot.gaps).toEqual([]);
+  });
+
+  it("makes a repository finding malware when the OSV record that confirms it says so", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [nettyAdvisory()], {
+      [OSV_RECORD]: { body: { ...nettyReviewed(), database_specific: { cwe_ids: ["CWE-506"] } } },
+    }));
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "osv" }]);
   });
 
   it("keeps a tokenless Actions finding with a gap when GitHub refuses the reviewed lookup", async () => {

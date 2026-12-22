@@ -8,8 +8,10 @@
   within its compatible line, to the newest version a routine target could take (aged, not deprecated, no prerelease
   from a stable pin, no added advisory or malware, same publisher), and every copy of the package moves with it. The PR
   notes the move; the floor record stays a minimum, and adding, raising or removing it stays secure-it's job. Before,
-  such an override stayed at its version until an advisory moved it. When a lookup fails the override stays, with a
-  note, and an existing PR isn't rewritten. secure-it's next raise of that override starts from the installed version.
+  such an override stayed at its version until an advisory moved it. When a lookup the choice depends on fails (the
+  registry, OSV-Scanner or a repository's advisories) the override stays, with a note, and an existing PR isn't
+  rewritten. A source repository GitHub can't find is only a reported coverage gap, as for any other move. secure-it's
+  next raise of that override starts from the installed version.
 
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
   in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
@@ -18,9 +20,11 @@
 
 ### Changed
 
-- secure-it's npm floor removal now starts from the repository's committed lockfile instead of resolving without one,
-  so a direct dependency with a newer version in range no longer has to move; verification still refuses any
-  direct-version drift. The configured lockfile must exist; a pure transitive deletion isn't checked.
+- secure-it's npm floor removal now publishes the repository's committed lockfile reconciled without the floor instead of
+  a fresh resolution, so a direct dependency with a newer version in range no longer has to move; verification still
+  refuses any direct-version drift. The fresh resolution is still checked: a floor stays while npm, without the
+  lockfile, would pick a version its advisories affect. The configured lockfile must exist; a pure transitive deletion
+  isn't checked.
 - The built-in price table now includes GPT-6.2 Sol for API cost estimates.
 - A vulnerability exception now only lets the gate pass a version: secure-it tracks the finding in an issue and fixes
   it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every reviewed advisory
@@ -36,16 +40,18 @@
 - The coverage gaps say who answers for a young version build code loads before secure-it can refuse it, which it
   doesn't guarantee: the repository for its direct dependencies; transitive ones are a known limit.
 - The tools no longer keep a publication journal. When a PR's body can't be updated after a push, the tool tries once
-  more, then closes the PR while it's still the tool's draft at that head, and a later run recomputes it; the run
-  reports an error either way. A `take-early` PR closed this way needs a new authorization while its versions are
-  young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an earlier version
-  left with its body behind its head stays alone until a person closes it, and a new PR may open beside it.
+  more. If it can't confirm that one either, it reads the PR: a body that already names the pushed commit means the
+  update landed, and the run goes on. Otherwise it reports an error and closes the PR, unless it's no longer the tool's
+  draft at that head or a later read shows the update after all; a later run recomputes it. A `take-early` PR closed this way needs a new authorization while
+  its versions are young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an
+  earlier version, or a run killed between the push and the update, left with its body behind its head stays alone
+  until a person closes it, and a new PR may open beside it.
 - An advisory only a dependency's own repository publishes no longer fails the gate on code that didn't change: a full
   scan, and a PR that leaves that version as it was, warn about it instead, tagged as malware or not, and its issue
   still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location. When
-  the advisory isn't tagged as malware and its reviewed record puts the version among the affected ones, it counts as
-  reviewed even if OSV-Scanner doesn't report it: a full scan fails without a valid exception, and secure-it considers it
-  when planning fixes.
+  its reviewed record puts the version among the affected ones, it counts as reviewed (and as malware, if that record
+  says so) even if OSV-Scanner doesn't report it: a full scan fails without a valid exception (malware has none), and
+  secure-it considers it when planning fixes.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
@@ -84,14 +90,16 @@
 
 ### Fixed
 
-- GitHub Actions advisories match both the repository name and the exact action subpath. Findings identify each
-  affected action separately, so a fix can update its pins even when a sibling action uses the same release. An exception
-  or a `compatibleLines` entry naming the repository covers all its actions, and one naming a subpath only that one.
+- GitHub Actions advisories match both the repository name and the exact action subpath (`owner/repo/path`). Findings
+  identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
+  release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
+  subpath only that one.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.
 - With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
   Codex: the agent had to find the skill's file by itself, and a unit where it didn't failed with "missing a fenced-json
-  block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same.
+  block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same. The
+  prompt goes on Codex's standard input, so the operating system's limit on arguments no longer applies to it.
 - bump-it's agent is told to run Gradle with `--no-daemon`, as secure-it's already was. A daemon an earlier run started
   in another repository can't write in this one, so its checks failed before starting.
 - The tools' agents are told that a Gradle move's locations are configurations, not files: an agent looking for

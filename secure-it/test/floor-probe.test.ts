@@ -12,6 +12,7 @@ import type { Tree } from "@leanish/gate/tree";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { unlockedGradle } from "../src/floor-gradle.ts";
 import { probeInCopy } from "../src/floor-probe.ts";
+import { selectRemovals } from "../src/floor-removal.ts";
 
 vi.mock("../src/floor-gradle.ts", () => ({ unlockedGradle: vi.fn(async () => undefined) }));
 vi.mock("@leanish/gate/take-snapshot", () => ({ takeSnapshot: vi.fn(async (packages) => new Snapshot(new Map(packages.map((pkg: Parameters<typeof versionKey>[0]) => [versionKey(pkg), []])), [], new Date("2026-10-07"))) }));
@@ -26,7 +27,9 @@ const floors = parseFloors({ floors: [raw] });
 const ENV = { run: async () => { throw new Error("not expected"); }, fetch: async () => { throw new Error("no network"); }, now: () => new Date("2026-10-07"), osvScanner: "osv", githubToken: undefined } as GateEnvironment;
 const NEW_LOCK = JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.1.0" }, "node_modules/lib": { version: "2.1.0" } } });
 
-async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
+const lockWith = (lib: string, parent: object = {}): string => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.2.0", ...parent }, "node_modules/lib": { version: lib } } });
+
+async function fixture(options: { unlocked?: string; shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
   const dir = await mkdtemp(join(process.cwd(), ".floor-probe-"));
   dirs.push(dir);
   const lock = options.shrinkwrap ? "npm-shrinkwrap.json" : "package-lock.json";
@@ -46,6 +49,7 @@ async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; vers
   const context = { workingCopy: { projectId: "acme/widget", path: dir, gitDir: join(dir, "metadata"), headSha: "a".repeat(40), branch: "main" },
     releaseAgeDays: 7, releaseAgeExclude: options.exclude ?? [], isolation: { readDenied: [], env: {}, buildCacheRoot: "/tmp/secure-it-test-cache" }, now: new Date("2026-10-07") } as unknown as ToolRunContext;
   const calls: string[][] = [];
+  let installs = 0;
   const run: RunProcess = async (command, args, opts) => {
     expect(command).toBe("codex");
     expect(args[0]).toBe("sandbox");
@@ -53,9 +57,15 @@ async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; vers
     const npm = [...args.slice(args.indexOf("--") + 1)];
     calls.push(npm);
     if (npm[1] === "--version") return { code: 0, stdout: options.version ?? "11.20.0", stderr: "" };
-    // npm reconciles the base's own lock: only the override is gone, and the other format can't shadow it.
-    expect(await readFile(join(dir, lock), "utf8")).toBe(data[lock]);
     await expect(readFile(join(dir, alternate))).rejects.toMatchObject({ code: "ENOENT" });
+    if (++installs === 1 && !options.fail) {
+      // First without any lock: npm writes a package-lock.json, whichever format is configured.
+      await expect(readFile(join(dir, lock))).rejects.toMatchObject({ code: "ENOENT" });
+      await writeFile(join(dir, "package-lock.json"), options.unlocked ?? lockWith("2.1.0"));
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    // Then npm reconciles the base's own lock: only the override is gone, and the other format can't shadow it.
+    if (!options.fail) expect(await readFile(join(dir, lock), "utf8")).toBe(data[lock]);
     expect(JSON.parse(await readFile(join(dir, "package.json"), "utf8"))).toEqual({ scripts: { test: "vitest" }, dependencies: { parent: "^1.0.0" } });
     if (options.fail) return { code: 1, stdout: "", stderr: "no eligible version" };
     // npm updates the lock it found in place, a shrinkwrap included.
@@ -67,12 +77,14 @@ async function fixture(options: { shrinkwrap?: boolean; exclude?: string[]; vers
   return { context, tree, dir, calls, run, lock };
 }
 
-describe("sandboxed npm floor proof on the base's lock", () => {
+describe("sandboxed npm floor proof on the base's lock and without it", () => {
   it.each([false, true])("keeps the configured lock, drops the other format, resolves under the window, and returns exact bytes (shrinkwrap=%s)", async (shrinkwrap) => {
     const f = await fixture({ shrinkwrap, exclude: ["@leanish/*"] });
     const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
     expect(f.calls).toEqual([
-      ["npm", "--version"], ["npm", "install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false", "--min-release-age=7", "--min-release-age-exclude=@leanish/*"],
+      ["npm", "--version"],
+      ["npm", "install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false", "--min-release-age=7", "--min-release-age-exclude=@leanish/*"],
+      ["npm", "install", "--package-lock-only", "--ignore-scripts", "--audit=false", "--fund=false", "--min-release-age=7", "--min-release-age-exclude=@leanish/*"],
     ]);
     expect([...result.files.keys()].sort()).toEqual([FLOORS_PATH, f.lock, "package.json"].sort());
     expect(result.files.get(f.lock)).toBe(NEW_LOCK);
@@ -82,6 +94,22 @@ describe("sandboxed npm floor proof on the base's lock", () => {
     expect(unlockedGradle).toHaveBeenCalledOnce();
     expect(result.problems).toEqual([]);
     expect(result.findings).toEqual([]);
+  });
+  it("judges the version npm picks without the lock too, while publishing the base's lock reconciled", async () => {
+    const f = await fixture({ unlocked: lockWith("2.0.5") });
+    vi.mocked(takeSnapshot).mockImplementationOnce(async (packages) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), pkg.version === "2.0.5"
+      ? [{ id: "CVE-2026-12345", ids: ["CVE-2026-12345"], source: "osv" as const, malicious: false, summary: undefined, severity: undefined }] : []])), [], new Date()));
+    const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+    expect(result.files.get(f.lock)).toBe(NEW_LOCK);
+    expect(result.findings).toEqual([expect.objectContaining({ name: "lib", version: "2.0.5" })]);
+    const { plan, notes } = await selectRemovals(floors, async () => result, (text) => text);
+    expect(plan).toBeUndefined();
+    expect(notes).toEqual(["lib in package.json: floor retained (without it, lib@2.0.5 can be resolved, which has CVE-2026-12345)"]);
+  });
+  it("keeps the floor when the resolution without the lock doesn't record what a package bundles", async () => {
+    const f = await fixture({ unlocked: lockWith("2.1.0", { bundleDependencies: ["lib"] }) });
+    const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+    expect(result.problems).toEqual([expect.stringMatching(/^package-lock\.json resolved from scratch: node_modules\/parent ships lib/)]);
   });
   it("refuses a configured lock missing from the copy before running npm, and a lock of the other format npm left", async () => {
     const missing = await fixture({ missingLock: true });
@@ -96,8 +124,8 @@ describe("sandboxed npm floor proof on the base's lock", () => {
     expect(old.calls).toEqual([["npm", "--version"]]);
     const supported = await fixture();
     await probeInCopy(supported.context, supported.dir, supported.tree, floors, ENV, supported.run);
-    expect(supported.calls).toHaveLength(1);
-    expect(supported.calls[0]?.some((arg) => arg.startsWith("--min-release-age-exclude="))).toBe(false);
+    expect(supported.calls).toHaveLength(2);
+    expect(supported.calls.flat().some((arg) => arg.startsWith("--min-release-age-exclude="))).toBe(false);
   });
   it("fails closed on npm errors or a rewritten manifest", async () => {
     const failed = await fixture({ fail: true });

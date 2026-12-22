@@ -49,7 +49,7 @@ describe("joint floor selection", () => {
     }, hash);
     expect(result.plan).toBeUndefined();
     expect(result.files.size).toBe(0);
-    expect(result.notes).toEqual(expect.arrayContaining([expect.stringContaining("still has GHSA"), expect.stringContaining("registry unavailable"), expect.stringContaining("missing advisory coverage")]));
+    expect(result.notes).toEqual(expect.arrayContaining([expect.stringContaining(", which has GHSA"), expect.stringContaining("registry unavailable"), expect.stringContaining("missing advisory coverage")]));
   });
   it("shrinks after a joint resolver failure and uses only a successful final resolution's bytes", async () => {
     const result = await selectRemovals([floor("a"), floor("b")], async (removed) => {

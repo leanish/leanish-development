@@ -341,6 +341,59 @@ describe("publication", () => {
     expect(sent[1]).toEqual(sent[0]);
   });
 
+  /** Every body update applies, with #7 at the tool's push, and its answer is lost. */
+  function loseUpdateAnswers(github: FakeGitHub): void {
+    const update = github.updatePullRequest.bind(github);
+    github.updatePullRequest = async (args) => {
+      await update(args);
+      github.prs.set(7, { ...github.prs.get(7)!, headSha: PUSHED_SHA });
+      throw new Error("socket hang up");
+    };
+  }
+
+  it("goes on with the PR when the update landed but neither answer arrived", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    const workspace = new InMemoryWorkspace();
+    const result = await publishUpdate(context(github, workspace), existing, 7, CONTENT);
+    expect(result.pushed).toBe(true);
+    expect(stateOf(result.pr.body)?.head).toBe(PUSHED_SHA);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(workspace.deletions).toEqual([]);
+  });
+
+  it("reports an error but closes nothing when the check whether it landed fails and the next read shows it did", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    let reads = 0;
+    const read = github.getPullRequest.bind(github);
+    github.getPullRequest = async (args) => {
+      // Before the update, each attempt's own re-read, then the check whether it landed.
+      if (++reads === 4) throw new Error("socket hang up");
+      return read(args);
+    };
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
+  });
+
+  it("closes nothing when only the read right before closing shows the update landed", async () => {
+    const github = new FakeGitHub(ownPr());
+    loseUpdateAnswers(github);
+    const outdated = github.prs.get(7)!.body;
+    let reads = 0;
+    const read = github.getPullRequest.bind(github);
+    github.getPullRequest = async (args) => {
+      const pr = await read(args);
+      // Before the update, each attempt's own re-read, the check whether it landed and retirement's first still get the old body.
+      return ++reads < 6 ? { ...pr, body: outdated } : pr;
+    };
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);
+    expect(reads).toBe(6);
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
+  });
+
   it("leaves the PR when someone removes its state right before the close", async () => {
     const github = new FakeGitHub(ownPr());
     failingBodyUpdates(github);
@@ -348,8 +401,9 @@ describe("publication", () => {
     let reads = 0;
     const read = github.getPullRequest.bind(github);
     github.getPullRequest = async (args) => {
-      // Before the update, each attempt's own re-read, then retirement's two: the last is the one right before closing.
-      if (++reads === 5) github.prs.set(7, { ...github.prs.get(7)!, body: `Rewritten.\n\n${RULES.marker}\n` });
+      // Before the update, each attempt's own re-read, the check whether it landed, then retirement's two: the last is
+      // the one right before closing.
+      if (++reads === 6) github.prs.set(7, { ...github.prs.get(7)!, body: `Rewritten.\n\n${RULES.marker}\n` });
       return read(args);
     };
     await expect(publishUpdate(context(github, workspace), existing, 7, CONTENT)).rejects.toThrow(/the tool leaves it/);
@@ -374,7 +428,7 @@ describe("publication", () => {
   ])("leaves a PR someone took over ($taken) open when its body can't be updated", async ({ after }) => {
     const github = new FakeGitHub(ownPr());
     failingBodyUpdates(github, after);
-    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/couldn't confirm its body update .*the tool leaves it: if it's still open and nobody took it over, close it/);
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/couldn't confirm its body update .*the tool leaves it: if it's still open, nobody took it over and its description doesn't match its head, close it/);
     expect(github.prs.get(7)?.state).toBe("open");
     expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
   });

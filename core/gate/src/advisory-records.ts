@@ -3,6 +3,7 @@ import type { Fetch } from "./http.ts";
 import { isObject } from "./json.ts";
 import { matchesPackageName, type PackageName, type PackageVersion } from "./package-version.ts";
 import { affects, namesPackage, type RepositoryAdvisory } from "./repository-advisories.ts";
+import { isMalware } from "./snapshot.ts";
 import { type Ecosystem, versionScheme } from "./versions.ts";
 
 const GITHUB_API = "https://api.github.com";
@@ -23,6 +24,11 @@ export interface EvidenceRecord {
   readonly declaredFixes: ReadonlyArray<string>;
   /** Version → its verdict, for the replaced versions of its group and the target's proposed ones. */
   readonly verdicts: Readonly<Record<string, RangeVerdict>>;
+}
+
+/** A reviewed database's own record, which also says whether it's malware. */
+export interface ReviewedRecord extends EvidenceRecord {
+  readonly malicious: boolean;
 }
 
 /** Each id is fetched once per source, including absent records and failed requests. */
@@ -49,9 +55,10 @@ export class AdvisoryRecords {
 
   /**
    * The reviewed record must independently clear the version before it can override a repository finding.
-   * GitHub's individual-record endpoint takes GHSA ids; OSV also accepts CVE aliases.
+   * GitHub's individual-record endpoint takes GHSA ids; OSV also accepts CVE aliases. GitHub's malware records only
+   * count when they confirm the version: they never clear one.
    */
-  async reviewed(id: string, pkg: PackageVersion): Promise<EvidenceRecord | undefined> {
+  async reviewed(id: string, pkg: PackageVersion): Promise<ReviewedRecord | undefined> {
     const github = pkg.ecosystem === "GitHub Actions";
     if (github && !id.startsWith("GHSA-")) return undefined;
     const raw = await (github ? this.#githubRaw(id) : this.#osvRaw(id));
@@ -61,11 +68,16 @@ export class AdvisoryRecords {
     const databaseSpecific = raw["database_specific"];
     if (!github && (raw["id"] as string).startsWith("GHSA-")
       && isObject(databaseSpecific) && databaseSpecific["github_reviewed"] === false) return undefined;
-    if (github && raw["type"] !== "reviewed") {
-      if (raw["type"] === "unreviewed" || raw["type"] === "malware") return undefined;
-      throw new Error(`GitHub advisory ${id} has no readable type`);
+    if (!github) {
+      const record = osvRecord(raw, id, pkg, [pkg.version]);
+      return { ...record, malicious: isMalware([record.id, ...record.aliases], isObject(databaseSpecific) ? strings(databaseSpecific["cwe_ids"]) : []) };
     }
-    return github ? githubRecord(raw, id, pkg, [pkg.version]) : osvRecord(raw, id, pkg, [pkg.version]);
+    if (raw["type"] === "unreviewed") return undefined;
+    if (raw["type"] !== "reviewed" && raw["type"] !== "malware") throw new Error(`GitHub advisory ${id} has no readable type`);
+    const record = githubRecord(raw, id, pkg, [pkg.version]);
+    if (raw["type"] === "malware" && record.verdicts[pkg.version] !== "affected") return undefined;
+    const cwes = Array.isArray(raw["cwes"]) ? raw["cwes"].map((cwe: unknown) => (isObject(cwe) ? cwe["cwe_id"] : undefined)) : [];
+    return { ...record, malicious: raw["type"] === "malware" || isMalware([record.id, ...record.aliases], strings(cwes)) };
   }
 
   #githubRaw(id: string): Promise<unknown> {
@@ -122,6 +134,10 @@ function validateReviewedRecord(raw: Record<string, unknown>, id: string, github
     if (github) validateGithubRanges(entry);
     else validateOsvRanges(entry);
   }
+}
+
+function strings(value: unknown): ReadonlyArray<string> {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
 }
 
 function nonemptyString(value: unknown): value is string {

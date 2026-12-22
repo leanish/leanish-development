@@ -1,5 +1,5 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/spawn-capture.ts at c6282df; see PROVENANCE.md.
-// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded).
+// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), and optional stdin text.
 import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
@@ -10,6 +10,8 @@ import { tail } from "./tail.ts";
 export interface SpawnCaptureOptions {
   readonly bin: string;
   readonly args: ReadonlyArray<string>;
+  /** Written to the process's stdin, which is then closed; without it, stdin is empty. */
+  readonly stdin?: string;
   readonly cwd: string;
   /** Extra env merged on top of scrubbed `process.env`; undefined removes an inherited variable from the child. */
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -122,12 +124,15 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
         ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
         ...options.env,
       },
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: ["pipe", "pipe", "pipe"],
       // Its own process group (id = its pid), so ending the run ends everything it started.
       detached: true,
     });
     const group = child.pid;
     const stopForwarding = forwardTerminationSignals(group);
+    // A process that ends without reading it all breaks the pipe: its exit code says what happened, not this error.
+    child.stdin.on("error", () => {});
+    child.stdin.end(options.stdin ?? "");
 
     let stdout = "";
     let stderr = "";
