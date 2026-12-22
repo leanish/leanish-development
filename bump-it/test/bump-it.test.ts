@@ -1007,6 +1007,32 @@ describe("bump-it review", () => {
       expect(h.agentCalls).toEqual([]);
     }
   });
+  describe("a major's PR from before 0.12.0, whose plan names an action in a subfolder by its repository", () => {
+    const action = (name: string) => candidate({ ecosystem: "GitHub Actions", name, from: "v1.0.0", minor: undefined, major: { version: "v2.0.0", line: "2" }, declarations: [], locations: [".github/workflows/ci.yml"] });
+    const reviewOf = async (bumps: BumpCandidate[], trust: ToolRunContext["trust"]) => {
+      const pr = await prFor(major(action("acme/tools")));
+      const h = harness({ prs: [pr], bumps, baseSha: NEW_BASE });
+      h.github.branches.add(pr.headRef);
+      return { h, pr, result: await bumpIt(h.deps).review({ ...h.context, trust }) };
+    };
+
+    it.each(["v1.0.0", "v1.1.0"])("stays, untouched, while an action in that repository, now at %s, still has a major", async (from) => {
+      const { h, pr, result } = await reviewOf([{ ...action("acme/tools/setup"), from }], { mode: "trusted-editors" });
+      expect(result).toMatchObject({ reviewed: [{ number: pr.number, outcome: "error", detail: "its plan names acme/tools, as versions before 0.12.0 named every action in it, and acme/tools/setup still has a major; keeping the PR until a person merges or closes it" }] });
+      expect(h.github.prs.get(pr.number)).toEqual(pr);
+      expect(h.github.branches.has(pr.headRef)).toBe(true);
+      expect([h.workspace.deletions, h.workspace.publications, h.agentCalls, h.computed, h.reverted]).toEqual([[], [], [], [], []]);
+    });
+
+    it.each([
+      ["none has one left", [], { mode: "trusted-editors" } as const],
+      ["only another repository's has one", [action("acme/toolset/setup")], { mode: "trusted-editors" } as const],
+      ["plans are signed, so this one isn't from before", [action("acme/tools/setup")], SIGNED.trust],
+    ])("is retired when %s", async (_label, bumps, trust) => {
+      const { result } = await reviewOf(bumps, trust);
+      expect(result).toMatchObject({ reviewed: [{ outcome: "retired" }] });
+    });
+  });
   const undecidedProblem = (name: string) => `${name}@2.0.0's publisher identity can't be decided, so no move is proposed: attestation lookup failed with HTTP 503`;
   const undecided = (name: string) => candidate({ name, minor: undefined, major: undefined, problems: [undecidedProblem(name)], undecided: undecidedProblem(name) });
   it.each([

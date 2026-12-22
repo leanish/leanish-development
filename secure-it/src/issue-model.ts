@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { isObject } from "@leanish/gate/json";
+import { namesRepositoryOf } from "@leanish/gate/package-version";
 import type { Ecosystem } from "@leanish/gate/versions";
 
 /** One move of a decision: exactly what the fix changes. */
@@ -199,6 +200,15 @@ export function subjectId(subject: Subject): string {
 /** Whether two keys are the same finding: same package, overlapping ids. */
 export function sameFinding(a: FindingKey, b: FindingKey): boolean {
   return a.ecosystem === b.ecosystem && a.name === b.name && a.ids.some((id) => b.ids.includes(id));
+}
+
+/**
+ * Whether `current` carries on with `recorded`: the same finding, or the same advisory on an action in a subfolder of
+ * the repository `recorded` names, as versions before 0.12.0 named every action in it. It only tells what replaces an
+ * issue: a dismissal goes by `sameFinding`, so it never reaches an action the person may not have seen.
+ */
+export function carriesOn(recorded: FindingKey, current: FindingKey): boolean {
+  return sameFinding(recorded, current) || (namesRepositoryOf(recorded, current) && sameFinding({ ...recorded, name: current.name }, current));
 }
 
 /** The packages a subject is about. */

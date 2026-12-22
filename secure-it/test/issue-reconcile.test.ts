@@ -332,6 +332,20 @@ describe("reconcile", () => {
     expect(written[1]!.record.findings.map((tracked) => tracked.ids)).toEqual([["GHSA-2"], ["GHSA-A"]]);
   });
 
+  it("closes an issue that names a repository only once the successor's text shows each of its actions that has the finding", () => {
+    const action = (name: string) => finding(name, ["GHSA-1"], { ecosystem: "GitHub Actions" });
+    const fix = (findings: ObservedFinding[]): SubjectAssessment => decision([{ ...move("acme/tools/setup"), ecosystem: "GitHub Actions" }], findings);
+    const issues = converge(assessed([{ ...informational("acme/tools", [action("acme/tools")]), subject: { kind: "package", ecosystem: "GitHub Actions", name: "acme/tools" } }, fix([action("acme/tools/setup")])])).issues;
+    const both = assessed([fix([action("acme/tools/setup"), action("acme/tools/cache")])]);
+    const failing: IssueWriter = { ...ISSUE_WRITER, render: () => { throw new Error("the decision doesn't fit"); } };
+    const result = reconcile(both, issues, failing);
+    expect(result.operations).toEqual([]);
+    expect(result.notes).toEqual(["#2: the decision doesn't fit", "#1: closes once #2 shows its findings"]);
+    const written = converge(both, issues).issues;
+    expect(written[0]!.record.pendingClose).toMatchObject({ reason: "superseded", successors: [2] });
+    expect(written[1]!.record.findings.map((tracked) => tracked.name)).toEqual(["acme/tools/setup", "acme/tools/cache"]);
+  });
+
   it("opens an issue for a subject without findings rather than taking it for dismissed", () => {
     expect(reconcile(assessed([decision([move("lib")], [])]), [], ISSUE_WRITER).operations.map((operation) => operation.kind)).toEqual(["create"]);
   });

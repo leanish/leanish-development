@@ -64,7 +64,7 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
       notes.push(...result.notes);
       const settled = result.operations.length === 0;
       // Only once settled are the issues that now track a closed one's findings all open, so its notice can name them.
-      const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, notes) : read.tracked;
+      const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, assessment, notes) : read.tracked;
       return { tracked, unreadable: read.unreadable, notes: [...new Set(notes)], settled };
     }
     const seen = new Map(read.tracked.map((issue) => [issue.number, issue]));
@@ -99,8 +99,9 @@ async function withEventBoundary(sync: IssueSync, writer: IssueWriter, operation
  * lost, or the record write failed), a later try whose comment listing doesn't show it yet posts it again. One issue
  * failing is noted, and a later run tries again; it fails nothing else.
  */
-async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, notes: string[]): Promise<T[]> {
-  const notices = new Map(closingNotices(tracked).map((notice) => [notice.number, notice]));
+async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, assessment: Assessment, notes: string[]): Promise<T[]> {
+  const present = assessment.subjects.flatMap((subject) => subject.findings);
+  const notices = new Map(closingNotices(tracked, present).map((notice) => [notice.number, notice]));
   const result: T[] = [];
   for (const issue of tracked) {
     const notice = notices.get(issue.number);
@@ -114,6 +115,9 @@ async function acknowledged<T extends TrackedIssue & { readonly labels: Readonly
     // Written on what this run read: one a person changed since (reopened it, say) waits for the next run's reading.
     if (!(await unchanged(sync, issue))) return issue;
     await postNotice(sync, issue.number, notice.noticeId, notice.body);
+    // Asked again: another machine's review can record an attempt's end here while the comment goes out, and this write
+    // would undo it. A later run finds the comment and records the closing.
+    if (!(await unchanged(sync, issue))) return issue;
     const record = { ...issue.record, acknowledged: notice.closing };
     const body = writer.withRecord(issue.body, record);
     await issueWrite(() => sync.issues.updateIssue({ repo: sync.repo, number: issue.number, body }));

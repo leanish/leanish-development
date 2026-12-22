@@ -16,7 +16,7 @@
  */
 import { versionKey } from "@leanish/gate/package-version";
 
-import { type Assessment, type FindingKey, type IssueRecord, keyOf, type PackageVersion, sameFinding, SHOWN_PENDING, type SubjectAssessment, subjectId } from "./issue-model.ts";
+import { type Assessment, carriesOn, type FindingKey, type IssueRecord, keyOf, type PackageVersion, sameFinding, SHOWN_PENDING, type SubjectAssessment, subjectId } from "./issue-model.ts";
 import { hasLabel, type IssueWriter, TAKE_EARLY_LABEL } from "./issue-text.ts";
 
 /** An issue the tool opened, with its record read back. */
@@ -206,7 +206,7 @@ export function reconcile(assessment: Assessment, issues: ReadonlyArray<TrackedI
         // it says the run couldn't assess it, with the findings this run did see. Its record stays as it is: no closing,
         // no absence, no attempt or grant settled because of this text.
         const seen = [...new Map(assessment.subjects.flatMap((subject) => subject.findings)
-          .filter((finding) => record.findings.some((tracked) => sameFinding(tracked, finding)))
+          .filter((finding) => record.findings.some((tracked) => carriesOn(tracked, finding)))
           .map((finding) => [JSON.stringify(keyOf(finding)), finding])).values()];
         const { body } = writer.render({ subject: record.subject, findings: seen, status: { kind: "blocked", reason: "unassessed", detail: notConfirmed(record, seen.length > 0) } }, record, assessment.sha);
         if (body !== issue.body) operations.push({ kind: "update", number: issue.number, body });
@@ -232,8 +232,8 @@ export function reconcile(assessment: Assessment, issues: ReadonlyArray<TrackedI
       const unshown = successors.flatMap((successor) => {
         const current = instances.get(successor);
         if (current === undefined) return [];
-        const moved = record.findings.filter((tracked) => wanted.get(successor)!.findings.some((finding) => sameFinding(tracked, finding)));
-        return moved.every((tracked) => current.record.findings.some((shown) => sameFinding(tracked, shown))) ? [] : [current.number];
+        const moved = wanted.get(successor)!.findings.filter((finding) => record.findings.some((tracked) => carriesOn(tracked, finding)));
+        return moved.every((finding) => current.record.findings.some((shown) => sameFinding(finding, shown))) ? [] : [current.number];
       });
       if (unshown.length > 0) {
         notes.push(`#${issue.number}: closes once ${unshown.map((number) => `#${number}`).join(", ")} shows its findings`);
@@ -270,7 +270,7 @@ function isolated(notes: string[], what: string, step: () => void): void {
 /** The subjects carrying any of the record's findings now, by id. */
 function successorsOf(record: IssueRecord, subjects: ReadonlyArray<SubjectAssessment>): string[] {
   return subjects
-    .filter((subject) => subject.findings.some((finding) => record.findings.some((tracked) => sameFinding(tracked, finding))))
+    .filter((subject) => subject.findings.some((finding) => record.findings.some((tracked) => carriesOn(tracked, finding))))
     .map((subject) => subjectId(subject.subject));
 }
 

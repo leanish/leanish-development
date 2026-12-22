@@ -156,8 +156,10 @@ tokens stay out of shell history and command arguments.
 
 Each tool also needs a signing key, in the service `leanish-<tool>-signing`: 64
 lowercase hexadecimal characters from `openssl rand -hex 32`, added the same way. Generate it
-once and use the same value on every machine that runs that tool: a new key leaves
-the tool's open PRs unrecognized. An installation that sets `records:
+once and use the same value on every machine that runs that tool. A new key leaves what
+the old one signed unrecognized: the tool's open PRs stay alone until a person closes
+them, secure-it opens no issue until its open ones are closed, and dismissals in closed
+ones no longer count. An installation that sets `records:
 trusted-editors` needs no key: it signs nothing and trusts whoever can edit the
 tools' PRs and secure-it's issues ([config reference](tool-configuration.md)).
 
