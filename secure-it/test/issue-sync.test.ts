@@ -578,18 +578,14 @@ describe("syncIssues", () => {
     expect(back.notes).toContain("#1: a person reopened it after secure-it closed it; it stays open, retired");
   });
 
-  it("dates a closing recorded without its event only by the tool's own notice, never by someone else's marker", async () => {
+  it("takes any reopening for a person's when the record of its own closing doesn't say where it was", async () => {
     const issues = new FakeIssues();
     await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
     await syncIssues(sync(issues), assessed([waiting("lib", "1.0.2")], LATER));
-    // A closing recorded before `afterEvent` existed, whose notice the listing doesn't show; then a person reopens it,
-    // and someone posts the same notice marker afterwards.
     const closed = issues.issues.get(1)!;
-    const { afterEvent: _, ...legacy } = recordOf(closed.body, SEAL)!.pendingClose!;
-    issues.issues.set(1, { ...closed, body: ISSUE_WRITER.withRecord(closed.body, { ...recordOf(closed.body, SEAL)!, pendingClose: legacy }) });
-    issues.comments.set(1, []);
-    issues.setState(1, "open", "owner", "2026-11-03T09:10:00Z");
-    issues.comment(1, "outsider", `copied\n\n${noticeMarker(legacy.id)}`, "2026-11-03T09:20:00Z");
+    const { afterEvent: _, ...undated } = recordOf(closed.body, SEAL)!.pendingClose!;
+    issues.issues.set(1, { ...closed, body: ISSUE_WRITER.withRecord(closed.body, { ...recordOf(closed.body, SEAL)!, pendingClose: undated }) });
+    issues.setState(1, "open", "owner");
     const back = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
     expect(back.notes).toContain("#1: a person reopened it after secure-it closed it; it stays open, retired");
     expect(issues.issues.get(1)!.state).toBe("open");
@@ -757,126 +753,6 @@ describe("syncIssues", () => {
       expect((await syncIssues(trusting, assessed([waiting("lib", "1.0.1")]))).unreadable).toEqual([]);
       // A signed tool reads none of them.
       expect((await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]))).unreadable).toEqual([1]);
-    });
-  });
-
-  describe("an unsigned record from before 0.12.0, which names an action in a subfolder by its repository", () => {
-    const trusting = (issues: FakeIssues) => ({ ...sync(issues), trust: { mode: "trusted-editors" } as const });
-    const READ = { repo: "acme/widget", trust: { mode: "trusted-editors" } as const };
-    const action = (name: string, id = "GHSA-1"): SubjectAssessment => ({
-      subject: { kind: "decision", moves: [{ ecosystem: "GitHub Actions", name, from: "v1.0.0", to: "v1.0.1" }] },
-      findings: [{ ...finding(name, id), ecosystem: "GitHub Actions" }],
-      status: { kind: "eligible", trusted: [] },
-    });
-    const openTitles = (issues: FakeIssues) => [...issues.issues.values()].filter((issue) => issue.state === "open").map((issue) => issue.title);
-    const upgraded = async (before: (issues: FakeIssues) => void, after: SubjectAssessment[]) => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      before(issues);
-      const result = await syncIssues(trusting(issues), assessed(after, LATER));
-      expect(result.settled).toBe(true);
-      return issues;
-    };
-
-    it("is superseded by the issues of the actions that have its finding, not closed as resolved", async () => {
-      const issues = await upgraded(() => {}, [action("acme/tools/setup"), action("acme/tools/cache")]);
-      expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "not_planned" });
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("superseded by #2, #3")]);
-      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup"), expect.stringContaining("acme/tools/cache")]);
-    });
-
-    it("stays open while an unreadable issue keeps its successor from opening", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools"), waiting("lib", "1.0.1")]));
-      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!.number;
-      const tools = [...issues.issues.values()].find((issue) => issue.title.includes("acme/tools"))!.number;
-      issues.issues.set(lib, { ...issues.issues.get(lib)!, body: "## secure-it\n\nedited" });
-      const result = await syncIssues(trusting(issues), assessed([action("acme/tools/setup"), waiting("lib", "1.0.1")], LATER));
-      expect(result.unreadable).toEqual([lib]);
-      expect(issues.issues.size).toBe(2);
-      expect(issues.issues.get(tools)).toMatchObject({ state: "open", stateReason: null });
-    });
-
-    it("shows the actions that have its finding while an incomplete assessment keeps it open", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      await syncIssues(trusting(issues), { ...assessed([action("acme/tools/setup")], LATER), complete: false });
-      expect(issues.issues.get(1)!.state).toBe("open");
-      expect(issues.issues.get(1)!.body).toContain("acme/tools/setup");
-    });
-
-    it("dismisses nothing under the new names: each action's finding gets its own issue", async () => {
-      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
-      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup")]);
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("it covers no finding still present. #2 now tracks findings this one had; to dismiss those, close it by hand.")]);
-    });
-
-    it("says the same while an incomplete assessment leaves its old finding running", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
-      issues.setState(1, "closed", "owner");
-      await syncIssues(trusting(issues), { ...assessed([action("acme/tools/setup")], LATER), complete: false });
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("it covers no finding still present. #2 now tracks")]);
-    });
-
-    it.each([
-      ["a person's", (issues: FakeIssues) => issues.setState(1, "closed", "owner")],
-      ["one no person made", (issues: FakeIssues) => issues.closeByReference(1)],
-    ])("explains a closing (%s) only once its finding's new issue is open", async (_label, close) => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools"), waiting("lib", "1.0.1")]));
-      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!;
-      expect(issues.issues.get(1)!.title).toContain("acme/tools");
-      close(issues);
-      issues.issues.set(lib.number, { ...lib, body: "## secure-it\n\nedited" });
-      const now = assessed([action("acme/tools/setup"), waiting("lib", "1.0.1")], LATER);
-      await syncIssues(trusting(issues), now);
-      expect(issues.comments.get(1) ?? []).toEqual([]);
-      issues.issues.set(lib.number, lib);
-      await syncIssues(trusting(issues), now);
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#3 now tracks findings this one had; to dismiss those, close it by hand.")]);
-    });
-
-    it("explains a closing only once every action that has its finding has an issue", async () => {
-      const issues = new FakeIssues();
-      await syncIssues(trusting(issues), assessed([action("acme/tools"), action("acme/tools/setup"), waiting("lib", "1.0.1")]));
-      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!;
-      issues.closeByReference(1);
-      issues.issues.set(lib.number, { ...lib, body: "## secure-it\n\nedited" });
-      const now = assessed([action("acme/tools/setup"), action("acme/tools/cache"), waiting("lib", "1.0.1")], LATER);
-      await syncIssues(trusting(issues), now);
-      expect(issues.comments.get(1) ?? []).toEqual([]);
-      issues.issues.set(lib.number, lib);
-      await syncIssues(trusting(issues), now);
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2, #4 now track findings this one had; to dismiss those, close them by hand.")]);
-    });
-
-    it.each([
-      ["a person's", (issues: FakeIssues) => issues.setState(1, "closed", "owner"), "but this issue no longer tracks any finding, so it covers none."],
-      ["one no person made", (issues: FakeIssues) => issues.closeByReference(1), "This issue no longer tracks any of them, and no open issue does."],
-    ])("explains a closing (%s) whose finding a person already dismissed under its new name", async (_label, close, said) => {
-      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
-      issues.setState(2, "closed", "owner");
-      issues.setState(1, "open", "owner");
-      close(issues);
-      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks"), expect.stringContaining(said)]);
-      expect(openTitles(issues)).toEqual([]);
-    });
-
-    it("keeps dismissing the repository's own action, and only that one", async () => {
-      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools"), action("acme/tools/setup")]);
-      expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup")]);
-    });
-
-    it("names the issue that tracks its finding now when it explains a closing no person made", async () => {
-      const issues = await upgraded((before) => before.closeByReference(1), [action("acme/tools/setup")]);
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks findings this one had; to dismiss those, close it by hand.")]);
-    });
-
-    it("closes as resolved when only another advisory or another repository's action is left", async () => {
-      const issues = await upgraded(() => {}, [action("acme/tools/setup", "GHSA-2"), action("acme/toolset/setup")]);
-      expect(issues.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
     });
   });
 });

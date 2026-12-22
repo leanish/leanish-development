@@ -26,8 +26,8 @@ subject also has a finding not dismissed, or once it came back after it was gone
   when each young version is past the wait, and a run tries to fix it then. Age always counts from the version's registry
   publication, never from the author's repository. A malware fix's destination always waits, trusted packages included.
 - **A package without a decision:** blocked (no fix the run can take: no version fixes it, the rule refused every
-  candidate, or the rule couldn't be applied, as the issue's reasons say), informational (only the project's own
-  repository reports it: nothing is done), or unassessed (planning failed this run, or a check did: a publisher
+  candidate, or the rule couldn't be applied, as the issue's reasons say), informational (no reviewed source
+  confirms its advisories for the installed versions: nothing is done), or unassessed (planning failed this run, or a check did: a publisher
   identity, a carrier's reads or a direct-peer set it couldn't decide).
 
 An unassessed issue names a known planning failure on the affected roots, coupled or carried packages, including when
@@ -441,8 +441,7 @@ comparison sees elsewhere on the base, say), as the grant took them (a later reb
 of their wait, or "unknown" when a date can't be read; each
 verification rebuilds that list, for the warning only: the issue's grant stays what authorizes them. When only such
 versions are young, the warning says the gate's `cooldown` check can be green, and that taking the PR earlier is still a
-person's call: every check green, the reason written on the PR, then marking it ready and merging it. A PR taken early
-before 0.12.0 shows them from its next verified publication.
+person's call: every check green, the reason written on the PR, then marking it ready and merging it.
 
 For every held version that fixes advisories (the gate records them, whether or not anything justified the version,
 and an exception's named one, reviewed or not), the warning also says where those advisories appear. After the

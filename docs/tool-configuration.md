@@ -141,9 +141,9 @@ The [default table](../core/tool-runtime/src/model-prices.ts) covers GPT-6.2
 Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol/Astra/Luna and retained
 GPT-5.6 Sol/Terra/Luna, checked on 2026-10-08, against
 [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and its model
-pages. It assumes Standard API processing without a regional premium, and the
-30-minute cache-write rate; configure a table for Fast, Flex, 12-hour cache
-writes or other pricing, and for Claude models.
+pages. It assumes Standard API processing without a regional premium, and cache
+writes at 1.25 times the input rate; configure a table for Fast, Flex, other
+cache-write rates or other pricing, and for Claude models.
 Long-context rates apply per request above 272,000 input tokens. The table needs
 periodic refresh.
 
