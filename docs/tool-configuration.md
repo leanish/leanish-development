@@ -19,7 +19,7 @@ permissions and schedules are in the [adoption guide](adopting-tools.md).
 | Field | Required / default | Meaning |
 |---|---|---|
 | `repos` | Required, nonempty list | Explicit opt-in. Each entry has `repo: owner/repo`; duplicates are rejected case-insensitively. A command still names exactly one repository. |
-| `repos[].branch` | Repository's default branch | Base branch to sync, plan against and target with PRs. secure-it's issues carry no branch: run it on one stable base per repository, across all configurations and runners whose write PAT has the same login ([limit](coverage-gaps.md#limits)). |
+| `repos[].branch` | Repository's default branch | Base branch to sync, plan against and target with PRs. A file lists a repository once, with one branch; [each other branch](#several-branches-of-one-repository) takes its own file. |
 | `agent.codingAgent` | Required: `claude-code` or `codex` | Which CLI runs the agent. Both edit only inside their sandbox; see the [security model](security-model.md#secure-it-and-bump-it). |
 | `agent.model` | Required | `claude-code`: a model the `claude` CLI accepts, such as `claude-haiku-5-5`. `codex`: a concrete model ID or family `sol`, `astra`, `luna`; a family resolves to the newest listed model in the installed CLI's catalog, not a pinned ID. |
 | `agent.effort` | Required; example `high` | Effort for every agent call: routine and security moves, majors, their review adaptations and conflict resolution. |
@@ -49,6 +49,33 @@ Notes on `secrets`:
 `${XDG_STATE_HOME:-$HOME/.local/state}/leanish/<tool>/locks`. Changing `dirs.state`
 does not move them, so every launcher for the same tool/repository should use the
 same user and `XDG_STATE_HOME`.
+
+## Several branches of one repository
+
+To also keep a release branch fixed, give it a copy of `agent.yaml` with that branch:
+
+```yaml
+# ~/.config/leanish/secure-it/widget-1.x.yaml
+repos:
+  - repo: acme/widget
+    branch: release/1.x
+```
+
+and run each branch in turn, `run` and `review` alike:
+
+```bash
+core/tool-runtime/run.sh secure-it run acme/widget
+core/tool-runtime/run.sh secure-it run acme/widget --config ~/.config/leanish/secure-it/widget-1.x.yaml
+core/tool-runtime/run.sh secure-it review acme/widget
+core/tool-runtime/run.sh secure-it review acme/widget --config ~/.config/leanish/secure-it/widget-1.x.yaml
+```
+
+- secure-it's issues belong to the branch they were opened for, which their text names. A run reads and changes only its
+  own branch's: a finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts
+  only on the branch of its issue.
+- Never two at once: the runs share the repository's checkout in `dirs.state`, and `run.sh`'s lock, which is per tool and
+  repository, refuses the second one. Name the repository with the same casing every time: the lock goes by it.
+- A branch no run covers any more keeps its open issues, and a renamed one starts over ([limit](coverage-gaps.md#limits)).
 
 ## GitHub API usage and advisory cache
 

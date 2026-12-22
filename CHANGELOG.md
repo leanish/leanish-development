@@ -74,6 +74,16 @@
   with signed records, issues opened before this have no signature, so close or delete secure-it's open issues when
   upgrading (a later run opens new ones for what they tracked; closing them migrates nothing), and dismissals recorded
   in closed ones no longer count.
+- secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
+  that branch's runs read, update or close them. Runs on several branches of one repository, one after the other, no
+  longer close each other's issues or share dismissals and `take-early` authorizations;
+  [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
+  early attempt whose PR a person moved to another base branch ends as interrupted instead of following that PR.
+  Upgrade: secure-it can't tell which branch an issue opened before this belongs to, so it no longer reads it. Close
+  secure-it's open issues, and any draft PR it took early for one of them; the next run opens new issues, and dismissals
+  and authorizations have to be given again. An ordinary PR whose plan doesn't change can keep naming its old issue.
+  Upgrade every machine that runs secure-it on a repository together: an earlier release can't read the new records,
+  and opens no issue while one is open.
 - The gate no longer helps with the rename of `ownPackages` to `trustedPackages`: a config with the old name still fails,
   now as an unknown field without saying to rename it, and a PR making the rename compares against the default Gradle builds, and the lockfiles head
   selects plus the default ones. A repository still on it should

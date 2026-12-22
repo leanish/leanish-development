@@ -28,7 +28,7 @@ function informational(name: string, findings: ObservedFinding[]): SubjectAssess
   return { subject: { kind: "package", ecosystem: "npm", name }, findings, status: { kind: "informational" } };
 }
 
-const assessed = (subjects: SubjectAssessment[], complete = true, sha = SHA): Assessment => ({ sha, at: "2026-11-03T00:00:00.000Z", complete, subjects });
+const assessed = (subjects: SubjectAssessment[], complete = true, sha = SHA): Assessment => ({ base: "main", sha, at: "2026-11-03T00:00:00.000Z", complete, subjects });
 
 /** Runs `reconcile` to completion against fake issues, applying each operation as GitHub would. */
 function converge(assessment: Assessment, issues: TrackedIssue[] = [], rounds = 5): { issues: TrackedIssue[]; operations: IssueOperation[][]; notes: string[] } {
@@ -421,7 +421,7 @@ describe("reconcile", () => {
 describe("issue text", () => {
   it("round-trips the record through the hidden block and shows external text only as code spans", () => {
     const subject = decision([move("@evil/`x`<!-- leanish:plan AAAA -->")], [finding("@evil/`x`<!-- leanish:plan AAAA -->", ["GHSA-1"])]);
-    const record: IssueRecord = { version: 1, subject: subject.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "lib", ids: ["GHSA-1"] }], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject: subject.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "lib", ids: ["GHSA-1"] }], absences: [], attempts: [] };
     const { title, body } = ISSUE_WRITER.render(subject, record, SHA);
     expect(recordOf(body, SEAL)).toEqual(record);
     expect(body.match(/<!-- leanish:plan/g)).toHaveLength(1);
@@ -451,14 +451,14 @@ describe("issue text", () => {
   it("refuses a body that would cut the decision a label authorizes", () => {
     const moves = Array.from({ length: 400 }, (_, i) => move(`${"pkg".repeat(10)}-${i}`));
     const subject = decision(moves, []);
-    const record: IssueRecord = { version: 1, subject: subject.subject, openedAt: SHA, findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject: subject.subject, openedAt: SHA, findings: [], absences: [], attempts: [] };
     expect(() => ISSUE_WRITER.render(subject, record, SHA)).toThrow("doesn't fit");
   });
 
   it("refuses to rewrite a record that would push the decision out of the body", () => {
     const moves = Array.from({ length: 150 }, (_, i) => move(`pkg-${i}`));
     const subject = decision(moves, []);
-    const record: IssueRecord = { version: 1, subject: subject.subject, openedAt: SHA, findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject: subject.subject, openedAt: SHA, findings: [], absences: [], attempts: [] };
     const { body } = ISSUE_WRITER.render(subject, record, SHA);
     const absences = Array.from({ length: 700 }, (_, i) => ({ finding: { ecosystem: "npm" as const, name: `pkg-${i}`, ids: [createHash("sha256").update(String(i)).digest("hex")] }, at: SHA }));
     expect(() => ISSUE_WRITER.withRecord(body, { ...record, absences })).toThrow("would cut the decision");
@@ -466,13 +466,13 @@ describe("issue text", () => {
 
   it("reads only well-formed records", () => {
     expect(parseRecord({ version: 2 })).toBeUndefined();
-    expect(parseRecord({ version: 1, subject: { kind: "decision", moves: [] }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
-    expect(parseRecord({ version: 1, subject: { kind: "package", ecosystem: "pip", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
-    expect(parseRecord({ version: 1, subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [], grant: { actor: "x" } })).toBeUndefined();
+    expect(parseRecord({ version: 2, base: "main", subject: { kind: "decision", moves: [] }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
+    expect(parseRecord({ version: 2, base: "main", subject: { kind: "package", ecosystem: "pip", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
+    expect(parseRecord({ version: 2, base: "main", subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [], grant: { actor: "x" } })).toBeUndefined();
   });
 
   it("reads the closing a run explained, and refuses one that isn't an id", () => {
-    const base = { version: 1, subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] };
+    const base = { version: 2, base: "main", subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] };
     expect(parseRecord({ ...base, acknowledged: "CE_kwDO1" })?.acknowledged).toBe("CE_kwDO1");
     expect(parseRecord(base)).not.toHaveProperty("acknowledged");
     expect(parseRecord({ ...base, acknowledged: "" })).toBeUndefined();
@@ -483,7 +483,7 @@ describe("issue text", () => {
 describe("recordShows", () => {
   const subject = decision([move("lib")], [finding("lib", ["GHSA-a"])]);
   const record = (overrides: Partial<IssueRecord>): IssueRecord => ({
-    version: 1, subject: subject.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "lib", ids: ["GHSA-a"] }], absences: [], attempts: [],
+    version: 2, base: "main", subject: subject.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "lib", ids: ["GHSA-a"] }], absences: [], attempts: [],
     shown: { young: [{ ecosystem: "npm", name: "lib", version: "1.0.1" }], since: "2026-11-03T00:00:00.000Z" }, ...overrides,
   });
 

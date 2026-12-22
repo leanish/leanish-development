@@ -26,7 +26,7 @@ const pr = (number: number, body: string) => ({ number, body, isDraft: true }) a
 
 /** The tool's issue for `subject`, granted early and running an attempt for PR #7 unless said otherwise. */
 function trackedIssue(issues: FakeIssues, options: { attempt?: boolean; author?: string } = {}): number {
-  const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+  const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
   const created = issues.issues.size + 1;
   const body = ISSUE_WRITER.render(waiting, record, "a".repeat(40)).body;
   issues.issues.set(created, { number: created, url: `https://github.com/${REPO}/issues/${created}`, title: "secure-it: lib", body, state: "open", stateReason: null, author: options.author ?? issues.me, labels: [ISSUE_LABEL] });
@@ -58,23 +58,23 @@ describe("decisionIssue", () => {
     const number = trackedIssue(issues);
     const body = issues.issues.get(number)!.body;
     issues.issues.set(number, { ...issues.issues.get(number)!, body: body.replace(/record-sig \S{43}/, `record-sig ${"A".repeat(43)}`) });
-    expect(await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, number, plan)).toBeUndefined();
-    expect(await new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST }).is(pr(7, `Tracks #${number}.`), plan)).toBe(false);
+    expect(await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, plan)).toBeUndefined();
+    expect(await new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST }).is(pr(7, `Tracks #${number}.`), plan)).toBe(false);
   });
 
   it("finds the tool's issue for the plan's decision", async () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues, { attempt: false });
-    expect((await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, number, plan))?.issue.number).toBe(number);
+    expect((await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, plan))?.issue.number).toBe(number);
   });
 
   it("finds nothing for a deleted issue, one someone else opened, or another decision's", async () => {
     const issues = new FakeIssues();
     const theirs = trackedIssue(issues, { attempt: false, author: "someone" });
     const ours = trackedIssue(issues, { attempt: false });
-    expect(await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, 99, plan)).toBeUndefined();
-    expect(await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, theirs, plan)).toBeUndefined();
-    expect(await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, ours, other)).toBeUndefined();
+    expect(await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, 99, plan)).toBeUndefined();
+    expect(await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, theirs, plan)).toBeUndefined();
+    expect(await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, ours, other)).toBeUndefined();
   });
 
   it.each([
@@ -86,7 +86,7 @@ describe("decisionIssue", () => {
     issues.getIssue = async () => {
       throw new GitHubApiError("getIssue", "gone", status);
     };
-    expect(await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, 1, plan)).toBeUndefined();
+    expect(await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, 1, plan)).toBeUndefined();
   });
 
   it("lets any other read failure through, so nothing goes ahead unread", async () => {
@@ -94,7 +94,7 @@ describe("decisionIssue", () => {
     issues.getIssue = async () => {
       throw new GitHubApiError("getIssue", "server error", 502);
     };
-    await expect(decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, 1, plan)).rejects.toThrow(GitHubApiError);
+    await expect(decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, 1, plan)).rejects.toThrow(GitHubApiError);
   });
 });
 
@@ -102,21 +102,21 @@ describe("grantStanding", () => {
   it("grants the running label from the issue's events, comments and the labeler's permission", async () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
-    const { record, issue } = (await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, number, plan))!;
-    expect(await grantStanding({ issues, repo: REPO, trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).toMatchObject({ kind: "granted", grant: { actor: "owner" } });
+    const { record, issue } = (await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, plan))!;
+    expect(await grantStanding({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).toMatchObject({ kind: "granted", grant: { actor: "owner" } });
     // Read afresh each time: a labeler who lost write access stops it on the next question.
     issues.permissions.set("owner", "read");
-    expect(await grantStanding({ issues, repo: REPO, trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).toMatchObject({ kind: "refused" });
+    expect(await grantStanding({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).toMatchObject({ kind: "refused" });
   });
 
   it("lets a failed read through instead of deciding without it", async () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
-    const { record, issue } = (await decisionIssue({ issues, repo: REPO, trust: TEST_TRUST }, number, plan))!;
+    const { record, issue } = (await decisionIssue({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, plan))!;
     issues.listEvents = async () => {
       throw new GitHubApiError("listEvents", "server error", 502);
     };
-    await expect(grantStanding({ issues, repo: REPO, trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).rejects.toThrow(GitHubApiError);
+    await expect(grantStanding({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, number, { state: issue.state, labels: issue.labels, record, status: waiting.status })).rejects.toThrow(GitHubApiError);
   });
 });
 
@@ -125,7 +125,7 @@ describe("EarlyPrs", () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
     const { reads } = counted(issues);
-    const early = new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST });
+    const early = new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST });
     const taken = pr(7, `Fixes lib.\n\nTracks #${number}.`);
     expect(await early.is(taken, plan)).toBe(true);
     expect(await early.is(taken, plan)).toBe(true);
@@ -139,16 +139,16 @@ describe("EarlyPrs", () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
     await issues.removeLabel({ repo: REPO, number, label: TAKE_EARLY_LABEL });
-    expect(await new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST }).is(pr(7, `Tracks #${number}.`), plan)).toBe(true);
+    expect(await new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST }).is(pr(7, `Tracks #${number}.`), plan)).toBe(true);
   });
 
   it("answers from what a disposition already read, without another read", async () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
     const taken = pr(7, `Tracks #${number}.`);
-    const scope = await scopeOf({ issues, repo: REPO, trust: TEST_TRUST }, taken, plan, number);
+    const scope = await scopeOf({ issues, repo: REPO, base: "main", trust: TEST_TRUST }, taken, plan, number);
     const { reads } = counted(issues);
-    const early = new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST });
+    const early = new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST });
     early.remember(taken, scope);
     expect(await early.is(taken, plan)).toBe(true);
     expect(reads()).toBe(0);
@@ -157,7 +157,7 @@ describe("EarlyPrs", () => {
   it("counts an untracked PR, another PR's attempt, or a foreign issue as not early", async () => {
     const issues = new FakeIssues();
     const number = trackedIssue(issues);
-    const early = new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST });
+    const early = new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST });
     expect(await early.is(pr(8, "Fixes lib."), plan)).toBe(false);
     expect(await early.is(pr(9, `Tracks #${number}.`), plan)).toBe(false);
     expect(await early.is(pr(10, `Tracks #${number}.`), other)).toBe(false);

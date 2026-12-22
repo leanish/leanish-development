@@ -12,10 +12,12 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 
 ## Issues decide what runs
 
-Every finding a run sees on the default branch, one a valid exception covers included, is tracked by an issue the tool
-opens with the write PAT (it needs **Issues: read and write**, see [adopting the tools](../docs/adopting-tools.md)),
+Every finding a run sees on its base branch (`branch`, or the repository's default one), one a valid exception covers
+included, is tracked by an issue the tool opens with the write PAT (it needs **Issues: read and write**, see [adopting the tools](../docs/adopting-tools.md)),
 except where a person [dismissed](#dismissing-findings) it: a dismissed finding shows again only in an issue whose
-subject also has a finding not dismissed, or once it came back after it was gone. An issue tracks one subject:
+subject also has a finding not dismissed, or once it came back after it was gone. An issue belongs to that branch, which
+its text names: no [other branch's runs](../docs/tool-configuration.md#several-branches-of-one-repository) read or change
+it. It tracks one subject:
 
 - **A decision:** the exact moves a unit would make. Past the release-age wait, or a trusted package's ordinary fix
   (said as a trusted exception), a run tries to fix it right away. Its PR says `Tracks #N.`, never a closing keyword. A PR
@@ -117,8 +119,8 @@ It stays a draft until those granted versions are past the wait; then review ret
 fixes that work afresh, in the batch it now belongs to.
 
 - **One label, one attempt**, recorded on the issue before anything executes. An attempt that the agent couldn't
-  apply, that failed, or that a crash interrupted ends; so does one whose PR closed without merging, which also takes
-  the label off. Only a new reason and a new label authorize another, and a retry never reduces the decision.
+  apply, that failed, or that a crash interrupted ends; so does one whose PR a person moved to another base branch, or
+  whose PR closed without merging, which also takes the label off. Only a new reason and a new label authorize another, and a retry never reduces the decision.
 - **A label covers what the issue showed when it was added.** A young version the issue shows only later (the same
   moves now bring in another, say) needs a new reason and label. It counts as shown only once a later read of the
   issue confirms it was published (plus two minutes for clock skew); until then no label authorizes anything there.

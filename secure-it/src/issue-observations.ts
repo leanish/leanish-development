@@ -1,5 +1,5 @@
 /**
- * What a run saw on the default branch, for its issues, without any I/O: every finding of the scan, one per package and
+ * What a run saw on its base branch, for its issues, without any I/O: every finding of the scan, one per package and
  * advisory group. A vulnerability exception doesn't take a finding out: it only lets the gate pass the version, so an
  * excepted finding is tracked and fixed like any other.
  */

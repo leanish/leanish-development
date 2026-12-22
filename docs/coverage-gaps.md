@@ -156,13 +156,14 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   the issue while it's open, or make it count as dismissed once secure-it closes it, so no new issue opens for its
   findings while they're still there. The boundary survives an interrupted run, so the window lasts until a later run
   finishes that closing.
-- **Issues track one base branch per repository (secure-it)**: a repository's issues carry no base branch, so secure-it
-  reads every tracked issue its write PAT's login opened there (its label and record) as the current base's. A configuration lists a repository
-  once, with one `branch`, but runs on different bases with the same login share those issues: other configurations
-  or runners, an entry whose `branch` changed, or one without `branch` after the repository's default branch changed.
-  A clean assessment of one base can then close the other's still-vulnerable issue as resolved and record its findings
-  as absent, and a base switch can reuse the other's dismissals and `take-early` authorizations, or close and
-  supersede its issues. Run secure-it on one stable base per repository across all its configurations and runners.
+- **A base branch no run covers any more keeps its issues (secure-it)**: an issue belongs to the base branch it was
+  opened for, by name, and only that branch's runs update or close it. After a branch is renamed or deleted, or a
+  configuration's `branch` or the repository's default branch changes, the old name's open issues stay as they were
+  until a person closes them, and the new name starts without their dismissals and `take-early` authorizations. An issue
+  opened before issues named their branch belongs to none, the same way: a run names the open ones in its report.
+- **bump-it's deferred majors mix the branches that share a state directory**: which majors go first next run is kept
+  per repository in `dirs.state`, not per branch, so a run on one branch reorders the next one on another. Give each
+  branch's configuration its own `dirs.state` to keep them apart.
 - **A recovered early PR isn't retired in the same run (secure-it)**: after an interruption leaves a published early
   PR unattached to its attempt, recovery attaches it, but that run's retirement still reads the earlier snapshot. If
   its granted versions have aged and the fixes regroup, the run can open an overlapping PR before a later run or

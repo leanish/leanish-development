@@ -22,6 +22,7 @@ export interface PlannedUnit {
 }
 
 export interface AssessmentInputs {
+  readonly base: string;
   readonly sha: string;
   /** No inventory problem and no coverage gap: only then may a finding be concluded gone. */
   readonly complete: boolean;
@@ -88,7 +89,7 @@ export async function assessmentOf(inputs: AssessmentInputs): Promise<Assessment
             : `no fix was planned for it this run: ${cause}` };
     subjects.push({ subject: { kind: "package", ecosystem, name }, findings, status });
   }
-  return { sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, subjects };
+  return { base: inputs.base, sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, subjects };
 }
 
 /**

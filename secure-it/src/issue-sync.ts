@@ -1,5 +1,5 @@
 /**
- * Brings the tool's issues in line with one frozen assessment: reads them (the token's own, open and closed), asks
+ * Brings one base branch's issues in line with one frozen assessment of it: reads them (the token's own, open and closed), asks
  * `reconcile` for operations, applies them, and reads again until nothing is left or the rounds run out. Once nothing
  * is left, it explains each closing it didn't make and hasn't explained yet in a comment. Every text is cleaned of local
  * paths before it's published, and compared cleaned, so an unchanged issue is never rewritten.
@@ -20,7 +20,7 @@ import { type ClosingNotice, closingNotices } from "./issue-closings.ts";
 import type { Assessment, PendingClose } from "./issue-model.ts";
 import { postNotice } from "./issue-notices.ts";
 import { type IssueOperation, reconcile, type TrackedIssue } from "./issue-reconcile.ts";
-import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, noticeMarker, recordOf } from "./issue-text.ts";
+import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, noticeMarker, readRecord, recordOf } from "./issue-text.ts";
 
 export interface IssueSync extends IssueSeal {
   readonly issues: GitHubIssues;
@@ -31,9 +31,9 @@ export interface IssueSync extends IssueSeal {
 }
 
 export interface SyncResult {
-  /** The tool's issues after the last round, readable ones only. */
+  /** The base branch's issues after the last round, readable ones only: no other branch's is ever here. */
   readonly tracked: ReadonlyArray<TrackedIssue & { readonly labels: ReadonlyArray<string> }>;
-  /** Open issues of the tool whose record can't be read. */
+  /** Open issues of the tool whose record can't be read, so neither can their base branch. */
   readonly unreadable: ReadonlyArray<number>;
   readonly notes: ReadonlyArray<string>;
   /** Whether a round found nothing left to do; false when the rounds ran out first. */
@@ -62,6 +62,9 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
     const result = reconcile({ ...assessment, at: shownFrom }, read.tracked, writer, read.unreadable);
     if (result.operations.length === 0 || round === ROUNDS) {
       notes.push(...result.notes);
+      if (read.branchless.length > 0) {
+        notes.push(`${read.branchless.map((number) => `#${number}`).join(", ")}: opened before secure-it's issues named their base branch; no run updates or closes them any more, so a person does`);
+      }
       const settled = result.operations.length === 0;
       // Only once settled are the issues that now track a closed one's findings all open, so its notice can name them.
       const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, notes) : read.tracked;
@@ -134,11 +137,12 @@ async function unchanged(sync: IssueSync, read: { readonly number: number; reado
 }
 
 /**
- * The tool's issues as listed, with each one in `written` read by its number instead of the listing's copy, and kept
- * only as the listing would keep it (the token's login opened it, it carries the tool's label). One that is gone (a
- * person deleted or transferred it) drops out, as it does from the listing.
+ * The base branch's issues as listed, with each one in `written` read by its number instead of the listing's copy, and
+ * kept only as the listing would keep it (the token's login opened it, it carries the tool's label). One that is gone (a
+ * person deleted or transferred it) drops out, as it does from the listing. Another branch's is left out before anything
+ * else is asked about it; `branchless` are the open ones from before records named a branch.
  */
-async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<number>): Promise<Pick<SyncResult, "tracked" | "unreadable">> {
+async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<number>): Promise<Pick<SyncResult, "tracked" | "unreadable"> & { readonly branchless: ReadonlyArray<number> }> {
   const listed = await sync.issues.listIssues({ repo: sync.repo, creator: login, label: ISSUE_LABEL });
   const fresh: GitHubIssue[] = [];
   for (const number of written) {
@@ -147,13 +151,18 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
   }
   const read: Array<Omit<TrackedIssue, "closedByPerson" | "closing"> & { readonly labels: ReadonlyArray<string> }> = [];
   const unreadable: number[] = [];
+  const branchless: number[] = [];
   for (const issue of [...listed.filter((issue) => !written.has(issue.number)), ...fresh]) {
-    const record = recordOf(issue.body, sync);
-    if (record === undefined) {
-      // A closed one without a readable record stays out of everything; an open one blocks creates (`reconcile`).
-      if (issue.state === "open" && looksOurs(issue)) unreadable.push(issue.number);
+    const reading = readRecord(issue.body, sync);
+    if (reading.kind !== "own") {
+      if (issue.state !== "open") continue;
+      if (reading.kind === "branchless") branchless.push(issue.number);
+      // A closed one without a readable record stays out of everything; an open one blocks creates (`reconcile`),
+      // whichever branch it says it's for: what can't be read can't say that either.
+      if (reading.kind === "unreadable" && looksOurs(issue)) unreadable.push(issue.number);
       continue;
     }
+    const { record } = reading;
     // A reopening only matters where the tool recorded a closing: read the events there alone.
     const reopened = record.pendingClose !== undefined && await reopenedAfterClosing(sync, login, issue.number, record.pendingClose);
     read.push({ number: issue.number, state: issue.state, body: issue.body, record, reopened, labels: issue.labels });
@@ -168,6 +177,7 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
       return { ...issue, closedByPerson: closing?.byPerson === true, ...(closing === undefined ? {} : { closing: closing.id }) };
     }),
     unreadable,
+    branchless,
   };
 }
 
