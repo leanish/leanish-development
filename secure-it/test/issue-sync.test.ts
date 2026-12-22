@@ -808,7 +808,57 @@ describe("syncIssues", () => {
     it("dismisses nothing under the new names: each action's finding gets its own issue", async () => {
       const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
       expect(openTitles(issues)).toEqual([expect.stringContaining("acme/tools/setup")]);
-      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("tracks no finding still present, so it covers none")]);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("it covers no finding still present. #2 now tracks findings this one had; to dismiss those, close it by hand.")]);
+    });
+
+    it("says the same while an incomplete assessment leaves its old finding running", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      issues.setState(1, "closed", "owner");
+      await syncIssues(trusting(issues), { ...assessed([action("acme/tools/setup")], LATER), complete: false });
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("it covers no finding still present. #2 now tracks")]);
+    });
+
+    it.each([
+      ["a person's", (issues: FakeIssues) => issues.setState(1, "closed", "owner")],
+      ["one no person made", (issues: FakeIssues) => issues.closeByReference(1)],
+    ])("explains a closing (%s) only once its finding's new issue is open", async (_label, close) => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools"), waiting("lib", "1.0.1")]));
+      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!;
+      expect(issues.issues.get(1)!.title).toContain("acme/tools");
+      close(issues);
+      issues.issues.set(lib.number, { ...lib, body: "## secure-it\n\nedited" });
+      const now = assessed([action("acme/tools/setup"), waiting("lib", "1.0.1")], LATER);
+      await syncIssues(trusting(issues), now);
+      expect(issues.comments.get(1) ?? []).toEqual([]);
+      issues.issues.set(lib.number, lib);
+      await syncIssues(trusting(issues), now);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#3 now tracks findings this one had; to dismiss those, close it by hand.")]);
+    });
+
+    it("explains a closing only once every action that has its finding has an issue", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools"), action("acme/tools/setup"), waiting("lib", "1.0.1")]));
+      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!;
+      issues.closeByReference(1);
+      issues.issues.set(lib.number, { ...lib, body: "## secure-it\n\nedited" });
+      const now = assessed([action("acme/tools/setup"), action("acme/tools/cache"), waiting("lib", "1.0.1")], LATER);
+      await syncIssues(trusting(issues), now);
+      expect(issues.comments.get(1) ?? []).toEqual([]);
+      issues.issues.set(lib.number, lib);
+      await syncIssues(trusting(issues), now);
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2, #4 now track findings this one had; to dismiss those, close them by hand.")]);
+    });
+
+    it("explains a closing whose finding a person already dismissed under its new name", async () => {
+      const issues = await upgraded((before) => before.setState(1, "closed", "owner"), [action("acme/tools/setup")]);
+      issues.setState(2, "closed", "owner");
+      issues.setState(1, "open", "owner");
+      issues.setState(1, "closed", "owner");
+      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("#2 now tracks"), expect.stringContaining("tracks no finding still present, so it covers none")]);
+      expect(openTitles(issues)).toEqual([]);
     });
 
     it("keeps dismissing the repository's own action, and only that one", async () => {

@@ -14,13 +14,13 @@ describe("closingNotices", () => {
     Array.from({ length: count }, (_, index) => ({ ecosystem: "npm", name: `package-${index}`, ids: [`GHSA-${"x".repeat(80)}-${index}`] }));
 
   it("lists every finding a dismissal covers while they fit", () => {
-    const [notice] = closingNotices([closedByHand(findings(20))]);
+    const [notice] = closingNotices([closedByHand(findings(20))], []);
     expect(notice!.body).toContain("npm package-19 ");
     expect(notice!.body).not.toContain("more this issue tracks");
   });
 
   it("cuts the list of a large issue to what a comment holds, saying how many it leaves out", () => {
-    const [notice] = closingNotices([closedByHand(findings(900))]);
+    const [notice] = closingNotices([closedByHand(findings(900))], []);
     expect(notice!.body.length).toBeLessThan(MAX_BODY_CHARS);
     const listed = notice!.body.match(/npm package-/g)!.length;
     expect(notice!.body).toContain(`, and ${900 - listed} more this issue tracks.`);
@@ -28,7 +28,7 @@ describe("closingNotices", () => {
 
   it("counts a finding too long to list instead of saying there are more", () => {
     const [finding] = findings(1);
-    const [notice] = closingNotices([closedByHand([{ ...finding!, ids: Array.from({ length: 2_000 }, (_, id) => `GHSA-${id}-xxxxxxxxxxxx`) }])]);
+    const [notice] = closingNotices([closedByHand([{ ...finding!, ids: Array.from({ length: 2_000 }, (_, id) => `GHSA-${id}-xxxxxxxxxxxx`) }])], []);
     expect(notice!.body).toContain("dismissal of these findings: 1 finding too long to list here.");
   });
 });

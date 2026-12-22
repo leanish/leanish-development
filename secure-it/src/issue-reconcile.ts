@@ -232,8 +232,8 @@ export function reconcile(assessment: Assessment, issues: ReadonlyArray<TrackedI
       const unshown = successors.flatMap((successor) => {
         const current = instances.get(successor);
         if (current === undefined) return [];
-        const moved = record.findings.filter((tracked) => wanted.get(successor)!.findings.some((finding) => carriesOn(tracked, finding)));
-        return moved.every((tracked) => current.record.findings.some((shown) => carriesOn(tracked, shown))) ? [] : [current.number];
+        const moved = wanted.get(successor)!.findings.filter((finding) => record.findings.some((tracked) => carriesOn(tracked, finding)));
+        return moved.every((finding) => current.record.findings.some((shown) => sameFinding(finding, shown))) ? [] : [current.number];
       });
       if (unshown.length > 0) {
         notes.push(`#${issue.number}: closes once ${unshown.map((number) => `#${number}`).join(", ")} shows its findings`);
