@@ -212,8 +212,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   (`notgithub.com/acme/lib`), or names it in a path, query or fragment, can be read as the wrong GitHub repository.
   A numeric port in a URL (`https://github.com:443/acme/lib`) can be read as the owner (`443/acme`). These limits
   only add or miss repository advisories; OSV still covers the package.
-- **A GitHub Actions advisory filed under a URL**: the gate asks GitHub for `owner/repo` and `owner/repo/path`. The few
-  advisories GitHub's database files under another form of the name, such as the action's full URL, aren't found.
+- **A GitHub Actions advisory filed under a URL**: the gate asks GitHub for `owner/repo` and `owner/repo/path`. An advisory
+  GitHub's database files under another form of the name, such as the action's full URL, isn't found.
 - **An override whose copies are all nested**: bump-it can raise a security floor's exact override when every copy it
   governs is nested, but secure-it's next raise of it, starting from the raised version, is refused unless the plan also
   covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the

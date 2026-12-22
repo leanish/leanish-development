@@ -7,7 +7,7 @@ import { findingsOf } from "@leanish/gate/findings";
 import { type Floor, FLOORS_PATH, overrideAt } from "@leanish/gate/floors";
 import { type GateEnvironment, inventoryProblems, readSettings, snapshotOptions, treeSources } from "@leanish/gate/gate";
 import { located, type NpmLockfile, readInventory } from "@leanish/gate/inventory";
-import { lockedPackages } from "@leanish/gate/npm-lock";
+import { bundleProblems, lockedPackages } from "@leanish/gate/npm-lock";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import { type Tree, workingTree } from "@leanish/gate/tree";
@@ -69,9 +69,10 @@ export async function probeInCopy(context: ToolRunContext, dir: string, base: Tr
     if (await scratch.read(path) !== expected) throw new Error(`${path}: the unlocked build changed the computed npm/floor bytes`);
   }
   const { config } = await readSettings(base);
-  const inventory = await readInventory(scratch, { ...sources, gradleBuilds: floors.some((floor) => floor.ecosystem === "Maven") ? sources.gradleBuilds : [] }, { gradle });
+  const published = await readInventory(scratch, { ...sources, gradleBuilds: floors.some((floor) => floor.ecosystem === "Maven") ? sources.gradleBuilds : [] }, { gradle });
+  const inventory = { ...published, npm: [...published.npm, ...unlocked] };
   const problems = inventoryProblems(inventory, config);
-  const packages = located({ ...inventory, npm: [...inventory.npm, ...unlocked] }).filter((pkg) => floors.some((floor) => floor.ecosystem === pkg.ecosystem && floor.package === pkg.name));
+  const packages = located(inventory).filter((pkg) => floors.some((floor) => floor.ecosystem === pkg.ecosystem && floor.package === pkg.name));
   const snapshot = await takeSnapshot(packages, snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)));
   return { files, findings: findingsOf(packages, snapshot), problems: [...problems, ...snapshot.gaps] };
 }
@@ -107,13 +108,13 @@ async function resolveNpm(context: ToolRunContext, root: string, lock: string, r
   // Without a lock to update, npm writes this format whichever one is configured.
   const written = join(dir, "package-lock.json");
   await assertLocalFile(root, written);
-  const unlocked = lockedPackages(JSON.parse(await readFile(join(root, written), "utf8")));
+  const unlocked: unknown = JSON.parse(await readFile(join(root, written), "utf8"));
   await removeLocalFile(root, written);
   await writeLocalFile(root, lock, committed);
   await install();
   // npm updates the lock it found in place, a shrinkwrap included.
   if (await present(join(root, other))) throw new Error(`npm wrote ${other} next to the configured ${lock}`);
-  return { path: lock, packages: unlocked, bundleProblems: [] };
+  return { path: `${lock} resolved from scratch`, packages: lockedPackages(unlocked), bundleProblems: bundleProblems(unlocked) };
 }
 
 async function present(path: string): Promise<boolean> {

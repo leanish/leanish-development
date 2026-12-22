@@ -27,9 +27,9 @@ const floors = parseFloors({ floors: [raw] });
 const ENV = { run: async () => { throw new Error("not expected"); }, fetch: async () => { throw new Error("no network"); }, now: () => new Date("2026-10-07"), osvScanner: "osv", githubToken: undefined } as GateEnvironment;
 const NEW_LOCK = JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.1.0" }, "node_modules/lib": { version: "2.1.0" } } });
 
-const lockWith = (lib: string): string => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.2.0" }, "node_modules/lib": { version: lib } } });
+const lockWith = (lib: string, parent: object = {}): string => JSON.stringify({ lockfileVersion: 3, packages: { "": { dependencies: { parent: "^1.0.0" } }, "node_modules/parent": { version: "1.2.0", ...parent }, "node_modules/lib": { version: lib } } });
 
-async function fixture(options: { unlockedLib?: string; shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
+async function fixture(options: { unlocked?: string; shrinkwrap?: boolean; exclude?: string[]; version?: string; rewrite?: boolean; fail?: boolean; missingLock?: boolean; strayLock?: boolean } = {}) {
   const dir = await mkdtemp(join(process.cwd(), ".floor-probe-"));
   dirs.push(dir);
   const lock = options.shrinkwrap ? "npm-shrinkwrap.json" : "package-lock.json";
@@ -61,7 +61,7 @@ async function fixture(options: { unlockedLib?: string; shrinkwrap?: boolean; ex
     if (++installs === 1 && !options.fail) {
       // First without any lock: npm writes a package-lock.json, whichever format is configured.
       await expect(readFile(join(dir, lock))).rejects.toMatchObject({ code: "ENOENT" });
-      await writeFile(join(dir, "package-lock.json"), lockWith(options.unlockedLib ?? "2.1.0"));
+      await writeFile(join(dir, "package-lock.json"), options.unlocked ?? lockWith("2.1.0"));
       return { code: 0, stdout: "", stderr: "" };
     }
     // Then npm reconciles the base's own lock: only the override is gone, and the other format can't shadow it.
@@ -96,16 +96,20 @@ describe("sandboxed npm floor proof on the base's lock and without it", () => {
     expect(result.findings).toEqual([]);
   });
   it("judges the version npm picks without the lock too, while publishing the base's lock reconciled", async () => {
-    const f = await fixture({ unlockedLib: "2.0.5" });
+    const f = await fixture({ unlocked: lockWith("2.0.5") });
     vi.mocked(takeSnapshot).mockImplementationOnce(async (packages) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), pkg.version === "2.0.5"
       ? [{ id: "CVE-2026-12345", ids: ["CVE-2026-12345"], source: "osv" as const, malicious: false, summary: undefined, severity: undefined }] : []])), [], new Date()));
-    const probe = () => probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
-    const result = await probe();
+    const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
     expect(result.files.get(f.lock)).toBe(NEW_LOCK);
     expect(result.findings).toEqual([expect.objectContaining({ name: "lib", version: "2.0.5" })]);
     const { plan, notes } = await selectRemovals(floors, async () => result, (text) => text);
     expect(plan).toBeUndefined();
     expect(notes).toEqual(["lib in package.json: floor retained (without it, lib@2.0.5 can be resolved, which has CVE-2026-12345)"]);
+  });
+  it("keeps the floor when the resolution without the lock doesn't record what a package bundles", async () => {
+    const f = await fixture({ unlocked: lockWith("2.1.0", { bundleDependencies: ["lib"] }) });
+    const result = await probeInCopy(f.context, f.dir, f.tree, floors, ENV, f.run);
+    expect(result.problems).toEqual([expect.stringMatching(/^package-lock\.json resolved from scratch: node_modules\/parent ships lib/)]);
   });
   it("refuses a configured lock missing from the copy before running npm, and a lock of the other format npm left", async () => {
     const missing = await fixture({ missingLock: true });

@@ -233,7 +233,7 @@ async function landedUpdate(context: PublicationContext, number: number, head: s
 /** Closes a PR whose body update couldn't be confirmed, while it's still the tool's draft at that head and its body names another; says what happened. */
 async function retire(context: PublicationContext, number: number, head: string): Promise<string> {
   const { github, repo, base, rules } = context;
-  const left = "it's no longer the tool's open draft at that head with an outdated body, so the tool leaves it: if it's still open and nobody took it over, close it, and a later run recomputes it";
+  const left = "it's no longer the tool's open draft at that head with an outdated body, so the tool leaves it: if it's still open, nobody took it over and its description doesn't match its head, close it, and a later run recomputes it";
   // A removed state or a PR marked ready: someone took it over, and it's theirs to decide.
   // A body that names `head` is up to date: the update landed after all.
   const stillOutdatedDraft = (pr: GitHubPullRequest) => {

@@ -411,7 +411,7 @@ describe("publication", () => {
   ])("leaves a PR someone took over ($taken) open when its body can't be updated", async ({ after }) => {
     const github = new FakeGitHub(ownPr());
     failingBodyUpdates(github, after);
-    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/couldn't confirm its body update .*the tool leaves it: if it's still open and nobody took it over, close it/);
+    await expect(publishUpdate(context(github), existing, 7, CONTENT)).rejects.toThrow(/couldn't confirm its body update .*the tool leaves it: if it's still open, nobody took it over and its description doesn't match its head, close it/);
     expect(github.prs.get(7)?.state).toBe("open");
     expect(github.calls.filter((call) => call.startsWith("closePullRequest"))).toEqual([]);
   });
