@@ -149,8 +149,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   code is reachable, and an advisory only the package's own repository reports may simply be wrong. The ones waiting
   for the release-age period say the most. Outsiders see nothing of a private repository's issues. A closed issue
   doesn't by itself mean dismissed: the tool also closes resolved and superseded ones. Draft repository advisories would
-  hide this, but need a token user who's an administrator or security manager and have no labels, which `take-early`
-  depends on. If confidentiality ever becomes a requirement, a separate private repository for the issues fits best,
+  hide this, but need a token user who's an owner, administrator or security manager and have no labels, which
+  `take-early` depends on. If confidentiality ever becomes a requirement, a separate private repository for the issues fits best,
   with cross-repository references and permissions checked against the source repository still to work out.
 - **A person using the token's account can look like secure-it closing an issue (secure-it)**: secure-it tells its
   own closing from a person's by the token's login and the event boundary it recorded with the closing (or, for a
@@ -231,8 +231,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the
   finding stays open.
 - **Very large inputs with Claude Code (`@leanish/agent-runtime`)**: the input travels as one command-line argument,
-  which the operating system limits (about 1 MB in all on macOS, 128 KB per argument on Linux). A larger one fails
-  before Claude Code starts.
+  which the operating system limits (about 1 MB in all on macOS; 128 KB per argument on Linux with its usual 4 KB
+  pages). A larger one fails before Claude Code starts.
 - **Operating-system packages** in container images: no scanner here reads them (Trivy or similar, later). Dockerfile CLIs are covered only through configured npm manifests and locks.
 - **Code copied into a package without its own manifest**: npm bundles are read package by package (each bundled `node_modules/<name>/package.json`); JavaScript vendored into a package's own files isn't a package anywhere, so its advisories can't match.
 - **Shaded Java dependencies**: classes a library copies (and usually relocates) into its own jar aren't a module in the Gradle inventory, only the jar that ships them is; an advisory on the shaded library doesn't match it, and the only fix is another version of the shading artifact.

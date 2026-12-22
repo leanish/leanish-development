@@ -106,7 +106,7 @@ A stale bot closes as a bot, so after each of its closings a finding still there
 again. Exempt secure-it's issues from it: for `actions/stale`, add the issue label to `exempt-issue-labels`:
 
 ```yaml
-- uses: actions/stale@v10
+- uses: actions/stale@<full commit SHA> # v10.4.0
   with:
     exempt-issue-labels: 'leanish:secure-it-issue'
 ```

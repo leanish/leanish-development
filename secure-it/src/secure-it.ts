@@ -18,7 +18,7 @@ import { namingFailures } from "@leanish/gate/http";
 import { FileRepositoryAdvisoryCache } from "@leanish/tool-runtime/repository-advisory-cache";
 import { BundleReader } from "@leanish/gate/npm-bundles";
 import { NpmRegistry, releaseSignals } from "@leanish/gate/npm-registry";
-import { versionKey } from "@leanish/gate/package-version";
+import { actionRepository, namesRepositoryOf, versionKey } from "@leanish/gate/package-version";
 import type { HeldVersion } from "@leanish/gate/release-age";
 import { runProcess } from "@leanish/gate/process";
 import { gitTree, type Tree, workingTree } from "@leanish/gate/tree";
@@ -1260,6 +1260,12 @@ async function review(context: ToolRunContext, deps: SecureItDeps): Promise<Read
       if (prepared.ungrouped !== undefined && takenEarly && previous.moves.some((move) => move.ecosystem === "npm")) throw prepared.ungrouped;
       const selected = await reviewPlan(execution, previous, prepared, { tree: base, gradle: baseGradle }, takenEarly);
       if (selected === undefined) {
+        // No unit has the name an earlier version recorded for an action in a subfolder: that isn't one the base no longer
+        // needs. Only an unsigned plan can be that old.
+        const renamed = context.trust.mode === "signed" ? undefined : planned.fixes.find((fix) => previous.moves.some((move) => namesRepositoryOf(move, fix)));
+        if (renamed !== undefined) {
+          throw new Error(`its plan names ${actionRepository(renamed.name)}, from before 0.12.0, and ${renamed.name} still needs a fix; keeping the PR until a person merges or closes it`);
+        }
         await closeAndDelete(publication, pr.number, pr.headSha, "No actionable fixes remain for this security unit on the default branch. Blocked fixes are reported by secure-it.");
         if (takenEarly) await reviewClosed(issues, pr, previous);
         return "retired";

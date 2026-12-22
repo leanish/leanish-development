@@ -12,7 +12,8 @@
   format where the text to change can't be told apart. When a lookup the choice depends on fails (the
   registry, OSV-Scanner or a repository's advisories) the override stays, with a note, and an existing PR isn't
   rewritten. A source repository GitHub can't find is only a reported coverage gap, as for any other move. secure-it's
-  next raise of that override starts from the installed version.
+  next raise of that override starts from the installed version; one whose copies are all nested can be refused
+  ([known limit](docs/coverage-gaps.md#limits)).
 
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
   in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
@@ -99,7 +100,12 @@
 - GitHub Actions advisories match both the repository name and the exact action subpath (`owner/repo/path`). Findings
   identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
   release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
-  subpath only that one.
+  subpath only that one. Upgrade: earlier issues and PRs name an action in a subfolder by its repository. With signed
+  records they have no signature anyway. With `trusted-editors`, secure-it takes such an issue's finding as that of the
+  subfolder actions that have it now, unless the repository's own action still does: an open issue closes once theirs are
+  open, and a dismissal goes on. A PR opened for such an action's major isn't recognized: while an action in that
+  repository still needs one, review keeps it when its base moves, with an error, until a person merges or closes it, and
+  a run may open another beside it.
 - A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.

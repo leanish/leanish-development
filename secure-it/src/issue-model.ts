@@ -9,6 +9,7 @@
 import { createHash } from "node:crypto";
 
 import { isObject } from "@leanish/gate/json";
+import { namesRepositoryOf } from "@leanish/gate/package-version";
 import type { Ecosystem } from "@leanish/gate/versions";
 
 /** One move of a decision: exactly what the fix changes. */
@@ -199,6 +200,20 @@ export function subjectId(subject: Subject): string {
 /** Whether two keys are the same finding: same package, overlapping ids. */
 export function sameFinding(a: FindingKey, b: FindingKey): boolean {
   return a.ecosystem === b.ecosystem && a.name === b.name && a.ids.some((id) => b.ids.includes(id));
+}
+
+/**
+ * `record` from before 0.12.0, which named an action in a subfolder by its repository, naming the ones in `present` that
+ * have its finding now: otherwise that finding would read as gone. One the repository's own action still has stays
+ * under the repository alone, and one recorded absent stays ended.
+ */
+export function withSubfolderActions(record: IssueRecord, present: ReadonlyArray<FindingKey>): IssueRecord {
+  const renamed = (finding: FindingKey): ReadonlyArray<FindingKey> => {
+    if (present.some((seen) => sameFinding(finding, seen)) || record.absences.some((absence) => sameFinding(absence.finding, finding))) return [finding];
+    const actions = present.filter((seen) => namesRepositoryOf(finding, seen) && sameFinding({ ...finding, name: seen.name }, seen));
+    return actions.length === 0 ? [finding] : actions.map((seen) => keyOf({ ...seen, ids: [...finding.ids, ...seen.ids] }));
+  };
+  return { ...record, findings: record.findings.flatMap(renamed) };
 }
 
 /** The packages a subject is about. */

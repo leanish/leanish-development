@@ -516,6 +516,27 @@ describe("syncIssues", () => {
       expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBe(closingIds(issues, 1)[0]);
     });
 
+    it("leaves alone a record another run wrote while it was commenting, and records the closing on a later run", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      issues.setState(1, "closed", "owner");
+      const comment = issues.createComment.bind(issues);
+      const theirs = { finding: { ecosystem: "npm" as const, name: "lib", ids: ["GHSA-1"] }, at: LATER };
+      issues.createComment = async (args) => {
+        const issue = issues.issues.get(1)!;
+        issues.issues.set(1, { ...issue, body: ISSUE_WRITER.withRecord(issue.body, { ...recordOf(issue.body, SEAL)!, absences: [theirs] }) });
+        return comment(args);
+      };
+      const result = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+      expect(result.settled).toBe(true);
+      expect(recordOf(issues.issues.get(1)!.body, SEAL)).toMatchObject({ absences: [theirs] });
+      expect(recordOf(issues.issues.get(1)!.body, SEAL)!.acknowledged).toBeUndefined();
+      issues.createComment = comment;
+      await syncIssues(sync(nextRun(issues)), assessed([], LATER));
+      expect(commentsOn(issues, 1)).toHaveLength(1);
+      expect(recordOf(issues.issues.get(1)!.body, SEAL)).toMatchObject({ absences: [theirs], acknowledged: closingIds(issues, 1)[0] });
+    });
+
     it.each([
       ["the record write after the comment fails", "update"],
       ["the comment's answer is lost", "comment"],
@@ -736,6 +757,74 @@ describe("syncIssues", () => {
       expect((await syncIssues(trusting, assessed([waiting("lib", "1.0.1")]))).unreadable).toEqual([]);
       // A signed tool reads none of them.
       expect((await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]))).unreadable).toEqual([1]);
+    });
+  });
+
+  describe("an unsigned record from before 0.12.0, which names an action in a subfolder by its repository", () => {
+    const trusting = (issues: FakeIssues) => ({ ...sync(issues), trust: { mode: "trusted-editors" } as const });
+    const READ = { repo: "acme/widget", trust: { mode: "trusted-editors" } as const };
+    const action = (name: string, id = "GHSA-1"): SubjectAssessment => ({
+      subject: { kind: "decision", moves: [{ ecosystem: "GitHub Actions", name, from: "v1.0.0", to: "v1.0.1" }] },
+      findings: [{ ...finding(name, id), ecosystem: "GitHub Actions" }],
+      status: { kind: "eligible", trusted: [] },
+    });
+    const stateOf = (issues: FakeIssues, number: number) => {
+      const issue = issues.issues.get(number)!;
+      return { state: issue.state, reason: issue.stateReason, absences: recordOf(issue.body, READ)!.absences };
+    };
+
+    it("is superseded by the issue that names the action, not closed as resolved", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      const result = await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
+      expect(result.settled).toBe(true);
+      expect(stateOf(issues, 1)).toEqual({ state: "closed", reason: "not_planned", absences: [] });
+      expect(issues.comments.get(1)!.map((comment) => comment.body)).toEqual([expect.stringContaining("superseded by #2")]);
+      expect(issues.issues.get(2)).toMatchObject({ state: "open" });
+    });
+
+    it("stays open while an unreadable issue keeps its successor from opening", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools"), waiting("lib", "1.0.1")]));
+      const lib = [...issues.issues.values()].find((issue) => issue.title.includes("lib"))!.number;
+      const tools = [...issues.issues.values()].find((issue) => issue.title.includes("acme/tools"))!.number;
+      issues.issues.set(lib, { ...issues.issues.get(lib)!, body: "## secure-it\n\nedited" });
+      const result = await syncIssues(trusting(issues), assessed([action("acme/tools/setup"), waiting("lib", "1.0.1")], LATER));
+      expect(result.unreadable).toEqual([lib]);
+      expect(issues.issues.size).toBe(2);
+      expect(stateOf(issues, tools)).toEqual({ state: "open", reason: null, absences: [] });
+    });
+
+    it("keeps a person's dismissal, until the finding goes", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      issues.setState(1, "closed", "owner");
+      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
+      expect(issues.issues.size).toBe(1);
+      expect(stateOf(issues, 1).absences).toEqual([]);
+      await syncIssues(trusting(issues), assessed([], LATER));
+      expect(stateOf(issues, 1).absences).toHaveLength(1);
+      await syncIssues(trusting(issues), assessed([action("acme/tools/setup")], LATER));
+      expect(issues.issues.get(2)).toMatchObject({ state: "open" });
+    });
+
+    it("covers only the repository's own action while that one still has the finding", async () => {
+      const issues = new FakeIssues();
+      await syncIssues(trusting(issues), assessed([action("acme/tools")]));
+      issues.setState(1, "closed", "owner");
+      await syncIssues(trusting(issues), assessed([action("acme/tools"), action("acme/tools/setup")], LATER));
+      expect([...issues.issues.values()].filter((issue) => issue.state === "open").map((issue) => issue.title)).toEqual([expect.stringContaining("acme/tools/setup")]);
+    });
+
+    it("isn't matched by another advisory, another repository or, once signed, at all", async () => {
+      const others = new FakeIssues();
+      await syncIssues(trusting(others), assessed([action("acme/tools")]));
+      await syncIssues(trusting(others), assessed([action("acme/tools/setup", "GHSA-2"), action("acme/toolset/setup")], LATER));
+      expect(stateOf(others, 1)).toMatchObject({ state: "closed", reason: "completed" });
+      const signed = new FakeIssues();
+      await syncIssues(sync(signed), assessed([action("acme/tools")]));
+      await syncIssues(sync(signed), assessed([action("acme/tools/setup")], LATER));
+      expect(signed.issues.get(1)).toMatchObject({ state: "closed", stateReason: "completed" });
     });
   });
 });

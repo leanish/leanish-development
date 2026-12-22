@@ -35,6 +35,17 @@ export function matchesPackageName(name: string, pkg: PackageName): boolean {
     : name === pkg.name;
 }
 
+/**
+ * Whether `recorded` names only the repository of `current`, an action in a subfolder. That's how the tools named every
+ * action before 0.12.0, so an unsigned record from then may be about `current`.
+ */
+export function namesRepositoryOf(recorded: { readonly ecosystem: string; readonly name: string }, current: { readonly ecosystem: string; readonly name: string }): boolean {
+  if (recorded.ecosystem !== "GitHub Actions" || current.ecosystem !== "GitHub Actions") return false;
+  const action = normalizeActionName(current.name);
+  const repository = actionRepository(action);
+  return repository !== action && repository === normalizeActionName(recorded.name);
+}
+
 /** `npm|@scope/name`: identifies a package across versions. */
 export function packageKey(pkg: PackageName): string {
   return `${pkg.ecosystem}|${pkg.name}`;
