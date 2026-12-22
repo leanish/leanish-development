@@ -100,7 +100,7 @@
   identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
   release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
   subpath only that one.
-- A 404 for GitHub's list of advisories on an action fails the gate, instead of reading as an action with none.
+- A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.
 - With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
