@@ -173,10 +173,14 @@ export async function admittedCleanup(changedFiles: ReadonlyArray<string>, base:
   return changedFiles.includes(EXCEPTIONS_PATH) ? exceptionsCleanup(base, head, gradle, env) : undefined;
 }
 
-/** What `writeExceptionsCleanup` did: whether it rewrote the file, and whether the file now differs from the base's. */
+/**
+ * What `writeExceptionsCleanup` did: whether it rewrote the file, whether the file now differs from the base's, and why
+ * the cleanup couldn't be judged, when it couldn't.
+ */
 export interface WrittenCleanup {
   readonly wrote: boolean;
   readonly cleaned: boolean;
+  readonly skipped?: string;
 }
 
 /**
@@ -197,10 +201,10 @@ export async function writeExceptionsCleanup(
   if (original === undefined) return { wrote: false, cleaned: false };
   const cleanup = await exceptionsCleanup(base, head, gradle, env);
   const target = cleanup.kind === "removal" ? cleanup.text : original;
-  const cleaned = cleanup.kind === "removal";
-  if (await head.read(EXCEPTIONS_PATH) === target) return { wrote: false, cleaned };
+  const done = { cleaned: cleanup.kind === "removal", ...(cleanup.kind === "skipped" ? { skipped: cleanup.why } : {}) };
+  if (await head.read(EXCEPTIONS_PATH) === target) return { wrote: false, ...done };
   await write(target);
-  return { wrote: true, cleaned };
+  return { wrote: true, ...done };
 }
 
 /**

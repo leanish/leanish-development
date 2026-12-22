@@ -183,9 +183,12 @@ function reviewedOptions(
 
 // What a full scan still reports: a repository-only finding warns rather than fails, so both count as present.
 const scanReports = (pkg: PackageVersion, snapshot: Awaited<ReturnType<typeof takeSnapshot>>) => {
-  const { failures, warnings } = scanVerdict(findingsOf([{ ...pkg, locations: ["lockfile"] }], snapshot), NO_EXCEPTIONS, snapshot, "2026-10-29");
+  const { failures, warnings } = scanOf(pkg, snapshot);
   return [...failures, ...warnings];
 };
+
+const scanOf = (pkg: PackageVersion, snapshot: Awaited<ReturnType<typeof takeSnapshot>>) =>
+  scanVerdict(findingsOf([{ ...pkg, locations: ["lockfile"] }], snapshot), NO_EXCEPTIONS, snapshot, "2026-10-29");
 
 describe("reviewed records overriding wider repository ranges", () => {
   it("clears netty 4.1.138, keeps the reviewed finding on 4.1.132 and permits that fix", async () => {
@@ -209,12 +212,29 @@ describe("reviewed records overriding wider repository ranges", () => {
     const snapshot = await takeSnapshot([NETTY_OLD, NETTY], reviewedOptions(NETTY, [nettyAdvisory()], {
       [OSV_RECORD]: { body: nettyReviewed() },
     }, {}, requests));
-    expect(sources(snapshot.advisories(NETTY_OLD))).toEqual([[NETTY_GHSA, "repository"]]);
+    // Confirmed by a reviewed record: it fails a full scan and is a target, as if the scanner had reported it.
+    expect(sources(snapshot.advisories(NETTY_OLD))).toEqual([[NETTY_GHSA, "osv"]]);
+    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
+    expect(targetsOf(snapshot, NETTY_OLD, reviewedGroups(snapshot, NETTY_OLD))).toEqual([NETTY_GHSA]);
     expect(snapshot.advisories(NETTY)).toEqual([]);
-    expect(scanReports(NETTY_OLD, snapshot)).toHaveLength(1);
     expect(snapshot.gaps).toEqual([]);
-    expect(snapshot.notes).toContain(`${NETTY_GHSA} (owner/project) for ${NETTY.name}@${NETTY_OLD.version}: its reviewed record says affected but the scan didn't report it; repository record kept`);
+    expect(snapshot.notes).toContain(`${NETTY_GHSA} (owner/project) for ${NETTY.name}@${NETTY_OLD.version}: its reviewed record says affected but the scan didn't report it; it counts as reviewed`);
     expect(requests.filter((request) => request.url === OSV_RECORD)).toHaveLength(1);
+  });
+
+  it("fails a PR that moves from a version only the repository reports to one a reviewed record confirms", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD, NETTY], reviewedOptions(NETTY, [{ ...nettyAdvisory(), vulnerabilities: [
+      { package: { ecosystem: "maven", name: NETTY.name }, vulnerable_version_range: "<=4.1.138.Final" },
+    ] }], {
+      // The record names 4.1.132 and can't tell about 4.1.138: its Git range says nothing about a version.
+      [OSV_RECORD]: { body: { id: NETTY_GHSA, affected: [{ package: { ecosystem: "Maven", name: NETTY.name },
+        versions: [NETTY_OLD.version], ranges: [{ type: "GIT", events: [{ introduced: "abc" }] }] }] } },
+    }));
+    const located = (pkg: PackageVersion) => findingsOf([{ ...pkg, locations: ["lockfile"] }], snapshot);
+    const verdict = (base: PackageVersion, head: PackageVersion) =>
+      comparisonVerdict(compareFindings(located(base), located(head)), NO_EXCEPTIONS, snapshot, "2026-10-29");
+    expect(verdict(NETTY, NETTY_OLD)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
+    expect(verdict(NETTY_OLD, NETTY)).toMatchObject({ failures: [], warnings: [expect.stringContaining(NETTY_GHSA)] });
   });
 
   it.each([
@@ -356,6 +376,15 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(snapshot.gaps).toEqual([expect.stringContaining("HTTP 500")]);
   });
 
+  it("counts a finding one reviewed record confirms as reviewed, with a gap for the one that couldn't be read", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cve_id: "CVE-2026-12345" }], {
+      [OSV_RECORD]: { body: nettyReviewed() },
+      "https://api.osv.dev/v1/vulns/CVE-2026-12345": { status: 500 },
+    }));
+    expect(sources(snapshot.advisories(NETTY_OLD))).toEqual([[NETTY_GHSA, "osv"]]);
+    expect(snapshot.gaps).toEqual([expect.stringMatching(/HTTP 500.*another reviewed record confirms it$/)]);
+  });
+
   it("follows an alias revealed by a known record that doesn't name the package", async () => {
     const snapshot = await takeSnapshot([NETTY], reviewedOptions(NETTY, [nettyAdvisory()], {
       [OSV_RECORD]: { body: { id: NETTY_GHSA, aliases: ["CVE-2026-12345"], affected: [] } },
@@ -460,7 +489,8 @@ describe("reviewed records overriding wider repository ranges", () => {
         { package: { ecosystem: "actions", name: pkg.name }, vulnerable_version_range: range },
       ] } },
     }));
-    expect(sources(snapshot.advisories(pkg))).toEqual([[NETTY_GHSA, "repository"]]);
+    expect(sources(snapshot.advisories(pkg))).toEqual([[NETTY_GHSA, affected ? "github" : "repository"]]);
+    expect(scanOf(pkg, snapshot).failures).toHaveLength(affected ? 1 : 0);
     expect(snapshot.gaps).toEqual([]);
     expect(snapshot.notes).toHaveLength(affected ? 1 : 0);
     if (affected) expect(snapshot.notes[0]).toContain("reviewed record says affected but the scan didn't report it");
@@ -664,7 +694,7 @@ describe("aliases already known across a package's versions", () => {
         { package: { ecosystem: "Maven", name: NETTY.name }, versions: [NETTY.version] },
       ] } },
     }, { [`${NETTY.name}@${NETTY_OLD.version}`]: [{ id: NETTY_GHSA, aliases: [cve] }] }, requests));
-    expect(sources(snapshot.advisories(NETTY))).toEqual([[NETTY_GHSA, "repository"]]);
+    expect(sources(snapshot.advisories(NETTY))).toEqual([[NETTY_GHSA, "osv"]]);
     expect(snapshot.gaps).toEqual([]);
     expect(snapshot.notes).toEqual([expect.stringContaining("says affected but the scan didn't report it")]);
     expect(requests.filter((request) => request.url === `https://api.osv.dev/v1/vulns/${cve}`)).toHaveLength(1);

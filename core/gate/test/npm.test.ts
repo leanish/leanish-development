@@ -424,6 +424,18 @@ describe("release age", () => {
       ]);
     });
 
+    it("accepts a version any of its exceptions justifies, whatever their order", async () => {
+      // An aged 1.0.2 fixes it too, so only an exception can justify the young 1.0.1.
+      const withAged = fake({ times: { lib: { "1.0.1": "2026-10-03T00:00:00Z", "1.0.2": "2026-09-01T00:00:00Z" } } });
+      const affecting = { "lib@1.0.0": [advisory("GHSA-fix")] };
+      const expired = { package: "lib", version: "1.0.1", advisory: "GHSA-fix", reason: "fixes it", expires: "2026-10-03" };
+      const valid = { ...expired, ecosystem: "npm", expires: "2026-10-31" };
+      for (const releaseAge of [[expired, valid], [valid, expired]]) {
+        expect(await changes(base, head, withAged, { exceptions: parseExceptions({ releaseAge }), affecting })).toEqual([]);
+      }
+      expect(await changes(base, head, withAged, { exceptions: parseExceptions({ releaseAge: [expired] }), affecting })).toHaveLength(1);
+    });
+
     it("binds the advisory to a copy the change removes, not to one it keeps", async () => {
       const affecting = { "lib@1.0.0": [advisory("GHSA-fix")] };
       const nested = (dir: string, version: string) => ({

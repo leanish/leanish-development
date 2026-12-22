@@ -1082,7 +1082,9 @@ async function verifyEdit(
   let headGradle = await inventories.ofCommit(head);
   if (plan.kind !== "floor-removal") {
     const write = (text: string) => deps.writeFile(context.workingCopy, EXCEPTIONS_PATH, text);
-    if ((await writeExceptionsCleanup(base, head, { base: baseGradle, head: headGradle }, env, write)).wrote) {
+    const cleaned = await writeExceptionsCleanup(base, head, { base: baseGradle, head: headGradle }, env, write);
+    if (cleaned.skipped !== undefined) context.logger.warn("secure-it: unused exceptions weren't looked for", { why: cleaned.skipped });
+    if (cleaned.wrote) {
       // The verified snapshot is the one with the file written, its own inventory included: a build may read any file.
       candidate = await deps.snapshot(context.workingCopy);
       head = await deps.trees.commit(context.workingCopy, candidate);

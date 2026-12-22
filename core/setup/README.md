@@ -101,9 +101,10 @@ node core/setup/src/cli.ts release --candidate v0.7.0-rc.1
   prompts privately. The agent never executes them, receives a token or puts a
   value in arguments, files, shell history or logs (see the [guided workflow](install.md),
   step 4). This command never reads Keychain.
-- **`verify-tokens <tool> --owner <owner>`** reads the two configured items inside
-  its own process through the runtime's Keychain store, refuses empty/identical
-  tokens, then makes read-only GitHub requests with redirects disabled. Results
+- **`verify-tokens <tool> --owner <owner>`** reads the configured items (the two
+  tokens and, with signed records, the signing key) inside its own process through
+  the runtime's Keychain store, refuses empty/identical tokens and a missing or
+  malformed key, then makes read-only GitHub requests with redirects disabled. Results
   contain per-permission `pass` (proven private read), `fail` (denied required read,
   including HTTP 401/403/404, or empty/identical tokens) and `unverified`
   (write/none levels, public reads or unavailable evidence), with fixed reasons,

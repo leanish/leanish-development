@@ -212,6 +212,16 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   (`notgithub.com/acme/lib`), or names it in a path, query or fragment, can be read as the wrong GitHub repository.
   A numeric port in a URL (`https://github.com:443/acme/lib`) can be read as the owner (`443/acme`). These limits
   only add or miss repository advisories; OSV still covers the package.
+- **Malware a dependency's own repository reports isn't looked up**: the gate keeps such an advisory without reading its
+  reviewed record. If OSV also has it but OSV-Scanner leaves that version out, a full scan warns instead of failing;
+  secure-it still plans to leave the version, and a PR that adds it fails.
+- **An override whose copies are all nested**: bump-it can raise a security floor's exact override when every copy it
+  governs is nested, but secure-it's next raise of it, starting from the raised version, is refused unless the plan also
+  covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the
+  finding stays open.
+- **Very large inputs with Codex (`@leanish/agent-runtime`)**: the skill and its input travel as one command-line
+  argument, which the operating system limits (about 1 MB in all on macOS, 128 KB per argument on Linux). A larger one
+  fails before Codex starts. Since 0.12.0 the skill's own text counts too.
 - **Operating-system packages** in container images: no scanner here reads them (Trivy or similar, later). Dockerfile CLIs are covered only through configured npm manifests and locks.
 - **Code copied into a package without its own manifest**: npm bundles are read package by package (each bundled `node_modules/<name>/package.json`); JavaScript vendored into a package's own files isn't a package anywhere, so its advisories can't match.
 - **Shaded Java dependencies**: classes a library copies (and usually relocates) into its own jar aren't a module in the Gradle inventory, only the jar that ships them is; an advisory on the shaded library doesn't match it, and the only fix is another version of the shading artifact.
