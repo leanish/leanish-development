@@ -73,6 +73,9 @@ export interface NpmResult {
 /** How many lock passes a lockfile gets before bump-it gives up on npm keeping the targets. */
 export const MAX_PASSES = 4;
 
+/** The most characters a PR's split notes take: notes are recorded in its plan block, whose size is limited. */
+const SPLIT_NOTES_LIMIT = 2_000;
+
 type Manifest = Record<string, unknown>;
 
 export async function computeNpm(inputs: NpmInputs): Promise<NpmResult> {
@@ -80,6 +83,7 @@ export async function computeNpm(inputs: NpmInputs): Promise<NpmResult> {
   const changes: CopyChange[] = [];
   const rehoisted: string[] = [];
   const undecided: string[] = [];
+  const splits: string[] = [];
   const baseVersions = versionsByName(inputs.baseLocks);
   const lockfiles = [...inputs.baseLocks.keys()]
     .filter((lockfile) => inputs.kind === "routine" || inputs.moves.some((move) => move.lockfile === lockfile))
@@ -105,14 +109,18 @@ export async function computeNpm(inputs: NpmInputs): Promise<NpmResult> {
     changes.push(...result.changes);
     rehoisted.push(...result.rehoisted ?? []);
     undecided.push(...result.undecided ?? []);
+    splits.push(...result.splits);
     for (const note of result.notes) {
       notes.add(note);
     }
   }
+  for (const note of cappedSplits(splits)) {
+    notes.add(note);
+  }
   return { files, changes, rehoisted, notes: [...notes].sort(), ...(undecided.length === 0 ? {} : { undecided }) };
 }
 
-async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions: ReadonlyMap<string, ReadonlyArray<string>>, runtime: NodeRuntime, lockedNames: ReadonlySet<string>, unreadableNames: ReadonlySet<string>): Promise<NpmResult> {
+async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions: ReadonlyMap<string, ReadonlyArray<string>>, runtime: NodeRuntime, lockedNames: ReadonlySet<string>, unreadableNames: ReadonlySet<string>): Promise<NpmResult & { readonly splits: ReadonlyArray<string> }> {
   const root = dirname(lockfile) === "." ? "" : dirname(lockfile);
   const at = (path: string) => join(inputs.dir, root, path);
   const repoPath = (path: string) => (root === "" ? path : `${root}/${path}`);
@@ -257,8 +265,8 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
   }
   const headGraph = new NpmGraph(JSON.parse(finalText));
   assertRaisesLanded(headGraph, raised?.raises ?? [], lockfile);
-  notes.push(...splitNotes(lockfile, baseGraph, headGraph, inputs.moves.filter((move) => move.lockfile === lockfile)));
-  return { files, changes: changesBetween(lockfile, baseGraph, headGraph), rehoisted: provenRehoists(lockfile, baseGraph, headGraph), notes, undecided: raised?.undecided ?? [] };
+  const splits = inputs.kind === "routine" ? splitNotes(lockfile, baseGraph, headGraph, inputs.moves.filter((move) => move.lockfile === lockfile)) : [];
+  return { files, changes: changesBetween(lockfile, baseGraph, headGraph), rehoisted: provenRehoists(lockfile, baseGraph, headGraph), notes, splits, undecided: raised?.undecided ?? [] };
 }
 
 /**
@@ -306,9 +314,8 @@ function decisionNotes(lockfile: string, decision: Decision): string[] {
 }
 
 /**
- * A note for each moved package whose only copy became several versions, usually because another dependent's range
- * doesn't reach the new one. The move stands; a person decides whether the extra copy is worth it. It names one path per
- * version, because notes are recorded in the PR's plan block, whose size is limited.
+ * A note for each moved package that had one copy, not counting bundled ones, and ends with several versions: each
+ * version, with one of its paths. The move stands; a person decides whether the extra copy is worth it.
  */
 function splitNotes(lockfile: string, base: NpmGraph, head: NpmGraph, moves: ReadonlyArray<DeclarationMove>): string[] {
   const copiesOf = (graph: NpmGraph, name: string) => graph.copies().filter((copy) => copy.name === name && !copy.bundled);
@@ -322,6 +329,13 @@ function splitNotes(lockfile: string, base: NpmGraph, head: NpmGraph, moves: Rea
     });
     return [`${lockfile}: ${name} went from one copy to ${copies.length}: ${places.join(", ")}`];
   });
+}
+
+/** The first notes that fit in `SPLIT_NOTES_LIMIT`, and how many didn't. */
+function cappedSplits(splits: ReadonlyArray<string>): ReadonlyArray<string> {
+  const fitting = splits.filter((_, index) => splits.slice(0, index + 1).join("").length <= SPLIT_NOTES_LIMIT);
+  const omitted = splits.length - fitting.length;
+  return omitted === 0 ? fitting : [...fitting, `packages that went from one copy to several versions, not listed here: ${omitted}`];
 }
 
 function retainedTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, unpinned: ReadonlySet<string>, accepted: ReadonlyMap<string, string>): Map<string, string> {
