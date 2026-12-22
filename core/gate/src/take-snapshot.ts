@@ -72,7 +72,8 @@ export async function takeSnapshot(
  * Reconcile only repository records the per-version scan didn't replace. A separate reviewed-id read must
  * confirm the package and clear this version too; a scan omission alone cannot remove a finding, nor leave one a
  * reviewed record confirms as only the repository's. Malware can only be confirmed: no reviewed range clears it, and a
- * confirming record that calls it malware makes it so.
+ * confirming record that calls it malware makes it so. One the reviewed records can't settle (a lookup that failed, a
+ * record that can't say whether it affects this version) stays the repository's, marked `reviewUnchecked`.
  */
 async function applyReviewedRecords(
   packages: ReadonlyArray<PackageVersion>,
@@ -102,8 +103,10 @@ async function applyReviewedRecords(
       }
       const confirming = reviewed.records.filter((record) => !record.withdrawn && record.verdicts[pkg.version] === "affected");
       const confirmed = confirming.length > 0;
-      kept.push(!confirmed ? advisory : { ...advisory, source: pkg.ecosystem === "GitHub Actions" ? "github" : "osv",
-        malicious: advisory.malicious || confirming.some((record) => record.malicious) });
+      const undecided = reviewed.records.some((record) => !record.withdrawn && record.verdicts[pkg.version] === "unknown");
+      kept.push(!confirmed ? { ...advisory, reviewUnchecked: undecided || reviewed.problems.length > 0 }
+        : { ...advisory, source: pkg.ecosystem === "GitHub Actions" ? "github" : "osv", malicious: advisory.malicious || confirming.some((record) => record.malicious) });
+      if (undecided && !confirmed) notes.push({ key: `undecided:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record doesn't say whether this version is affected; repository record kept` });
       if (reviewed.records.some((record) => record.withdrawn)) notes.push({ key: `withdrawn:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record was withdrawn; repository record kept` });
       if (confirmed) notes.push({ key: `disagreement:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record says affected but the scan didn't report it; it counts as reviewed` });
       if (reviewed.problems.length > 0) gaps.push({ key: `${packageKey(pkg)}|${group}`, text: `${at}: the reviewed database couldn't be asked (${reviewed.problems.join("; ").slice(0, 300)}); ${confirmed ? "another reviewed record confirms it" : "repository record kept"}` });

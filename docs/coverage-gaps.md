@@ -8,6 +8,9 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A known source repository whose advisories can't be read**: renamed, deleted or made private (404).
 - **Reviewed advisory lookups that fail**: when a repository-only finding's GHSA id or CVE alias can't be checked
   in OSV (GitHub's reviewed global database for Actions), the repository finding stays and the failure is reported.
+  Nothing says then that only the repository reports it, so a full scan fails on it without a valid exception, and a
+  PR fails on malware it leaves as it was; the same goes for a reviewed record that can't say whether the version is
+  affected. secure-it's issue still lists such a finding as the package repository's only.
   Failures are reported per package and advisory group, even when the request was shared. Successful drops are
   separate notes: every known and discovered alias is checked, including those known from other versions of the
   same package in the snapshot, and every reviewed record naming the same full
@@ -15,7 +18,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   malformed decision fields and the 16-id lookup budget also keep the finding with a gap. Entries whose `package`
   is absent or null describe source repositories and neither authorize nor block a package drop; a present but
   malformed package remains a gap. Affected, unknown and
-  withdrawn records keep the finding; scan disagreements and withdrawals are notes too. Reconciliation notes
+  withdrawn records keep the finding; scan disagreements, unknown verdicts and withdrawals are notes too. Reconciliation notes
   propagate to secure-it and bump-it planning results, even when no security fix remains. Auxiliary carrier and
   bundle-fix scans preserve notes for dependencies discovered only inside candidate archives too.
 - **Repository advisory ranges the gate can't read**: free-text ranges are read as maintainers write them (`< 1.1.21, >= 2.0.0 < 2.1.7`, `6.x <6.1.2`, `4.0–33.7.1`, `≤ 3.4.1`, `4.1.91.Final =< 4.1.117.Final`), but prose such as `< 2.245.0 (on Windows, < 2.246.0)` is reported, not guessed.
@@ -156,6 +159,14 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   the issue while it's open, or make it count as dismissed once secure-it closes it, so no new issue opens for its
   findings while they're still there. The boundary survives an interrupted run, so the window lasts until a later run
   finishes that closing.
+- **A person closing an issue secure-it was about to close (secure-it)**: secure-it records a closing before making it.
+  A person who closes the issue between the two, or after a run interrupted there, isn't told apart: the closing counts
+  as the tool's, not as a dismissal, so a finding still there or back later opens a new issue. Closing that one by hand
+  dismisses it.
+- **Review of a PR whose issue became a discussion (secure-it)**: the issue sync counts such an issue as gone, but
+  review of an open PR that still names it reads it as the PR's issue. It can try to post a notice there or, for a PR
+  taken early whose versions have aged, retire the draft and then try to end its attempt there. How GitHub answers those
+  writes hasn't been checked. The next run opens a new issue for a finding still there.
 - **Issues track one base branch per repository (secure-it)**: a repository's issues carry no base branch, so secure-it
   reads every tracked issue its write PAT's login opened there (its label and record) as the current base's. A configuration lists a repository
   once, with one `branch`, but runs on different bases with the same login share those issues: other configurations

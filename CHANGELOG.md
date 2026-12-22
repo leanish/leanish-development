@@ -52,16 +52,18 @@
   still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location. When
   its reviewed record puts the version among the affected ones, it counts as reviewed (and as malware, if that record
   says so) even if OSV-Scanner doesn't report it: a full scan fails without a valid exception (malware has none), and
-  secure-it considers it when planning fixes.
+  secure-it considers it when planning fixes. When a reviewed source can't be read, or its record can't say whether the
+  version is affected, the finding fails wherever it did in 0.11.1.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
   attempt of the old one. The first run after upgrading does that for such closings made earlier, where it can read the
   issue's record (with signed records, not on issues opened before this). An open PR of that decision not taken early
-  names the new issue in its `Tracks` line from the next run that finds it up to date. An issue converted to a discussion
-  before secure-it closed it counts as gone, like one deleted or transferred, even if a person had closed it first. Each round of the
-  issue sync makes one more GraphQL request per 100 issues it didn't close itself; if that read fails otherwise, the sync
-  fails, and the run defers that repository's fixes.
+  names the new issue in its `Tracks` line from the next run that finds it up to date. For the issue sync, an issue
+  converted to a discussion before secure-it closed it counts as gone, like one deleted or transferred, even if a person
+  had closed it first. Each round of the issue sync makes one more GraphQL request per 100 closed issues it didn't close
+  itself; if that read fails for anything but an issue gone meanwhile or a closer the token can't see, the sync fails,
+  and the run defers that repository's fixes.
 - secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
   PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
   saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
@@ -98,6 +100,7 @@
   identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
   release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
   subpath only that one.
+- A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
 - When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
   only the first one counted, so an expired one listed before a valid one still failed.
 - With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
