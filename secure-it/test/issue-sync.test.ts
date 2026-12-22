@@ -578,6 +578,19 @@ describe("syncIssues", () => {
     expect(back.notes).toContain("#1: a person reopened it after secure-it closed it; it stays open, retired");
   });
 
+  it("takes any reopening for a person's when the record of its own closing doesn't say where it was", async () => {
+    const issues = new FakeIssues();
+    await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+    await syncIssues(sync(issues), assessed([waiting("lib", "1.0.2")], LATER));
+    const closed = issues.issues.get(1)!;
+    const { afterEvent: _, ...undated } = recordOf(closed.body, SEAL)!.pendingClose!;
+    issues.issues.set(1, { ...closed, body: ISSUE_WRITER.withRecord(closed.body, { ...recordOf(closed.body, SEAL)!, pendingClose: undated }) });
+    issues.setState(1, "open", "owner");
+    const back = await syncIssues(sync(issues), assessed([waiting("lib", "1.0.1")]));
+    expect(back.notes).toContain("#1: a person reopened it after secure-it closed it; it stays open, retired");
+    expect(issues.issues.get(1)!.state).toBe("open");
+  });
+
   it("records since when a waiting issue has shown its young versions: a newcomer moves it, an aged-out one doesn't", async () => {
     const issues = new FakeIssues();
     const young = (name: string) => ({ ecosystem: "npm" as const, name, version: "1.0.1", eligibleAt: "2026-11-10T00:00:00.000Z" });

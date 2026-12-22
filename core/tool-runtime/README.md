@@ -35,8 +35,11 @@ package is the code around them. Setup and operation are in [Adopting the tools]
     caller before the work a refusal would waste.
   - **External text** (`pr-text.ts`): `literal()` shows what registries, lockfiles and advisory sources supply (names,
     versions, paths, notes) as a code span, so a link, mention, comment or table pipe in it stays text.
-  - **A failed body update** (`publication.ts`): If the body update fails after a push, the tool tries once more. The run goes on when that try succeeds, or when the PR then shows a body naming the pushed commit. Otherwise it reports an error and closes the PR while it's still the tool's draft at that head, so a later run recomputes it. Closing leaves alone a PR someone changed meanwhile (a moved head, a removed
-    state, marked ready); a retry that succeeds writes its text like any update.
+  - **A failed body update** (`publication.ts`): if the body update fails after a push, the tool tries once more. The run
+    goes on when that try succeeds, or when the PR then shows a body naming the pushed commit. Otherwise it reports an
+    error and closes the PR while it's still the tool's draft at that head, so a later run recomputes it. Closing leaves
+    alone a PR someone changed meanwhile (a moved head, a removed state, marked ready); a retry that succeeds writes its
+    text like any update.
   - **Ownership** (`ownership.ts`): `inspectOwnership` tells whether an open PR is still the tool's: its body carries
     a state the tool recorded (`withMarker`, `verifiedStateOf`) for its current head. Everything a tool executes on
     a PR comes from that verified `Ours`; reads of unverified bodies only hold work back. Runs match their plans and secure-it matches early decisions by that body. `samePlan` tells an open PR already

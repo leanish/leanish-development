@@ -100,7 +100,6 @@ async function withEventBoundary(sync: IssueSync, writer: IssueWriter, operation
  * failing is noted, and a later run tries again; it fails nothing else.
  */
 async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, notes: string[]): Promise<T[]> {
-
   const notices = new Map(closingNotices(tracked).map((notice) => [notice.number, notice]));
   const result: T[] = [];
   for (const issue of tracked) {
