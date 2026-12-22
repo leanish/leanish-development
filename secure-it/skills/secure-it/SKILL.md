@@ -219,8 +219,10 @@ that rewrites a lockfile. Never lower/unset the window or add exclusions of your
   - Find them by those configurations, not by `from`. That's usually the version Gradle resolves there: the declaration
     can name a lower one when another dependency brings a newer version, and you change it to `to` all the same. A
     declaration that is a recorded floor keeps the floor rules above.
-  - When changing one would also move another dependency (a version shared in the catalog), narrow the edit to this
-    dependency. When it would also move a configuration that no move of this dependency lists, answer `cannot-apply`.
+  - A version or catalog entry can feed other declarations too, of another dependency or of this one in configurations
+    not listed. Narrow the edit so that only the listed declarations change.
+  - When one of those declarations itself also reaches a configuration that no `gradle-declared` move of this
+    dependency lists (a `gradle-floor` move doesn't count), answer `cannot-apply`.
   - A name `<id>:<id>.gradle.plugin` is a plugin, declared by its id.
 - `gradle-floor`: a transitive dependency, or one a plugin declares (no file of the repository declares it, so leave
   the plugin's own declaration alone: yours goes next to it). In each configuration of `locations`
