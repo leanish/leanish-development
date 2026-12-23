@@ -101,7 +101,8 @@ export interface Execution {
   readonly env: GateEnvironment;
   readonly inventories: GradleInventories;
   readonly publication: PublicationContext;
-  readonly npmFiles: Map<string, string>;
+  /** Whether a plan may execute now, as this run or review decides it: `SecureItDeps.disposition` with its issues' say. */
+  readonly authorize: SecureItDeps["disposition"];
   /** Branches this run created, on top of the open PRs' ones: two units' topics can cut to the same branch name. */
   readonly branches: Set<string>;
   /** Whether the issue records a PR as a running early attempt, read once per PR in this run/tick; execution still asks its issue afresh. */

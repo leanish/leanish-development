@@ -1202,6 +1202,44 @@ describe("secure-it run", () => {
       expect(h.agentCalls).toHaveLength(1);
     });
 
+    it("prepares the npm files once per attempt, even when the plan needs none, and verifies with that attempt's", async () => {
+      const h = harness();
+      const prepared: Array<ReadonlyMap<string, string>> = [];
+      const verified: Array<VerifyInputs["npmFiles"]> = [];
+      const deps = { ...h.deps,
+        materializeNpm: async () => {
+          const files = new Map<string, string>();
+          prepared.push(files);
+          return files;
+        },
+        verify: async (inputs: VerifyInputs) => {
+          verified.push(inputs.npmFiles);
+          return verified.length === 1 ? ["vite at node_modules/vite is 8.3.2, not 8.3.3"] : [];
+        } };
+      expect(await secureIt(deps).run(h.context)).toMatchObject({ outcome: "published" });
+      expect(prepared).toHaveLength(2);
+      expect(verified).toHaveLength(2);
+      expect(verified[0]).toBe(prepared[0]);
+      expect(verified[1]).toBe(prepared[1]);
+    });
+
+    it("forgets the cooldown a second verification reported before throwing, keeping the first refusal", async () => {
+      const h = harness();
+      const held = { ecosystem: "Maven" as const, name: "g:transitive", version: "2.0.1", replaced: ["2.0.0"], published: "2026-10-06T00:00:00Z", eligibleAt: "2026-10-13T00:00:00Z", justification: "unjustified" as const };
+      let verifications = 0;
+      const deps = { ...h.deps, gate: async () => scanned(OLD), scan: readScanState, verify: async (inputs: VerifyInputs) => {
+        if (++verifications === 1) return ["vite at node_modules/vite is 8.3.2, not 8.3.3"];
+        inputs.cooldown?.({ evaluated: true, releaseAgeDays: 7, held: [held] });
+        throw new Error("the comparison crashed");
+      } };
+      expect(await secureIt(deps).run(h.context)).toMatchObject({
+        outcome: "verification-failed", rejected: ["vite at node_modules/vite is 8.3.2, not 8.3.3"],
+        problems: ["vite at node_modules/vite is 8.3.2, not 8.3.3", "asked again with that refusal, the attempt failed: the comparison crashed"],
+      });
+      expect(verifications).toBe(2);
+      expect(h.github.calls.some((call) => call.startsWith("createPullRequest"))).toBe(false);
+    });
+
     it("keeps a decision's issue open, and the run's issues synced, when that unit can't be planned this run", async () => {
       const h = harness({ fixes: [young] });
       await flow(h).run(h.context);
@@ -1928,6 +1966,19 @@ describe("secure-it review", () => {
     expect(h.written).toEqual([`package-lock.json=${LOCK}`]);
     expect(h.agentCalls.map((call) => call.input["mode"])).toEqual(["resolve"]);
     expect(h.agentCalls[0]?.input["npmAgeExclusions"]).toEqual(["left-pad", "vite"]);
+  });
+
+  it("keeps a PR's own title and text when the agent only resolves the same plan's conflicts", async () => {
+    const pr = await vitePr({ title: "moving vite, as a person titled it" });
+    const h = harness({ prs: [pr], baseSha: NEW_BASE, answer: { ...APPLIED, publication: { title: "another title", body: "Another text.", commitMessage: "another" } } });
+    await track(h);
+    h.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
+    h.workspace.setPrepareConflict("secure-it/2026-10-05-security");
+    expect(await secureIt(h.deps).review(h.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "rebased" }] });
+    const updated = h.github.prs.get(7)!;
+    expect(updated.title).toBe("moving vite, as a person titled it");
+    expect(updated.body).toContain("Fixes security findings.");
+    expect(updated.body).not.toContain("Another text.");
   });
 
   it("reviews only a major's package and retires it when only non-major work remains", async () => {
