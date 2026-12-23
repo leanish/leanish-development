@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
+  versions, with each version and where it is. Bundled copies don't count. It changes no move.
+
 ### Changed
 
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
@@ -23,16 +28,15 @@
   An old issue left open stays as it was, beside the new one; with signed records, one without a valid signature still
   keeps new issues from opening until it's closed. An ordinary PR whose plan doesn't change can keep naming its old
   issue.
-- When a major adapts after a failed check, bump-it's table lists each copy npm moved between folders by its path, as
+- When a major adapts after a failed check, bump-it's table shows the copies npm moved between folders by path, as
   separate rows, instead of grouping them.
 - Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
   `ClaudeCodeRunner` or `CodexRunner`.
-- secure-it fails with a clear error on an npm lockfile without a `packages` map, instead of reading it as one
-  without dependencies.
 
 ### Removed
 
-- Internal helpers no longer exported by `@leanish/agent-runtime`: `DENIED_TOOLS`, `RESTRICTED_TOOLS`, `claudeSettings`,
+- `@leanish/agent-runtime` no longer exports these helpers of its runners. They were public, so a project that imports
+  one has to stop before upgrading; none is known to: `DENIED_TOOLS`, `RESTRICTED_TOOLS`, `claudeSettings`,
   `restrictedClaudeSettings` and `ClaudeSettingsRequest` (from `skill/claude-code-runner`), `assertOutsideDenied`,
   `assertAbsolute` and `isInsidePath` (from `skill/codex-permissions`), and `writeMountGitDirs` and `shellIsolationEnv` (from
   `skill/codex-runner`). The runners and their options are unchanged.
