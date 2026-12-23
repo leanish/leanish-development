@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Changed
+
+- When a major adapts after a failed check, bump-it's table lists each copy npm moved between folders by its path, as
+  separate rows, instead of grouping them.
+- Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
+  `ClaudeCodeRunner` or `CodexRunner`.
+- secure-it fails with a clear error on an npm lockfile without a `packages` map, instead of reading it as one
+  without dependencies.
+
+### Removed
+
+- Internal helpers no longer exported by `@leanish/agent-runtime`: `DENIED_TOOLS`, `RESTRICTED_TOOLS`, `claudeSettings`,
+  `restrictedClaudeSettings` and `ClaudeSettingsRequest` (from `skill/claude-code-runner`), `assertOutsideDenied`,
+  `assertAbsolute` and `isInsidePath` (from `skill/codex-permissions`), and `writeMountGitDirs` and `shellIsolationEnv` (from
+  `skill/codex-runner`). The runners and their options are unchanged.
+
 ## 0.12.1 - 2026-12-23
 
 ### Changed
@@ -15,8 +31,9 @@
 ### Fixed
 
 - The gate finds advisories GitHub files under an Action's name with the repository's own capitals (`Owner/Repo`): it
-  asks with that spelling as well as in lower case, one more GitHub request per Action repository. The check fails if
-  that request does, as with the other advisory reads.
+  asks with that spelling as well as in lower case, one more GitHub request per Action repository. If GitHub doesn't
+  find the repository (404), only the lower-case name is asked for; on any other error the check fails, as with the
+  other advisory reads.
 - A partial rerun of the gate could leave `cooldown` red after the comparison passed, by reading the earlier attempt's
   report. It now reads the one its comparison uploaded.
 - A finding a reviewed record confirms keeps every id of that record, so an exception naming any of them matches. Its
