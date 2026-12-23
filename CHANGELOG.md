@@ -10,12 +10,17 @@
   [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
   early attempt whose PR a person moved to another base branch ends instead of following that PR.
   Upgrade: secure-it can't tell which branch an issue opened by 0.12.1 or earlier belongs to, so it no longer goes by
-  it. Close secure-it's open issues, and any draft PR it took early for one of them, even if you already closed the
-  older ones for 0.12.0: the issues opened since don't name their branch either. The next run opens new issues, and
-  dismissals and authorizations have to be given again. One left open stays as it was, beside the new one; with signed
-  records, one without a valid signature still keeps new issues from opening until it's closed. An ordinary PR whose
-  plan doesn't change can keep naming its old issue. Upgrade every machine that runs secure-it on a repository
-  together: an earlier release can't read the new records, and opens no issue while one is open.
+  it. In this order:
+  1. Install this release on every machine that runs secure-it on the repository, scheduled runs included. An earlier
+     release can't read the new records, and opens no issue while one is open.
+  2. Then close secure-it's open issues, and any draft PR it took early for one of them, even if you already closed the
+     older ones for 0.12.0: the issues opened since don't name their branch either. Closed before step 1, they'd dismiss
+     their findings for the earlier release, which would open no issue for them.
+  3. Run secure-it: it opens new issues. Dismissals and authorizations have to be given again.
+
+  An old issue left open stays as it was, beside the new one; with signed records, one without a valid signature still
+  keeps new issues from opening until it's closed. An ordinary PR whose plan doesn't change can keep naming its old
+  issue.
 - When a major adapts after a failed check, bump-it's table lists each copy npm moved between folders by its path, as
   separate rows, instead of grouping them.
 - Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
