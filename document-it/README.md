@@ -27,7 +27,7 @@ node document-it/src/cli.ts ../widget > audit.md
 
 - **It's a model's opinion.** Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **It can't write files, run commands or browse the web.** The usual places for credentials in your home are denied too.
+- **It can't write files, run commands, browse the web or read outside the directory.** Claude Code sets those limits, and document-it also denies the usual places for credentials in your home.
 - **A subdirectory costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **Published pages, such as a wiki, aren't checked.** An audit that takes over 30 minutes is stopped.
