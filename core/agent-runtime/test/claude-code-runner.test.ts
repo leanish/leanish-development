@@ -10,7 +10,8 @@ import { join } from "node:path";
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { ClaudeCodeRunner, claudeSettings, DENIED_TOOLS, RESTRICTED_TOOLS, restrictedClaudeSettings, scrubProxyCredentials } from "../src/skill/claude-code-runner.ts";
+import { ClaudeCodeRunner, scrubProxyCredentials } from "../src/skill/claude-code-runner.ts";
+import { claudeSettings, DENIED_TOOLS, RESTRICTED_TOOLS, restrictedClaudeSettings } from "../src/skill/claude-code-settings.ts";
 import { SkillLoader } from "../src/skill/skill-loader.ts";
 import type { LoadedSkill } from "../src/skill/skill.ts";
 import type { WorkingCopy } from "../src/types/working-copy.ts";
@@ -273,7 +274,7 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
     const { bin } = await makeStub([result(ANSWER)]);
     const usages: SkillUsage[] = [];
     await expect(new ClaudeCodeRunner({ confinement: "sandbox", bin, stagingParentDir }).run(call({ access: "write", onUsage: (usage) => usages.push(usage) })))
-      .rejects.toThrowError(/needs at least one working copy/);
+      .rejects.toThrowError(/^ClaudeCodeRunner: .* needs at least one working copy/);
     expect(await readdir(stagingParentDir)).toEqual([]);
     expect(usages).toEqual([
       expect.objectContaining({ measurement: "complete", tokens: expect.objectContaining({ total: 0 }), quota: { status: "not-applicable", reason: "no provider call was made" } }),

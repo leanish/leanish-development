@@ -1,11 +1,10 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-runner.ts at c6282df; see PROVENANCE.md.
-// Local changes: the access comment says write agents can't write git metadata (they never could here); two helpers exported for the Claude Code runner;
-// the prompt carries the entrypoint's SKILL.md.
-import { lstat, mkdir } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+// Local changes: the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in
+// runner-isolation.ts; the prompt carries the entrypoint's SKILL.md.
+import { mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 
 import { NOOP_REDACTOR, Redactor } from "../logger/redactor.ts";
-import type { WorkingCopy } from "../types/working-copy.ts";
 import { deliverSkillUsage } from "../usage/skill-usage.ts";
 import {
   assertCodexLoginAvailable,
@@ -15,10 +14,20 @@ import {
 } from "./codex-login.ts";
 import { commandEnvArgs, githubToolsEnv } from "./codex-command-env.ts";
 import { assertEffortSupported, isCodexModelFamily, parseCodexCatalog, resolveCodexModel } from "./codex-model.ts";
-import { assertAbsolute, assertOutsideDenied, codexPermissionArgs, validateReadRules } from "./codex-permissions.ts";
+import { codexPermissionArgs, validateReadRules } from "./codex-permissions.ts";
 import { buildCodexPrompt } from "./codex-prompt.ts";
 import { readQuotaBaseline } from "./codex-quota-baseline.ts";
 import { CodexUsageMeter } from "./codex-usage-meter.ts";
+import {
+  assertAbsolute,
+  assertOutsideDenied,
+  buildCacheEnv,
+  DEFAULT_CAPTURE_CAP_BYTES,
+  DEFAULT_TIMEOUT_MS,
+  nonEmpty,
+  shellIsolationEnv,
+  writeMountGitDirs,
+} from "./runner-isolation.ts";
 import { scrubbedProcessEnv, spawnCapture, withoutAmbientCredentials } from "./spawn-capture.ts";
 import { stageSkills, type StagedSkills } from "./stage-skills.ts";
 import type {
@@ -146,8 +155,6 @@ export interface CodexRunnerOptions {
   readonly quotaBaselineTimeoutMs?: number;
 }
 
-const DEFAULT_TIMEOUT_MS = 14 * 60 * 1000;
-const DEFAULT_CAPTURE_CAP_BYTES = 8 * 1024 * 1024;
 const DEFAULT_SUPPRESS_FLAGS: ReadonlyArray<string> = [
   "--ignore-user-config",
   "-c",
@@ -191,15 +198,12 @@ export class CodexRunner implements CodingAgentRunner {
     this.#effortConfigKey = options.effortConfigKey ?? DEFAULT_EFFORT_CONFIG_KEY;
     const cacheRoot = options.buildCacheRoot;
     this.#writableRoots = [...(options.writableRoots ?? []), ...(cacheRoot !== undefined ? [cacheRoot] : [])];
-    assertAbsolute(this.#writableRoots, "writableRoots/buildCacheRoot");
-    this.#cacheEnv =
-      cacheRoot === undefined
-        ? {}
-        : { GRADLE_USER_HOME: join(cacheRoot, "gradle"), npm_config_cache: join(cacheRoot, "npm") };
+    assertAbsolute("CodexRunner", this.#writableRoots, "writableRoots/buildCacheRoot");
+    this.#cacheEnv = buildCacheEnv(cacheRoot);
     this.#readDenied = options.readDenied ?? [];
     this.#readAllowed = options.readAllowed ?? [];
     validateReadRules(this.#readDenied, this.#readAllowed);
-    assertOutsideDenied(this.#writableRoots, this.#readDenied, "writable root");
+    assertOutsideDenied("CodexRunner", this.#writableRoots, this.#readDenied, "writable root");
     // Absolute, so the symlink in the staged home doesn't resolve relative to it.
     this.#loginHome = options.loginHome === undefined ? undefined : resolve(options.loginHome);
     this.#quotaBaselineTimeoutMs = options.quotaBaselineTimeoutMs ?? DEFAULT_QUOTA_BASELINE_TIMEOUT_MS;
@@ -218,11 +222,12 @@ export class CodexRunner implements CodingAgentRunner {
     const deadline = Date.now() + this.#timeoutMs;
     const access = invocation.access ?? "read-only";
     assertOutsideDenied(
+      "CodexRunner",
       invocation.workingCopies.map((wc) => wc.path),
       this.#readDenied,
       "working copy",
     );
-    const gitDirs = access === "write" ? await writeMountGitDirs(invocation.workingCopies) : [];
+    const gitDirs = access === "write" ? await writeMountGitDirs("CodexRunner", invocation.workingCopies) : [];
     // Codex's own API key is the one ambient credential the CLI keeps; nothing else credential-shaped
     // reaches it unless the runner's env or the invocation's target credentials pass it on purpose.
     const codexApiKey = nonEmpty({ ...scrubbedProcessEnv(), ...this.#env, ...invocation.env }["CODEX_API_KEY"]);
@@ -397,48 +402,4 @@ export class CodexRunner implements CodingAgentRunner {
     }
     return remaining;
   }
-}
-
-/**
- * A `write` run needs at least one working copy, each with its git metadata
- * kept outside the working tree (`LocalGitWorkspace`); returns those git dirs,
- * which the agent sees read-only. The agent edits files; the runtime commits
- * and pushes (`Runtime.publishBranch`).
- */
-export async function writeMountGitDirs(workingCopies: ReadonlyArray<WorkingCopy>): Promise<string[]> {
-  if (workingCopies.length === 0) {
-    throw new Error(
-      "CodexRunner: access 'write' needs at least one working copy — without one Codex would write in the process's own directory",
-    );
-  }
-  return Promise.all(workingCopies.map((wc) => separateGitDir(wc)));
-}
-
-async function separateGitDir(workingCopy: WorkingCopy): Promise<string> {
-  const gitDir = workingCopy.gitDir;
-  const entry = gitDir === undefined ? undefined : await lstat(gitDir).catch(() => undefined);
-  if (gitDir === undefined || entry === undefined || !entry.isDirectory()) {
-    throw new Error(`CodexRunner: access 'write' needs ${workingCopy.path}'s git metadata in a separate directory`);
-  }
-  const fromWorkingCopy = relative(resolve(workingCopy.path), resolve(gitDir));
-  if (fromWorkingCopy === "" || (!fromWorkingCopy.startsWith("..") && !isAbsolute(fromWorkingCopy))) {
-    throw new Error(`CodexRunner: ${workingCopy.path}'s git metadata must live outside the working tree`);
-  }
-  return gitDir;
-}
-
-/**
- * Codex runs commands with the user's shell, and zsh reads `$ZDOTDIR/.zshenv`
- * (default `$HOME`) on every invocation, login or not — so the user's startup
- * files could still rewrite the env the runner passes. Point zsh at an empty
- * directory and clear bash's `BASH_ENV`.
- */
-export async function shellIsolationEnv(stagedHome: string): Promise<Record<string, string>> {
-  const zdotdir = join(stagedHome, "zdotdir");
-  await mkdir(zdotdir, { recursive: true });
-  return { ZDOTDIR: zdotdir, BASH_ENV: "" };
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-  return value === undefined || value === "" ? undefined : value;
 }
