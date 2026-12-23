@@ -148,7 +148,7 @@ this one). A staged version isn't public until the owner approves it on npm.
 the stable tag, run `npm ci`, then
 `npm run pack -w @leanish/agent-runtime -- --out <absolute-dir>` (it prints the
 tarball's path as its last line; its
-[README](../core/agent-runtime/README.md#publishing) says what it contains), and
+[reference](../core/agent-runtime/reference.md#publishing) says what it contains), and
 `npm publish <tarball> --access public` with the owner's npm login, which asks
 for the second factor itself and adds no provenance. If that version is already
 staged with the expected integrity, approve it instead; otherwise reject it first

@@ -99,17 +99,17 @@ and the exceptions, apart from the removals described below. The files are docum
 
 | File | Reference |
 |---|---|
-| `.github/supply-chain.json` | [Gate configuration](../core/gate/README.md#configuration-githubsupply-chainjson): lockfiles/builds, allowed registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines. |
-| `.github/supply-chain-exceptions.json` | [Exceptions](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson): narrowly scoped vulnerability, release-age and reviewed identity exceptions. Malware cannot be excepted. |
-| `.github/dependency-floors.json` | [Floors](../core/gate/README.md#floors-githubdependency-floorsjson): recorded security/compatibility constraints and npm overrides. |
+| `.github/supply-chain.json` | [Gate configuration](../core/gate/reference.md#configuration-githubsupply-chainjson): lockfiles/builds, allowed registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines. |
+| `.github/supply-chain-exceptions.json` | [Exceptions](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson): narrowly scoped vulnerability, release-age and reviewed identity exceptions. Malware cannot be excepted. |
+| `.github/dependency-floors.json` | [Floors](../core/gate/reference.md#floors-githubdependency-floorsjson): recorded security/compatibility constraints and npm overrides. |
 
 The tools preserve this policy and its exceptions, except that a PR moving
 versions removes the exceptions it leaves unused
-([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson));
+([which ones](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson));
 secure-it's floor-removal PRs don't.
 bump-it never raises floor records;
 secure-it removes only the exact security floors in a jointly verified
-[floor-removal plan](../secure-it/README.md#removing-redundant-security-floors).
+[floor-removal plan](../secure-it/reference.md#removing-redundant-security-floors).
 Compatibility floors stay.
 
 ## Optional price table

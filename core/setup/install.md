@@ -1,7 +1,7 @@
 # Guided installation
 
 Use this workflow from the cloned repository root. Install the named tool only.
-The package [command reference](README.md) defines JSONL results and flags; scripts
+The package [command reference](commands.md) defines JSONL results and flags; scripts
 perform the work. Reruns reconcile existing state safely. Do not replace a
 verified release pin, overwrite restored choices or touch unselected repositories.
 
