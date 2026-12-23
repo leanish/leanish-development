@@ -49,7 +49,8 @@ import { requiredNpmPlan } from "../src/npm-required-plan.ts";
 import { environment, OLD, postcss, securityBatch } from "@leanish/gate/test/required-fixture";
 import { preservedFloors } from "../src/floor-checks.ts";
 import type { ScanState } from "@leanish/gate/gate";
-import { defaultDeps, type ExecutionTarget, RULES, type SecureItDeps, secureIt } from "../src/secure-it.ts";
+import { type ExecutionTarget, RULES, type SecureItDeps } from "../src/execution.ts";
+import { defaultDeps, secureIt } from "../src/secure-it.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
 const ISSUE_WRITER = writerFor("leanish/widget");
