@@ -19,7 +19,6 @@ import { WRAPPER_FILES, WRAPPER_PACKAGE, type WrapperCandidates } from "./gradle
 import { type BumpItDeps, defaultDeps } from "./deps.ts";
 import { type Computed, compute, edit, type Execution, RULES, VerificationRejected, verify, writeNpm, writeWrapper } from "./operations.ts";
 import { type BumpPlan, planDigest, planOf, withPlanSection } from "./plan.ts";
-import { withRehoists } from "./plan-rehoists.ts";
 import { majorUnits, packageKey, routineUnit, type Unit } from "./units.ts";
 import { plannedFiles, wrapperFilesMatch } from "./verify.ts";
 
@@ -331,42 +330,79 @@ function targetKeys(plan: BumpPlan): string[] {
   return [...new Set(keys)].sort();
 }
 
+/**
+ * The unit of `previous` computed again on the new base; undefined when the unit is gone. It throws, which keeps the PR,
+ * whenever something that couldn't be checked could make a move that's still needed look unnecessary.
+ */
+async function recompute(execution: Execution, previous: BumpPlan, baseSha: string): Promise<Computed | undefined> {
+  const { context, deps } = execution;
+  const base = await deps.trees.commit(context.workingCopy, baseSha);
+  const gradle = await execution.inventories.ofCommit(base);
+  const found = await deps.candidates(base, execution.env, { head: gradle });
+  if (found.incomplete.length > 0) {
+    throw new Error(`the new base's inventory is incomplete: ${found.incomplete.join("; ")}`);
+  }
+  // A dependency without a move because its identity check failed isn't one with nothing left to move. On any
+  // dependency, not only this PR's: nothing is retired, replaced or rewritten until it can be decided.
+  const undecided = undecidedProblems(found.bumps);
+  if (undecided.length > 0) {
+    throw new Error(`publisher identity can't be decided on the new base; keeping the PR: ${undecided.join("; ")}`);
+  }
+  const wrapper = await execution.wrapper.candidates(base);
+  if (previous.package === WRAPPER_PACKAGE && wrapper.unavailable === true) {
+    throw new Error(`recomputation is blocked; keeping the PR: ${wrapper.notes!.join("; ")}`);
+  }
+  const unit = unitFor(previous, found.bumps, wrapper);
+  const computed = unit === undefined ? undefined : await compute(execution, unit, base, gradle, found.npmPeers, wrapper);
+  // As for an identity: a direct-peer set whose checks failed leaves out moves that may still be needed.
+  if (computed?.undecided !== undefined) {
+    throw new Error(`a direct-peer set can't be decided on the new base; keeping the PR: ${computed.undecided.map((set) => set.reason).join("; ")}`);
+  }
+  if (computed?.blocked !== undefined) {
+    throw new Error(`recomputation is blocked; keeping the PR: ${computed.blocked}`);
+  }
+  if (computed?.undecidedOverrides !== undefined) {
+    throw new Error(`an override raise can't be decided on the new base; keeping the PR: ${computed.undecidedOverrides.join("; ")}`);
+  }
+  if (computed !== undefined && empty(computed) && computed.wrapperOmitted && previous.moves.some((move) => move.mechanism === "gradle-wrapper")) {
+    throw new Error(`wrapper recomputation is unavailable; keeping the PR: ${computed.plan.notes.join("; ")}`);
+  }
+  return computed;
+}
+
+/** Puts the base's side back in each conflicted file the tool rewrites itself; `code` lists the rest, for the agent. */
+async function restoreConflicts(execution: Execution, computed: Computed, conflicted: ReadonlyArray<string>): Promise<{ readonly code: string[]; readonly restoredFiles: FileState[] }> {
+  const { context, deps } = execution;
+  const code: string[] = [];
+  const restoredFiles: FileState[] = [];
+  const pins = new Set(computed.plan.moves.filter((move) => move.mechanism === "action-pin").flatMap((move) => move.locations));
+  for (const path of conflicted) {
+    if (!isMechanical(path) && !pins.has(path) && !WRAPPER_FILES.includes(path)) {
+      code.push(path);
+      continue;
+    }
+    if (WRAPPER_FILES.includes(path)) {
+      await deps.restoreWrapperFile(context.workingCopy, computed.base.id, path);
+      restoredFiles.push(await deps.fileState(context.workingCopy, path));
+      continue;
+    }
+    const theirs = await computed.base.read(path);
+    if (theirs === undefined) {
+      await deps.removeFile(context.workingCopy, path);
+    } else {
+      await deps.writeFile(context.workingCopy, path, theirs);
+    }
+    restoredFiles.push(await deps.fileState(context.workingCopy, path));
+  }
+  return { code, restoredFiles };
+}
+
 async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readonly<Record<string, unknown>>> {
   const execution = await createExecution(context, deps);
   const steps: ReviewSteps = {
     async rebase(pr, merge) {
       const previous = planFrom(pr);
-      const base = await deps.trees.commit(context.workingCopy, merge.prepared.baseSha);
-      const gradle = await execution.inventories.ofCommit(base);
-      const found = await deps.candidates(base, execution.env, { head: gradle });
-      if (found.incomplete.length > 0) {
-        throw new Error(`the new base's inventory is incomplete: ${found.incomplete.join("; ")}`);
-      }
-      // A dependency without a move because its identity check failed isn't one with nothing left to move. On any
-      // dependency, not only this PR's: nothing is retired, replaced or rewritten until it can be decided.
-      const undecided = undecidedProblems(found.bumps);
-      if (undecided.length > 0) {
-        throw new Error(`publisher identity can't be decided on the new base; keeping the PR: ${undecided.join("; ")}`);
-      }
-      const wrapper = await execution.wrapper.candidates(base);
-      if (previous.package === WRAPPER_PACKAGE && wrapper.unavailable === true) {
-        throw new Error(`recomputation is blocked; keeping the PR: ${wrapper.notes!.join("; ")}`);
-      }
-      const unit = unitFor(previous, found.bumps, wrapper);
-      const computed = unit === undefined ? undefined : await compute(execution, unit, base, gradle, found.npmPeers, wrapper);
-      // As for an identity: a direct-peer set whose checks failed leaves out moves that may still be needed.
-      if (computed?.undecided !== undefined) {
-        throw new Error(`a direct-peer set can't be decided on the new base; keeping the PR: ${computed.undecided.map((set) => set.reason).join("; ")}`);
-      }
-      if (computed?.blocked !== undefined) {
-        throw new Error(`recomputation is blocked; keeping the PR: ${computed.blocked}`);
-      }
-      if (computed?.undecidedOverrides !== undefined) {
-        throw new Error(`an override raise can't be decided on the new base; keeping the PR: ${computed.undecidedOverrides.join("; ")}`);
-      }
-      if (computed !== undefined && empty(computed) && computed.wrapperOmitted && previous.moves.some((move) => move.mechanism === "gradle-wrapper")) {
-        throw new Error(`wrapper recomputation is unavailable; keeping the PR: ${computed.plan.notes.join("; ")}`);
-      }
+      const computed = await recompute(execution, previous, merge.prepared.baseSha);
       if (computed === undefined || empty(computed)) {
         await closeAndDelete(execution.publication, pr.number, pr.headSha, "Recomputed on the default branch: this unit has nothing left to move.");
         return "retired";
@@ -377,30 +413,10 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
       // A clean merge keeps the PR's earlier edits, which may be an agent's: only a fresh tool-only edit tightens the boundary.
       let toolWritten: ReadonlyArray<string> | undefined;
       if (reconcile) {
-        await deps.revert(context.workingCopy, base.id);
+        await deps.revert(context.workingCopy, computed.base.id);
         ({ content, toolWritten } = await edit(execution, computed, "apply"));
       } else if (merge.kind === "conflicted") {
-        const code: string[] = [];
-        const restoredFiles: FileState[] = [];
-        const pins = new Set(computed.plan.moves.filter((move) => move.mechanism === "action-pin").flatMap((move) => move.locations));
-        for (const path of merge.conflicted) {
-          if (!isMechanical(path) && !pins.has(path) && !WRAPPER_FILES.includes(path)) {
-            code.push(path);
-            continue;
-          }
-          if (WRAPPER_FILES.includes(path)) {
-            await deps.restoreWrapperFile(context.workingCopy, base.id, path);
-            restoredFiles.push(await deps.fileState(context.workingCopy, path));
-            continue;
-          }
-          const theirs = await base.read(path);
-          if (theirs === undefined) {
-            await deps.removeFile(context.workingCopy, path);
-          } else {
-            await deps.writeFile(context.workingCopy, path, theirs);
-          }
-          restoredFiles.push(await deps.fileState(context.workingCopy, path));
-        }
+        const { code, restoredFiles } = await restoreConflicts(execution, computed, merge.conflicted);
         if (code.length > 0 && previous.kind === "routine") {
           throw new Error("a routine PR may not resolve code conflicts");
         }
@@ -427,8 +443,7 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
       if (wrapperFiles.length > 0 && !wrapperFilesMatch(plan, wrapperFiles)) {
         throw new Error("wrapper files no longer match the recorded generated bytes");
       }
-      // The recorded plan doesn't carry the table's re-hoists: they come from the lockfiles again, as in a fresh computation.
-      const computed = { plan: await withRehoists(plan, base, head), files, wrapperFiles, base, gradle: await execution.inventories.ofCommit(base) };
+      const computed = { plan, files, wrapperFiles, base, gradle: await execution.inventories.ofCommit(base) };
       const { content } = await edit(execution, computed, "adapt", { failingChecks });
       await verify(execution, computed, undefined);
       const { pushed } = await publishUpdate(execution.publication, prepared, pr.number, content, attempt);
