@@ -204,7 +204,7 @@ function baseVersionOf(copy: Copy, inputs: TargetInputs, within: (version: strin
 
 /**
  * Whether `version` may be the copy's target: no malware, every group inherited from the base's copies, identity kept.
- * Throws when that depends on a reviewed lookup that failed.
+ * Throws when only a reviewed lookup that failed keeps it from being decided.
  */
 export async function eligible(name: string, version: string, baseVersion: string | undefined, inherited: Evidence, snapshot: Snapshot, sources: TargetSources): Promise<boolean> {
   const pkg = { ecosystem: "npm" as const, name, version };
@@ -218,12 +218,12 @@ export async function eligible(name: string, version: string, baseVersion: strin
   if (version === baseVersion) {
     return true;
   }
+  if (baseVersion !== undefined && (await sources.identity(name, baseVersion, version)).length > 0) {
+    return false;
+  }
   const unsettled = snapshot.advisories(pkg).find((advisory) => advisory.reviewGap === "lookup-failed" && !inherits(inherited, snapshot.group(advisory.id), true));
   if (unsettled !== undefined) {
     throw new Error(`the reviewed sources couldn't be asked about ${unsettled.id} on ${name}@${version}`);
   }
-  if (baseVersion === undefined) {
-    return true;
-  }
-  return (await sources.identity(name, baseVersion, version)).length === 0;
+  return true;
 }

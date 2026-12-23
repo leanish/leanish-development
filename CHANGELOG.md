@@ -11,12 +11,12 @@
 
 ### Fixed
 
-- The gate finds advisories GitHub files under an Action's name with capitals (`Owner/Repo`): it asks with the
-  repository's own spelling too, one more GitHub request per Action repository.
+- The gate finds advisories GitHub files under an Action's name with the repository's own capitals (`Owner/Repo`): it
+  asks with that spelling as well as in lower case, one more GitHub request per Action repository.
 - A partial rerun of the gate could leave `cooldown` red after the comparison passed, by reading the earlier attempt's
   report. It now reads the one its comparison uploaded.
 - A finding a reviewed record confirms keeps every id of that record, so an exception naming any of them matches. Its
-  note no longer says the scan didn't report an advisory it did report.
+  note no longer says the scan didn't report an advisory it reported under another of the ids known by then.
 - A long PR topic cut right after a period no longer gives an invalid branch name.
 - `verify-tokens` no longer reports every token permission as failed when only the signing key is missing or malformed.
 

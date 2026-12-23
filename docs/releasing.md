@@ -116,7 +116,8 @@ this one). A staged version isn't public until the owner approves it on npm.
    exactly the tarball `prepare` checked (its integrity is compared first). A
    rerun once the version is public only confirms the published integrity; one
    while it's still staged fails, since npm keeps one version of each number and
-   the workflow can't read staged ones. Rerun `publish` alone while GitHub
+   the workflow can't read staged ones: look at the staged versions on npm first,
+   and approve one with the expected integrity. Rerun `publish` alone while GitHub
    still lets the run be rerun (up to 30 days); after that, no rerun is
    possible (the workflow only starts from a release being published), so
    publish by hand (below).
@@ -133,7 +134,9 @@ this one). A staged version isn't public until the owner approves it on npm.
 - npmjs.com, package settings: a trusted publisher for GitHub Actions with
   repository `leanish/leanish-development`, workflow `publish-agent-runtime.yml`
   and environment `npm`, allowed only to `npm stage publish`: with `npm publish`
-  allowed too, a workflow could skip the approval on npm.
+  allowed too, by this publisher or another of the package's, a workflow could
+  skip the approval on npm. Coming from a publisher that allowed `npm publish`,
+  change that before publishing the first release that stages.
   Set it up shortly before the first staging through the workflow: it expires
   if it isn't used. Once that works, set "require two-factor
   authentication and disallow tokens".
@@ -144,8 +147,9 @@ the stable tag, run `npm ci`, then
 tarball's path as its last line; its
 [README](../core/agent-runtime/README.md#publishing) says what it contains), and
 `npm publish <tarball> --access public` with the owner's npm login, which asks
-for the second factor itself. Reject a staged copy of that version first
-(`npm stage reject <stage-id>`): npm takes each number once, staged ones included.
+for the second factor itself and adds no provenance. If that version is already
+staged with the expected integrity, approve it instead; otherwise reject it first
+(`npm stage reject <stage-id>`), since npm takes each number once.
 
 The repository's manifest keeps `private: true` and `0.0.0`; only the one the
 pack script generates is published.

@@ -124,7 +124,7 @@ describe("the reusable workflow's fail-closed guards", () => {
     expect(inventoryGuard.name).toBe("Require the inventories");
     expect(inventoryGuard.env).toEqual({ INVENTORY: "${{ needs.inventory.result }}" });
     expect(comparisonGuard.name).toBe("Require a passing comparison");
-    expect(comparisonGuard.env).toEqual({ COMPARISON: "${{ needs.supply-chain.result }}" });
+    expect(comparisonGuard.env).toEqual({ COMPARISON: "${{ needs.supply-chain.result }}", REPORT: "${{ needs.supply-chain.outputs.report }}" });
     expect(evaluate.name).toBe("Evaluate the cooldown");
     expect(evaluate.env).toEqual({ HEAD_SHA: "${{ github.sha }}" });
     for (const step of [inventoryGuard, comparisonGuard, evaluate]) {
@@ -150,11 +150,15 @@ describe("the reusable workflow's fail-closed guards", () => {
   });
 
   it.each(["failure", "cancelled", "skipped", "unknown", ""])("fails cooldown when comparison is '%s'", (comparison) => {
-    expect(run(comparisonGuard, { COMPARISON: comparison }).status).toBe(1);
+    expect(run(comparisonGuard, { COMPARISON: comparison, REPORT: "123" }).status).toBe(1);
+  });
+
+  it("fails cooldown when the comparison uploaded no report", () => {
+    expect(run(comparisonGuard, { COMPARISON: "success", REPORT: "" }).status).toBe(1);
   });
 
   it("accepts a passing comparison", () => {
-    expect(run(comparisonGuard, { COMPARISON: "success" }).status).toBe(0);
+    expect(run(comparisonGuard, { COMPARISON: "success", REPORT: "123" }).status).toBe(0);
   });
 
   it.each(["missing", "another head", "failed", "passing"])("evaluates the actual cooldown command with a %s report", (kind) => {

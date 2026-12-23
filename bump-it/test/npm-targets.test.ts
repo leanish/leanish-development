@@ -94,6 +94,9 @@ describe("code-decided transitive targets", () => {
     expect(await at(advisory("GHSA-x"), unsettled)).toMatchObject({ kind: "target", target: "1.3.0" });
     // A record whose ranges don't tell would hold it for good.
     expect(await at(repository("GHSA-x"), { ...repository("GHSA-x"), reviewGap: "undecided" })).toMatchObject({ kind: "target", target: "1.3.0" });
+    // One the publisher identity rules out anyway holds nothing: an older one is taken.
+    const broken = { ...sources({ "1.0.0": [repository("GHSA-x")], "1.3.0": [unsettled] }), identity: async (_name: string, _from: string, to: string) => (to === "1.3.0" ? ["break"] : []) };
+    expect(child(await decideTargets(inputs(), broken))).toMatchObject({ kind: "target", target: "1.2.0" });
     // Staying where it is takes nothing new.
     const alone = { ...sources({ "1.0.0": [unsettled] }), versions: async () => ["1.0.0"] };
     expect(child(await decideTargets(inputs(), alone))).toMatchObject({ kind: "target", target: "1.0.0" });

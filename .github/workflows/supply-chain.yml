@@ -193,9 +193,15 @@ jobs:
       - name: Require a passing comparison
         env:
           COMPARISON: ${{ needs.supply-chain.result }}
+          REPORT: ${{ needs.supply-chain.outputs.report }}
         run: |
           if [ "$COMPARISON" != "success" ]; then
             echo "::error title=supply-chain cooldown not evaluated::the comparison ended with '$COMPARISON', so the cooldown can't be evaluated"
+            exit 1
+          fi
+          # Without an id, the download below would take any artifact of the run.
+          if [ -z "$REPORT" ]; then
+            echo "::error title=supply-chain cooldown not evaluated::the comparison passed without uploading its report, so the cooldown can't be evaluated"
             exit 1
           fi
       - *tool-checkout
