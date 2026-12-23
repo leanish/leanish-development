@@ -7,7 +7,7 @@ import { DEFAULT_CONFIG, parseConfig, type Config } from "../src/config.ts";
 import { NO_EXCEPTIONS, parseExceptions, type Exceptions } from "../src/exceptions.ts";
 import type { Fetch } from "../src/http.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
-import { IdentityCheck } from "../src/candidates.ts";
+import { IdentityCheck } from "../src/identity-check.ts";
 import { npmChanges } from "../src/npm-changes.ts";
 import { isYoung, reviewReleaseAge } from "../src/release-age.ts";
 import { gatherCandidates } from "../src/young-fixes.ts";

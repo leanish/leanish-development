@@ -10,7 +10,7 @@ import { basename, dirname, join } from "node:path";
 
 import semver from "semver";
 
-import type { NpmDeclaration } from "@leanish/gate/candidates";
+import type { NpmDeclaration } from "@leanish/gate/bump-candidates";
 import { type NodeRuntime, nodeRuntime, nodeTypeProblem, nodeTypeVersions } from "@leanish/gate/node-runtime";
 import { NPM_REGISTRY } from "@leanish/gate/npm-lock";
 import { manifestPath, resolveExact } from "@leanish/tool-runtime/npm-exact";

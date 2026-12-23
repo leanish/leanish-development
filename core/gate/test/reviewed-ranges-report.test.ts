@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { securityCandidates, bumpCandidates } from "../src/candidates.ts";
+import { bumpCandidates } from "../src/bump-candidates.ts";
+import { securityCandidates } from "../src/security-candidates.ts";
 import { runCompare, runScan } from "../src/gate.ts";
 import { markdownSummary, REPORT_SCHEMA_VERSION } from "../src/report.ts";
 import { environment, files, tree } from "./required-fixture.ts";

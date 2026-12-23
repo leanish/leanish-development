@@ -1,4 +1,4 @@
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import { describe, expect, it } from "vitest";
 
 import { assessmentOf, type AssessmentInputs, youngOf } from "../src/issue-assessment.ts";

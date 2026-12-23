@@ -34,7 +34,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { bumpCandidates, securityCandidates } from "./candidates.ts";
+import { bumpCandidates } from "./bump-candidates.ts";
+import { securityCandidates } from "./security-candidates.ts";
 import { cooldownOf, heldLines, heldUntil } from "./cooldown.ts";
 import { gitArgs, gitDirectory, gitEnvironment } from "./git.ts";
 import { baseSources, type CompareOutcome, type GateEnvironment, type GateOutcome, lenientSources, runCompare, runScan, treeSources } from "./gate.ts";

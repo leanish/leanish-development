@@ -1,6 +1,6 @@
 /** Registry decisions in the tool; npm resolution in an exported, sandboxed scratch tree. */
 import { ActionsGitHub } from "@leanish/gate/actions-github";
-import { IdentityCheck } from "@leanish/gate/candidates";
+import { IdentityCheck } from "@leanish/gate/identity-check";
 import { type GateEnvironment, type GradleInputs, readSettings, snapshotOptions, treeSources, versionCatalogs } from "@leanish/gate/gate";
 import { readInventory } from "@leanish/gate/inventory";
 import { NpmRegistry } from "@leanish/gate/npm-registry";

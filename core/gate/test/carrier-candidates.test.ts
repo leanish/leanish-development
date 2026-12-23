@@ -99,7 +99,7 @@ describe("deciding a carrier move", () => {
   };
 
   it("picks the carrier version whose bundle drops the target, and says what it ships", async () => {
-    // Identity is judged by the caller, against every copy the unit replaces (`withUnitIdentity` in candidates.ts).
+    // Identity is judged by the caller, against every copy the unit replaces (`withUnitIdentity` in security-candidates.ts).
     expect(await decideCarrier(group("5.0.9"), [], false, context())).toEqual({
       from: "1.0.0",
       locations: ["node_modules/carrier"],
