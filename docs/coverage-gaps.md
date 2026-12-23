@@ -311,8 +311,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   under it. When GitHub answers 404, or the repository was renamed, it looks them up in lower case only, as before 0.12.1;
   any other error fails the check.
 - **A routine with nothing to stay on (bump-it)**: candidates are tried newest first, and a reviewed advisory lookup that
-  fails for one leaves the copy at its base version. A copy npm adds has none, so the whole routine fails visibly, other
-  packages' moves included. Other units go on, and a later run tries again; it fails each time if what stopped the lookup is an advisory
+  fails for one leaves the copy at an admissible base version: its own, or another copy's of the same package in that
+  lockfile. With none (a package npm adds, say), the whole routine fails visibly, other packages' moves included. Other units go on, and a later run tries again; it fails each time if what stopped the lookup is an advisory
   with more ids than the 16 it covers. New in 0.12.1.
 - **Some long update topics (secure-it, bump-it)** can produce an invalid branch name. The affected update fails visibly
   and the run continues.
