@@ -6,8 +6,9 @@
 
 - `@leanish/agent-runtime` is now staged on npm (`npm stage publish`) by the release workflow, and public only once the
   owner approves it there with their second factor. The `npm` environment no longer needs a required reviewer.
-- bump-it no longer takes a version when that depends on a reviewed advisory lookup that failed: the package stays where
-  it was, with the reason, until a later run can ask.
+- When a reviewed advisory lookup fails, bump-it no longer takes a version that depends on its answer for a package it
+  moves inside a lockfile or for an npm override it raises: that package stays where it was, with the reason, or the
+  update fails visibly when there's nothing to stay on.
 
 ### Fixed
 
