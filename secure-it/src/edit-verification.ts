@@ -7,20 +7,18 @@ import { NpmRegistry, releaseSignals } from "@leanish/gate/npm-registry";
 import { versionKey } from "@leanish/gate/package-version";
 import type { HeldVersion } from "@leanish/gate/release-age";
 import type { Tree } from "@leanish/gate/tree";
-import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { writeExceptionsCleanup } from "@leanish/tool-runtime/exception-cleanup";
 import { referenceTransform } from "@leanish/tool-runtime/gradle-reference";
-import { type GradleInventories, lockfilesOf } from "@leanish/tool-runtime/inventories";
+import type { GradleInventories } from "@leanish/tool-runtime/inventories";
 import { isTrustedPackage } from "@leanish/gate/config";
 import { assertNoPlanMarker } from "@leanish/tool-runtime/plan-blocks";
 
 import type { PackageVersion, YoungVersion } from "./issue-model.ts";
 import { removalTransform } from "./floor-gradle.ts";
-import { npmWindowFor } from "./npm-window.ts";
 import type { ChangePlan, PlannedHold } from "./plan.ts";
 import { namedProblems, retryWithoutNamed, type ProblemMoves } from "./retry.ts";
 import { referencePlan } from "./verify.ts";
-import type { Execution, PlanBase, SecureItDeps } from "./execution.ts";
+import type { Execution, PlanBase } from "./execution.ts";
 import { agentInput, type Content, type SkillAnswer, skillInput } from "./agent-input.ts";
 
 /** Which held versions an execution may take: the ones its issue allows, and any trusted package's. */
@@ -54,6 +52,8 @@ export async function verifyWithRetry(
   base: PlanBase,
   plan: ChangePlan,
   content: Content,
+  /** The npm files this attempt's preparation wrote. */
+  npmFiles: ReadonlyMap<string, string>,
   options: {
     readonly retryRejected?: boolean;
     /**
@@ -65,48 +65,39 @@ export async function verifyWithRetry(
     readonly granted?: ReadonlyArray<YoungVersion>;
   } = {},
 ): Promise<VerifiedBatch> {
-  const { context, deps, env, inventories } = execution;
-  if (execution.npmFiles.size === 0 && plan.moves.some((move) => move.ecosystem === "npm")) {
-    const window = await npmWindowFor(plan, context.releaseAgeDays, context.releaseAgeExclude, context.now, env.fetch, await lockfilesOf(base.tree));
-    for (const [path, text] of await deps.materializeNpm(context, base.tree, plan, window.exclude)) execution.npmFiles.set(path, text);
-  }
-  let cooldown: CooldownEvaluation | undefined;
-  const heard = (evaluation: CooldownEvaluation) => {
-    cooldown = evaluation;
-  };
-  const unplannedIn = (): string[] => (options.admits === undefined || cooldown?.evaluated !== true
+  const { context, deps, env } = execution;
+  const unplannedIn = (cooldown: CooldownEvaluation | undefined): string[] => (options.admits === undefined || cooldown?.evaluated !== true
     ? []
     : cooldown.held.filter((held) => !options.admits!(held)).map((held) => `${held.name}@${held.version}`));
   const stopped = (batch: Omit<VerifiedBatch, "deferred" | "unplanned">, found: string[]): VerifiedBatch =>
     ({ ...batch, unplanned: found, deferred: `verification found young versions its issue doesn't allow: ${found.join(", ")}` });
-  const first = await verifyEdit(context, deps, plan, env, inventories, base.tree, base.gradle, execution.npmFiles, heard);
-  const firstFound = unplannedIn();
+  const { problems: first, cooldown: firstCooldown } = await verifyEdit(execution, base, plan, npmFiles);
+  const firstFound = unplannedIn(firstCooldown);
   if (firstFound.length > 0) return stopped({ plan, content, problems: first, named: [], leftOut: plan.leftOut ?? [] }, firstFound);
   const granted = options.granted ?? [];
-  if (first.length === 0) return withCooldown(env, base.tree, { plan, content, problems: first, named: [], leftOut: plan.leftOut ?? [] }, cooldown, granted);
+  if (first.length === 0) return withCooldown(env, base.tree, { plan, content, problems: first, named: [], leftOut: plan.leftOut ?? [] }, firstCooldown, granted);
   let problems = first;
+  let cooldown: CooldownEvaluation | undefined;
   let rejected: Pick<VerifiedBatch, "rejected"> = {};
   // Why the feedback attempt never reached a verification; the reduction then works from the first refusal.
   let unverified: string | undefined;
   if (options.retryRejected === true) {
-    const asked = await deps.disposition({ kind: "retry", plan, of: plan });
+    const asked = await execution.authorize({ kind: "retry", plan, of: plan });
     if (asked.kind === "defer") return { plan, content, problems: first, named: [], leftOut: plan.leftOut ?? [], deferred: asked.reason };
     context.logger.warn("secure-it: asking the agent again with the verification's refusal", { problems });
     rejected = { rejected: first };
     try {
       await deps.revert(context.workingCopy, base.tree.id);
-      const again = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({
-        entrypoint: "secure-it", input: await agentInput(execution, plan, base.tree, "apply", { rejected: first }),
-      });
+      const prepared = await agentInput(execution, plan, base.tree, "apply", { rejected: first });
+      const again = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({ entrypoint: "secure-it", input: prepared.input });
       if (again.outcome !== "applied" || again.publication == null) {
         unverified = `the agent couldn't apply: ${again.summary}`;
       } else {
         assertNoPlanMarker(again.publication.body);
-        cooldown = undefined;
-        problems = await verifyEdit(context, deps, plan, env, inventories, base.tree, base.gradle, execution.npmFiles, heard);
+        ({ problems, cooldown } = await verifyEdit(execution, base, plan, prepared.npmFiles));
         // Only once verified, so the problems and the publication are always the same attempt's.
         content = again.publication;
-        const found = unplannedIn();
+        const found = unplannedIn(cooldown);
         if (found.length > 0) return stopped({ plan, content, problems, named: [], leftOut: plan.leftOut ?? [], rejected: first }, found);
       }
     } catch (error) {
@@ -124,31 +115,29 @@ export async function verifyWithRetry(
     unverified === undefined || batch.problems.length === 0 ? batch : { ...batch, problems: [...batch.problems, `asked again with that refusal, ${unverified}`] };
   const retry = retryWithoutNamed(plan, problems);
   if (retry.plan === undefined) return noted({ plan, content, problems, named: retry.named, leftOut: retry.leftOut, ...rejected });
-  const reduced = await deps.disposition({ kind: "retry", plan: retry.plan, of: plan });
+  const reduced = await execution.authorize({ kind: "retry", plan: retry.plan, of: plan });
   if (reduced.kind === "defer") return noted({ plan, content, problems, named: retry.named, leftOut: retry.leftOut, ...rejected, deferred: reduced.reason });
   context.logger.warn("secure-it: retrying the routine without named package groups", { leftOut: retry.leftOut });
   let answer: SkillAnswer;
-  let remaining: string[];
+  let last: EditVerification;
   try {
     await deps.revert(context.workingCopy, base.tree.id);
-    answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({
-      entrypoint: "secure-it", input: await agentInput(execution, retry.plan, base.tree, "apply"),
-    });
+    const { input, npmFiles: reducedFiles } = await agentInput(execution, retry.plan, base.tree, "apply");
+    answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({ entrypoint: "secure-it", input });
     if (answer.outcome !== "applied" || answer.publication == null) {
       return noted({ plan: retry.plan, content, problems: [`retry could not apply: ${answer.summary}`], named: retry.named, leftOut: retry.plan.leftOut ?? [], ...rejected });
     }
     assertNoPlanMarker(answer.publication.body);
-    cooldown = undefined;
-    remaining = [...await verifyEdit(context, deps, retry.plan, env, inventories, base.tree, base.gradle, execution.npmFiles, heard)];
-    const found = unplannedIn();
-    if (found.length > 0) return stopped({ plan: retry.plan, content: answer.publication, problems: remaining, named: retry.named, leftOut: retry.plan.leftOut ?? [], ...rejected }, found);
+    last = await verifyEdit(execution, base, retry.plan, reducedFiles);
+    const found = unplannedIn(last.cooldown);
+    if (found.length > 0) return stopped({ plan: retry.plan, content: answer.publication, problems: last.problems, named: retry.named, leftOut: retry.plan.leftOut ?? [], ...rejected }, found);
   } catch (error) {
     // After a feedback attempt, the report keeps its refusal whatever stopped the reduced one; otherwise as before.
     if (rejected.rejected === undefined) throw error;
     return noted({ plan: retry.plan, content, problems: [`retry failed: ${error instanceof Error ? error.message : String(error)}`], named: retry.named, leftOut: retry.plan.leftOut ?? [], ...rejected });
   }
-  const batch = { plan: retry.plan, content: answer.publication!, problems: remaining, named: [...retry.named, ...namedProblems(retry.plan, remaining)], leftOut: retry.plan.leftOut ?? [], ...rejected };
-  return noted(remaining.length === 0 ? await withCooldown(env, base.tree, batch, cooldown, granted) : batch);
+  const batch = { plan: retry.plan, content: answer.publication!, problems: last.problems, named: [...retry.named, ...namedProblems(retry.plan, last.problems)], leftOut: retry.plan.leftOut ?? [], ...rejected };
+  return noted(last.problems.length === 0 ? await withCooldown(env, base.tree, batch, last.cooldown, granted) : batch);
 }
 
 /**
@@ -199,22 +188,24 @@ async function npmSignals(registry: NpmRegistry, entry: HeldVersion): Promise<st
   }
 }
 
+interface EditVerification {
+  readonly problems: ReadonlyArray<string>;
+  /** What this verification's comparison said about the cooldown; absent when it didn't get to it. */
+  readonly cooldown: CooldownEvaluation | undefined;
+}
+
 /**
  * Item 23 on the working copy as the agent left it, against `base`: on a snapshot of it, never the live working tree,
  * whose tree is then the only one publication commits. A plan that moves versions first loses the exceptions it leaves
  * unused (`exception-cleanup.ts`); a floor removal doesn't.
  */
 export async function verifyEdit(
-  context: ToolRunContext,
-  deps: SecureItDeps,
+  execution: Execution,
+  { tree: base, gradle: baseGradle }: PlanBase,
   plan: ChangePlan,
-  env: GateEnvironment,
-  inventories: GradleInventories,
-  base: Tree,
-  baseGradle: GradleInputs["head"],
   npmFiles?: ReadonlyMap<string, string>,
-  cooldown?: (evaluation: CooldownEvaluation) => void,
-): Promise<string[]> {
+): Promise<EditVerification> {
+  const { context, deps, env, inventories } = execution;
   let candidate = await deps.snapshot(context.workingCopy);
   let head = await deps.trees.commit(context.workingCopy, candidate);
   let headGradle = await inventories.ofCommit(head);
@@ -233,14 +224,18 @@ export async function verifyEdit(
   try {
     reference = await referenceOf(plan, base, baseGradle, inventories);
   } catch (err) {
-    return [`the plan's Gradle reference can't be built: ${(err as Error).message}`];
+    return { problems: [`the plan's Gradle reference can't be built: ${(err as Error).message}`], cooldown: undefined };
   }
   const changedFiles = await deps.changedBetween(context.workingCopy, base.id, candidate);
   const links = await deps.linkProblems(context.workingCopy, base.id, candidate);
-  return [...links, ...await deps.verify({
+  let cooldown: CooldownEvaluation | undefined;
+  const problems = await deps.verify({
     plan, base, head, env, npmFiles, gradle: { base: baseGradle, head: headGradle }, reference, changedFiles,
-    ...(cooldown === undefined ? {} : { cooldown }),
-  })];
+    cooldown: (evaluation) => {
+      cooldown = evaluation;
+    },
+  });
+  return { problems: [...links, ...problems], cooldown };
 }
 
 /**

@@ -118,7 +118,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
     ...(selection.undecided ?? []).flatMap((set) => set.packages.map((key) => [key, "direct-peer set"] as const)),
   ]);
 
-  const execution = { context, deps, env, inventories, publication: publicationOf(context, deps), npmFiles: new Map<string, string>(), branches: new Set<string>(), early: new EarlyPrs({ issues: context.issues, repo: context.repo.repo, trust: context.trust }) };
+  const execution: Execution = { context, deps, env, inventories, publication: publicationOf(context, deps), authorize: (target) => deps.disposition(target), branches: new Set<string>(), early: new EarlyPrs({ issues: context.issues, repo: context.repo.repo, trust: context.trust }) };
   const listed = await ownOpenPullRequests(context.github, RULES, context.repo.repo, context.base, context.login, execution.branches);
   const results: Readonly<Record<string, unknown>>[] = [];
   // Metadata first (no Gradle): the units and their plans. Then the issues decide what may execute.
@@ -148,8 +148,8 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   // A unit with a package of an early PR that couldn't be retired waits this run, so no second PR opens beside that one.
   const waits = (unit: SecurityUnit) => unit.work.some((fix) => retired.stuck.has(packageKey(fix)));
   const governed: Execution = tracking instanceof Error
-    ? { ...execution, deps: { ...deps, disposition: untracked(execution, tracking) } }
-    : { ...execution, tracking, deps: { ...deps, disposition: trackedDisposition(execution, tracking) } };
+    ? { ...execution, authorize: untracked(execution, tracking) }
+    : { ...execution, tracking, authorize: trackedDisposition(execution, tracking) };
   const { units } = prepared;
   for (const unit of units) {
     if (waits(unit) && !prepared.failures.has(unit)) {
@@ -254,12 +254,12 @@ async function runRemoval(execution: Execution, removal: ComputedRemoval, base: 
     await refreshText(execution, pr, plan);
     return { ...report, outcome: "already-open", pullRequest: pr.url };
   }
-  const disposition = await execution.deps.disposition({ kind: "removal", plan });
+  const disposition = await execution.authorize({ kind: "removal", plan });
   if (disposition.kind === "defer") return { ...report, outcome: "deferred", reason: disposition.reason };
   const reusable = owned[0]?.pr;
   const prepared = await preparePlan(execution, plan, reusable, own, base.tree.id);
   const content = await applyRemoval(execution, removal);
-  const problems = await verifyEdit(execution.context, execution.deps, plan, execution.env, execution.inventories, base.tree, base.gradle);
+  const { problems } = await verifyEdit(execution, base, plan);
   if (problems.length > 0) return { ...report, outcome: "verification-failed", problems };
   if (reusable !== undefined) {
     const { pr } = await publishUpdate(execution.publication, prepared, reusable.number, content, 0);
@@ -290,7 +290,7 @@ async function runUnit(
     await refreshText(execution, pr, plan, await issueToName(execution, pr, plan));
     return { ...details, outcome: "already-open", pullRequest: pr.url };
   }
-  const disposition = await execution.deps.disposition({ kind: "unit", plan, ...(owned[0] === undefined ? {} : { branch: owned[0].pr.headRef }) });
+  const disposition = await execution.authorize({ kind: "unit", plan, ...(owned[0] === undefined ? {} : { branch: owned[0].pr.headRef }) });
   if (disposition.kind === "defer") return { ...details, outcome: "deferred", reason: disposition.reason };
   const tracked = disposition.tracked;
   if (tracked === undefined) throw new Error("a version unit can't execute without its decision's issue");
@@ -324,14 +324,14 @@ async function executeUnit(
   const { context, publication } = execution;
   const reusable = owned?.pr;
   const prepared = await preparePlan(execution, plan, reusable, own, base.tree.id, reusable === undefined ? tracked.attempt?.branch : undefined);
-  const input = await agentInput(execution, plan, base.tree, "apply");
+  const { input, npmFiles } = await agentInput(execution, plan, base.tree, "apply");
   const answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({ entrypoint: "secure-it", input });
   if (answer.outcome !== "applied" || answer.publication == null) return { ...details, outcome: "cannot-apply", summary: answer.summary };
   assertNoPlanMarker(answer.publication.body);
   const admits = await admitted(base.tree, tracked.young);
   // Only a grant's versions warn: an eligible decision's `young` are trusted exceptions, which need no warning.
   const granted = tracked.attempt === undefined ? [] : await grantedYoung(execution, base.tree, tracked.young);
-  const verified = await verifyWithRetry(execution, base, plan, answer.publication, { retryRejected: true, admits, granted });
+  const verified = await verifyWithRetry(execution, base, plan, answer.publication, npmFiles, { retryRejected: true, admits, granted });
   const checked = {
     ...details, notes: verified.plan.notes ?? [], packages: verified.plan.packages, named: verified.named, leftOut: verified.leftOut,
     ...(verified.rejected === undefined ? {} : { rejected: verified.rejected }),
@@ -617,7 +617,7 @@ function trackedDisposition(execution: Execution, tracking: Tracking): SecureItD
   // An early attempt publishes to the branch of the PR its unit reuses, or to one reserved for its grant alone.
   const branches = attemptBranches((labelEventId) => branchFor(RULES, client.now, `take-early-${labelEventId}`));
   return async (target) => {
-    if (target.kind === "removal" || target.kind === "review") return execution.deps.disposition(target);
+    if (target.kind === "removal" || target.kind === "review") return execution.authorize(target);
     const own = target.of ?? target.plan;
     const decided = await issueDisposition(tracking, own, client, (labelEventId) => branches(labelEventId, target.branch));
     if (decided.kind === "defer" || target.of === undefined || target.plan === target.of) return decided;
@@ -633,6 +633,6 @@ function trackedDisposition(execution: Execution, tracking: Tracking): SecureItD
  */
 function untracked(execution: Execution, failure: Error): SecureItDeps["disposition"] {
   return async (target) => (target.kind === "removal" || target.kind === "review"
-    ? execution.deps.disposition(target)
+    ? execution.authorize(target)
     : { kind: "defer", reason: `the issues couldn't be synced: ${failure.message}` });
 }

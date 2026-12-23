@@ -4,6 +4,7 @@ import type { PreparedBranch } from "@leanish/agent-runtime/types/working-copy";
 import type { SecurityFix } from "@leanish/gate/candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
 import { readSettings } from "@leanish/gate/gate";
+import type { Tree } from "@leanish/gate/tree";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { isMechanical } from "@leanish/tool-runtime/edit-checks";
 import type { FileState } from "@leanish/tool-runtime/git-copies";
@@ -39,14 +40,11 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
   // Decisions taken early are never reduced by review. Read once per tick, when first asked.
   let taken: ReturnType<typeof earlyDecisions> | undefined;
   const decisions = () => (taken ??= earlyDecisions(open, early));
-  const governed: SecureItDeps = {
-    ...deps,
-    disposition: async (target) => {
-      if (target.kind === "retry" && target.of !== undefined && target.plan !== target.of && (await decisions()).has(decisionIdOf(target.of))) return { kind: "defer", reason: "a decision taken early is retried whole or not at all" };
-      return deps.disposition(target);
-    },
+  const authorize: Execution["authorize"] = async (target) => {
+    if (target.kind === "retry" && target.of !== undefined && target.plan !== target.of && (await decisions()).has(decisionIdOf(target.of))) return { kind: "defer", reason: "a decision taken early is retried whole or not at all" };
+    return deps.disposition(target);
   };
-  const execution = { context, deps: governed, env, inventories, publication, npmFiles: new Map<string, string>(), branches, early };
+  const execution: Execution = { context, deps, env, inventories, publication, authorize, branches, early };
   const notes: Array<Readonly<Record<string, unknown>>> = [];
   const planFrom = (pr: GitHubPullRequest): ChangePlan => {
     const plan = planOf(pr.body);
@@ -70,11 +68,11 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
    * A PR tracking an issue keeps its `Tracks #N.` line whatever the agent rewrote, and publishes no young version
    * its grant didn't cover (or a trusted package's): a new one waits, said on the issue.
    */
-  const verifyAndPublish = async (pr: GitHubPullRequest, prepared: PreparedBranch, base: PlanBase, plan: ChangePlan, content: Content, failure: string, attempt?: number) => {
+  const verifyAndPublish = async (pr: GitHubPullRequest, prepared: PreparedBranch, base: PlanBase, plan: ChangePlan, edit: PreparedEdit, failure: string, attempt?: number) => {
     const tracked = trackedIssueOf(pr.body);
     if (tracked === undefined) throw new Error("a version PR can't be published without its decision's issue");
     const admits = await admitted(base.tree, permitOf(pr).young);
-    const verified = await verifyWithRetry(execution, base, plan, content, { admits, granted: permitOf(pr).granted });
+    const verified = await verifyWithRetry(execution, base, plan, edit.content, edit.npmFiles, { admits, granted: permitOf(pr).granted });
     if (verified.unplanned !== undefined) {
       const unplanned = verified.unplanned;
       // Said only on this decision's own issue, as its disposition found it: an ordinary PR whose `Tracks` line names
@@ -105,7 +103,6 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       if (plan !== undefined) await reviewClosed(issues, pr, plan);
     },
     async rebase(pr, merge: BaseMerge) {
-      execution.npmFiles.clear();
       const previous = planFrom(pr);
       const baseSha = merge.prepared.baseSha;
       // Recomputed on the new base first: it may already have the fix, or need a different one.
@@ -128,11 +125,11 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
           await closeAndDelete(publication, pr.number, pr.headSha, "The default branch no longer has removable security floors.");
           return "retired";
         }
-        if ((await deps.disposition({ kind: "review", plan: removal.plan, pr: pr.number })).kind === "defer") return "deferred";
+        if ((await authorize({ kind: "review", plan: removal.plan, pr: pr.number })).kind === "defer") return "deferred";
         // Recompute the proof on every changed base; dependency conflicts are resolved by reverting the old plan.
         await deps.revert(context.workingCopy, baseSha);
         const content = await applyRemoval(execution, removal);
-        const problems = await verifyEdit(context, deps, removal.plan, env, inventories, base, baseGradle);
+        const { problems } = await verifyEdit(execution, { tree: base, gradle: baseGradle }, removal.plan);
         if (problems.length > 0) throw new Error(`floor removal after merging base: ${problems.join("; ")}`);
         await publishUpdate(publication, merge.prepared, pr.number, content);
         return "rebased";
@@ -169,30 +166,19 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
         notes.push({ number: pr.number, left: scoped.reason });
         return "deferred";
       }
-      if ((await deps.disposition({ kind: "review", plan, pr: pr.number })).kind === "defer") return "deferred";
-      const code: string[] = [];
-      const restoredFiles = new Map<string, FileState>();
-      if (changed) {
-        // A different plan: the old one's edits go (conflicts included), the new one is applied on the base as it is.
-        await deps.revert(context.workingCopy, baseSha);
-      } else if (merge.kind === "conflicted") {
-        for (const path of merge.conflicted) {
-          const theirs = isMechanical(path) ? await base.read(path) : undefined;
-          if (theirs === undefined) code.push(path);
-          else {
-            await deps.writeFile(context.workingCopy, path, theirs);
-            restoredFiles.set(path, await deps.fileState(context.workingCopy, path));
-          }
-        }
-      }
+      if ((await authorize({ kind: "review", plan, pr: pr.number })).kind === "defer") return "deferred";
+      // A different plan: the old one's edits go (conflicts included), the new one is applied on the base as it is.
+      if (changed) await deps.revert(context.workingCopy, baseSha);
+      const { code, restoredFiles } = await restoreConflicts(execution, base, !changed && merge.kind === "conflicted" ? merge.conflicted : []);
       // The agent applies a changed plan, or re-applies the same one over the base's side of conflicted dependency
       // files, resolving code conflicts too.
       let content = { title: pr.title, body: withPlanSection(pr.body, plan), commitMessage: `merging ${context.base}` };
+      let npmFiles: ReadonlyMap<string, string>;
       if (changed || merge.kind === "conflicted") {
+        const prepared = await agentInput(execution, plan, base, changed ? "apply" : "resolve", changed ? {} : { conflicted: code }, restoredFiles);
+        npmFiles = prepared.npmFiles;
         const answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({
-          entrypoint: "secure-it",
-          input: await agentInput(execution, plan, base, changed ? "apply" : "resolve", changed ? {} : { conflicted: code }, restoredFiles),
-          restoredFiles: [...restoredFiles.values()],
+          entrypoint: "secure-it", input: prepared.input, restoredFiles: [...restoredFiles.values()],
         });
         if (answer.outcome !== "applied") throw new Error(`the agent couldn't re-apply the plan on the new base: ${answer.summary}`);
         // A different plan is a different change: its own title and description.
@@ -203,34 +189,53 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
           assertPublishable(execution.publication, content);
         }
       } else {
-        await prepareNpmFiles(execution, plan, base, true);
+        ({ npmFiles } = await prepareNpmFiles(execution, plan, base, true));
       }
       // Fixes remain (the recomputation said so): an edit that left the base as it was fails verification, it isn't retired.
-      const published = await verifyAndPublish(pr, merge.prepared, { tree: base, gradle: baseGradle }, plan, content, "after merging the default branch");
+      const published = await verifyAndPublish(pr, merge.prepared, { tree: base, gradle: baseGradle }, plan, { content, npmFiles }, "after merging the default branch");
       return "deferred" in published ? "deferred" : "rebased";
     },
     async adapt(pr, prepared, _context, attempt, failingChecks) {
-      execution.npmFiles.clear();
       const plan = planFrom(pr);
       if (plan.kind === "floor-removal") {
         context.logger.warn("secure-it: floor-removal CI failure cannot be adapted", { number: pr.number, detail: "the proved removal cannot legitimately be edited" });
         return false;
       }
-      if ((await deps.disposition({ kind: "review", plan, pr: pr.number })).kind === "defer") return "deferred";
+      if ((await authorize({ kind: "review", plan, pr: pr.number })).kind === "defer") return "deferred";
       const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
-      const answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({
-        entrypoint: "secure-it",
-        input: await agentInput(execution, plan, base, "adapt", { failingChecks }),
-      });
+      const { input, npmFiles } = await agentInput(execution, plan, base, "adapt", { failingChecks });
+      const answer = await context.agent<ReturnType<typeof skillInput>, SkillAnswer>({ entrypoint: "secure-it", input });
       if (answer.outcome !== "applied" || answer.publication == null) return false;
       assertNoPlanMarker(answer.publication.body);
-      const published = await verifyAndPublish(pr, prepared, { tree: base, gradle: await inventories.ofCommit(base) }, plan, answer.publication, "the adaptation doesn't verify", attempt);
+      const published = await verifyAndPublish(pr, prepared, { tree: base, gradle: await inventories.ofCommit(base) }, plan, { content: answer.publication, npmFiles }, "the adaptation doesn't verify", attempt);
       // Deferred after the agent ran (only a retry was): the attempt happened and counts, so it reports nothing pushed.
       return "deferred" in published ? false : published.pushed;
     },
   };
   const reviewed = await reviewOpenPullRequests({ ...publication }, steps);
   return { outcome: "reviewed", reviewed, notes };
+}
+
+/** What a reviewed PR would publish, with the npm files its preparation wrote, which verification expects. */
+interface PreparedEdit {
+  readonly content: Content;
+  readonly npmFiles: ReadonlyMap<string, string>;
+}
+
+/** Takes the base's side of the conflicted dependency files; the rest (`code`) is the agent's to resolve. */
+async function restoreConflicts({ context, deps }: Execution, base: Tree, conflicted: ReadonlyArray<string>): Promise<{ readonly code: string[]; readonly restoredFiles: Map<string, FileState> }> {
+  const code: string[] = [];
+  const restoredFiles = new Map<string, FileState>();
+  for (const path of conflicted) {
+    const theirs = isMechanical(path) ? await base.read(path) : undefined;
+    if (theirs === undefined) {
+      code.push(path);
+      continue;
+    }
+    await deps.writeFile(context.workingCopy, path, theirs);
+    restoredFiles.set(path, await deps.fileState(context.workingCopy, path));
+  }
+  return { code, restoredFiles };
 }
 
 /** Routine PRs recompute all non-majors; majors retain their package scope. */

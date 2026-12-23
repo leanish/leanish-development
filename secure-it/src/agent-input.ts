@@ -58,7 +58,7 @@ export function skillInput(context: ToolRunContext, plan: ChangePlan, npmAgeExcl
   };
 }
 
-/** Every agent mode receives the same explicit npm window, after checking the sandbox's npm. */
+/** Every agent mode receives the same explicit npm window, after checking the sandbox's npm. `npmFiles`: what this attempt's verification expects. */
 export async function agentInput(
   execution: Execution,
   plan: ChangePlan,
@@ -67,11 +67,11 @@ export async function agentInput(
   extra: SkillExtra = {},
   restoredFiles?: Map<string, FileState>,
 ) {
-  const window = await prepareNpmFiles(execution, plan, base, false, restoredFiles);
-  return { ...skillInput(execution.context, plan, window.exclude, mode, extra), toolWritten: [...execution.npmFiles.keys()] };
+  const { exclude, npmFiles } = await prepareNpmFiles(execution, plan, base, false, restoredFiles);
+  return { input: { ...skillInput(execution.context, plan, exclude, mode, extra), toolWritten: [...npmFiles.keys()] }, npmFiles };
 }
 
-/** Write the recomputed npm files before either agent work or a clean, model-free rebase verification. */
+/** Write the recomputed npm files before either agent work or a clean, model-free rebase verification, which receives them (`npmFiles`). */
 export async function prepareNpmFiles(execution: Execution, plan: ChangePlan, base: Tree, reconcileFloors = false, restoredFiles?: Map<string, FileState>) {
   const { context, deps, env } = execution;
   const window = await npmWindowFor(plan, context.releaseAgeDays, context.releaseAgeExclude, context.now, env.fetch, await lockfilesOf(base));
@@ -79,11 +79,9 @@ export async function prepareNpmFiles(execution: Execution, plan: ChangePlan, ba
   if (plan.moves.some((move) => move.ecosystem === "npm")) {
     await requireNpmExcludes((_dir, args) => deps.npm(context, args), context.workingCopy.path, window.exclude, "young security targets or proved requirements, unreadable or young locked base versions, or trusted-package exclusions");
   }
-  let files = await deps.materializeNpm(context, base, plan, window.exclude);
-  if (reconcileFloors) files = reconcileNpmFloors(files, await deps.trees.working(context.workingCopy).read(FLOORS_FILE));
-  execution.npmFiles.clear();
-  for (const [path, text] of files) {
-    execution.npmFiles.set(path, text);
+  let npmFiles = await deps.materializeNpm(context, base, plan, window.exclude);
+  if (reconcileFloors) npmFiles = reconcileNpmFloors(npmFiles, await deps.trees.working(context.workingCopy).read(FLOORS_FILE));
+  for (const [path, text] of npmFiles) {
     let output = text;
     if (path.endsWith("package.json") && plan.moves.some((move) => move.major)) {
       const current = await deps.trees.working(context.workingCopy).read(path);
@@ -95,7 +93,7 @@ export async function prepareNpmFiles(execution: Execution, plan: ChangePlan, ba
       restoredFiles.set(path, { ...await deps.fileState(context.workingCopy, path), index: restored.index });
     }
   }
-  return window;
+  return { exclude: window.exclude, npmFiles };
 }
 
 export type Content = NonNullable<SkillAnswer["publication"]>;
