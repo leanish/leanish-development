@@ -77,47 +77,7 @@ const copyKey = (name: string, location: string) => `${name}|${location}`;
 export async function withParents(fixes: ReadonlyArray<FixWork>, inputs: ParentInputs): Promise<FixWork[]> {
   const registry = new NpmRegistry(inputs.env.fetch);
   const search = new ParentSearch(registry, inputs);
-  const eligible = (fix: FixWork) => fix.ecosystem === "npm" && fix.to !== undefined && fix.carries === undefined && !fix.malicious;
-  // Each excluding parent occurrence (lockfile + path), with what it must admit, one obligation per copy and target.
-  const occurrences = new Map<string, { dependent: Dependent; lockfile: string; obligations: Map<string, Obligation> }>();
-  // Copies (`copyKey`) whose every excluding parent must move for the copy to be locked.
-  const blockedBy = new Map<string, string[]>();
-  for (const fix of fixes.filter(eligible)) {
-    for (const location of fix.locations) {
-      const { declaredByWorkspace, dependents } = dependentsOf(inputs.lockfiles, location);
-      const excluding = dependents.filter((dependent) => !satisfies(fix.to!.version, dependent.spec));
-      if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0) continue;
-      const lockfile = lockfilePathOf(inputs.lockfiles, location);
-      const packages = lockedEntries(inputs.lockfiles, lockfile);
-      const keys: string[] = [];
-      for (const dependent of excluding) {
-        const key = `${lockfile}|${dependent.path}`;
-        const entry = occurrences.get(key) ?? { dependent, lockfile, obligations: new Map<string, Obligation>() };
-        // What the occurrence's edges admit today (optional ones taking precedence, as npm reads them) it must keep.
-        const current = packages[dependent.path];
-        const obligation = { fix, location, name: fix.name, to: fix.to!.version };
-        const required = isObject(current) && admits(current, packages, dependent.path, obligation);
-        entry.obligations.set(`${copyKey(fix.name, location)}|${fix.to!.version}`, { ...obligation, required });
-        occurrences.set(key, entry);
-        // One that admits the copy already doesn't block it: it needn't move for it, only keep admitting it.
-        if (!required && !keys.includes(key)) keys.push(key);
-      }
-      if (keys.length > 0) blockedBy.set(copyKey(fix.name, location), keys);
-    }
-  }
-  // An occurrence must also keep admitting every other planned copy it supplies, even one its range admits today.
-  for (const entry of occurrences.values()) {
-    for (const fix of fixes.filter(eligible)) {
-      for (const location of fix.locations) {
-        const key = `${copyKey(fix.name, location)}|${fix.to!.version}`;
-        if (entry.obligations.has(key)) continue;
-        if (lockfilePathOf(inputs.lockfiles, location) !== entry.lockfile) continue;
-        if (dependentsOf(inputs.lockfiles, location).dependents.some((dependent) => dependent.path === entry.dependent.path)) {
-          entry.obligations.set(key, { fix, location, name: fix.name, to: fix.to!.version, required: true });
-        }
-      }
-    }
-  }
+  const { occurrences, blockedBy } = obligationsOf(fixes, inputs.lockfiles);
 
   // Copies a parent can't admit in any version (or whose parent can't move at all) gain nothing from the others
   // moving, so those search again without them, until no such copy is newly found: `hopeless` only grows, so this
@@ -223,6 +183,64 @@ function parentFixes(fixes: ReadonlyArray<FixWork>): FixWork[] {
     }
   }
   return [...byTransition.values()];
+}
+
+/** A parent occurrence whose range excludes a copy's target, with what it must admit, one obligation per copy and target. */
+interface Occurrence {
+  readonly dependent: Dependent;
+  readonly lockfile: string;
+  readonly obligations: Map<string, Obligation>;
+}
+
+interface Obligations {
+  /** Each excluding parent occurrence, by lockfile and path. */
+  readonly occurrences: ReadonlyMap<string, Occurrence>;
+  /** Copies (`copyKey`) and the occurrences that must all move for the copy to be locked. */
+  readonly blockedBy: ReadonlyMap<string, ReadonlyArray<string>>;
+}
+
+/** Which parents exclude the fixes' targets, and everything each of them must admit if it moves. */
+function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<string, unknown>): Obligations {
+  const eligible = (fix: FixWork) => fix.ecosystem === "npm" && fix.to !== undefined && fix.carries === undefined && !fix.malicious;
+  const occurrences = new Map<string, Occurrence>();
+  const blockedBy = new Map<string, string[]>();
+  for (const fix of fixes.filter(eligible)) {
+    for (const location of fix.locations) {
+      const { declaredByWorkspace, dependents } = dependentsOf(lockfiles, location);
+      const excluding = dependents.filter((dependent) => !satisfies(fix.to!.version, dependent.spec));
+      if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0) continue;
+      const lockfile = lockfilePathOf(lockfiles, location);
+      const packages = lockedEntries(lockfiles, lockfile);
+      const keys: string[] = [];
+      for (const dependent of excluding) {
+        const key = `${lockfile}|${dependent.path}`;
+        const entry = occurrences.get(key) ?? { dependent, lockfile, obligations: new Map<string, Obligation>() };
+        // What the occurrence's edges admit today (optional ones taking precedence, as npm reads them) it must keep.
+        const current = packages[dependent.path];
+        const obligation = { fix, location, name: fix.name, to: fix.to!.version };
+        const required = isObject(current) && admits(current, packages, dependent.path, obligation);
+        entry.obligations.set(`${copyKey(fix.name, location)}|${fix.to!.version}`, { ...obligation, required });
+        occurrences.set(key, entry);
+        // One that admits the copy already doesn't block it: it needn't move for it, only keep admitting it.
+        if (!required && !keys.includes(key)) keys.push(key);
+      }
+      if (keys.length > 0) blockedBy.set(copyKey(fix.name, location), keys);
+    }
+  }
+  // An occurrence must also keep admitting every other planned copy it supplies, even one its range admits today.
+  for (const entry of occurrences.values()) {
+    for (const fix of fixes.filter(eligible)) {
+      for (const location of fix.locations) {
+        const key = `${copyKey(fix.name, location)}|${fix.to!.version}`;
+        if (entry.obligations.has(key)) continue;
+        if (lockfilePathOf(lockfiles, location) !== entry.lockfile) continue;
+        if (dependentsOf(lockfiles, location).dependents.some((dependent) => dependent.path === entry.dependent.path)) {
+          entry.obligations.set(key, { fix, location, name: fix.name, to: fix.to!.version, required: true });
+        }
+      }
+    }
+  }
+  return { occurrences, blockedBy };
 }
 
 class ParentSearch {
