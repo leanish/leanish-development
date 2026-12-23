@@ -87,8 +87,8 @@ bot closed, isn't dismissed: nobody decided anything about its findings. It stay
 a finding still there opens a new issue, with no `take-early` grant or attempt of the old one. An open PR for that
 decision carries on as above, except one a person pushed to: the run leaves it alone and may open another beside it.
 Unless it was taken early, the next run that finds it up to date points its `Tracks` line at the new issue. To
-dismiss findings after such a closing, reopen the issue and close it by hand; if a new issue already replaced it, close
-that one by hand instead. Automation using a person's token closes
+dismiss findings after such a closing, reopen the issue and close it by hand. Once a new issue has
+replaced it, close the new one by hand instead: closing the old one again changes nothing. Automation using a person's token closes
 as that person, so its closing does dismiss ([known limitation](../docs/coverage-gaps.md#limits)).
 
 An issue converted to a discussion before secure-it closed it counts as gone, like one deleted or transferred, even if

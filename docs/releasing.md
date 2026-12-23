@@ -5,7 +5,7 @@ This page only adds what is specific to this repository.
 
 All workspace packages stay private in this repository, and adopters use a
 reviewed Git commit. The root version identifies the release. One package,
-`@leanish/agent-runtime`, is also published to npm from each stable release; see
+`@leanish/agent-runtime`, is also staged on npm from each stable release; see
 [Publishing @leanish/agent-runtime](#publishing-leanishagent-runtime). Keep PAT
 mode documented; GitHub App mode remains deferred and will be an alternative to PAT
 mode when implemented.
@@ -134,8 +134,8 @@ this one). A staged version isn't public until the owner approves it on npm.
   repository `leanish/leanish-development`, workflow `publish-agent-runtime.yml`
   and environment `npm`, allowed only to `npm stage publish`: with `npm publish`
   allowed too, a workflow could skip the approval on npm.
-  Set it up shortly before the first publish through the workflow: it expires
-  if it isn't used. Once that publish works, set "require two-factor
+  Set it up shortly before the first staging through the workflow: it expires
+  if it isn't used. Once that works, set "require two-factor
   authentication and disallow tokens".
 
 **By hand** (the fallback, e.g. while the workflow is unavailable): check out
@@ -143,7 +143,9 @@ the stable tag, run `npm ci`, then
 `npm run pack -w @leanish/agent-runtime -- --out <absolute-dir>` (it prints the
 tarball's path as its last line; its
 [README](../core/agent-runtime/README.md#publishing) says what it contains), and
-`npm publish <tarball> --access public` with the owner's npm login.
+`npm publish <tarball> --access public` with the owner's npm login, which asks
+for the second factor itself. Reject a staged copy of that version first
+(`npm stage reject <stage-id>`): npm takes each number once, staged ones included.
 
-The repository's manifest keeps `private: true` and `0.0.0`; only the staged
-one is published.
+The repository's manifest keeps `private: true` and `0.0.0`; only the one the
+pack script generates is published.
