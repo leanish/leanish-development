@@ -49,12 +49,12 @@ function issues(fetchFn: typeof fetch, env: Record<string, string | undefined> =
 const typed = (type: string | null) => (type === null ? null : { __typename: type });
 
 /** One issue's latest closing as GitHub answers it. */
-const closingOf = (closer: string | null, actor: string | null = "User", id = "CE_kwDOAbc123") =>
-  ({ timelineItems: { nodes: [{ id, actor: typed(actor), closer: typed(closer) }] } });
+const closingOf = (closer: string | null, actor: string | null = "User") =>
+  ({ timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: typed(actor), closer: typed(closer) }] } });
 
 /** A GraphQL answer about the latest closing of each issue: its closer's type, or null when GitHub recorded none. */
 function closings(closers: Record<number, string | null>, actor: string | null = "User"): Response {
-  const repository = Object.fromEntries(Object.entries(closers).map(([number, closer]) => [`issue${number}`, closingOf(closer, actor, `CE_${number}`)]));
+  const repository = Object.fromEntries(Object.entries(closers).map(([number, closer]) => [`issue${number}`, closingOf(closer, actor)]));
   return json({ data: { repository } });
 }
 
@@ -83,23 +83,34 @@ describe("latestClosings", () => {
     expect(body.variables).toEqual({ owner: "leanish", name: "widget" });
     expect(body.query).toContain("issue4: issue(number: 4)");
     // Only the latest closing counts: a reference's after a person's, or the other way around.
-    expect(body.query).toContain("timelineItems(itemTypes: [CLOSED_EVENT], last: 1)");
+    expect(body.query).toContain("timelineItems(itemTypes: [CLOSED_EVENT, CONVERTED_TO_DISCUSSION_EVENT], last: 1)");
   });
 
-  it("gives each closing's id, a refused one's included", async () => {
-    const data = { data: { repository: { issue1: closingOf(null, "User", "CE_one"), issue2: closingOf("PullRequest", "User", "CE_two") } } };
-    const answer = await issues(scripted(json({ ...data, errors: [refusal("issue1")] })).fetch).latestClosings({ repo: REPO, numbers: [1, 2] });
-    expect(answer).toEqual(new Map([[1, { id: "CE_one", byPerson: false }], [2, { id: "CE_two", byPerson: false }]]));
+  it("leaves out an issue converted to a discussion, which GitHub lists as closed with no closing, and reads the others", async () => {
+    const converted = { timelineItems: { nodes: [{ __typename: "ConvertedToDiscussionEvent" }] } };
+    const answer = { data: { repository: { issue1: converted, issue2: closingOf(null) } } };
+    expect(await issues(scripted(json(answer)).fetch).latestClosings({ repo: REPO, numbers: [1, 2] })).toEqual(new Map([[2, { byPerson: true }]]));
   });
 
-  it.each([["CE_lADOU-nJG88AAAABYFjlZM8AAAAH-Xh7JA"], ["MDExOkNsb3NlZEV2ZW50+/1="]])("reads a closing id GitHub gives: %s", async (id) => {
-    const answer = { data: { repository: { issue1: closingOf(null, "User", id) } } };
-    expect((await issues(scripted(json(answer)).fetch).latestClosings({ repo: REPO, numbers: [1] })).get(1)?.id).toBe(id);
+  // As GitHub answers for a number with no issue: null, and an error naming it.
+  const gone = (alias: string) => ({ type: "NOT_FOUND", path: ["repository", alias], message: "Could not resolve to an Issue with the number of 1." });
+
+  it("leaves out an issue gone since it was listed, and reads the others, a refused closer included", async () => {
+    const data = { data: { repository: { issue1: null, issue2: closingOf(null), issue3: closingOf(null) } } };
+    const answer = await issues(scripted(json({ ...data, errors: [gone("issue1"), refusal("issue3")] })).fetch).latestClosings({ repo: REPO, numbers: [1, 2, 3] });
+    expect(answer).toEqual(new Map([[2, { byPerson: true }], [3, { byPerson: false }]]));
   });
 
-  it.each([[undefined], [""], [7], ["CE --> x"], ["x".repeat(201)]])("fails on a closing id it can't put in a marker: %s", async (id) => {
-    const answer = { data: { repository: { issue1: { timelineItems: { nodes: [{ id, actor: typed("User"), closer: null }] } } } } };
-    await expect(issues(scripted(json(answer)).fetch).latestClosings({ repo: REPO, numbers: [1] })).rejects.toThrow("malformed closing id");
+  it.each<[string, unknown, unknown[]]>([
+    ["the whole repository", null, [{ type: "NOT_FOUND", path: ["repository"] }]],
+    ["an issue it didn't ask about", { issue1: null }, [gone("issue9")]],
+    ["a part of an issue", { issue1: null }, [{ type: "NOT_FOUND", path: ["repository", "issue1", "timelineItems"] }]],
+    ["something it can't name under an issue", { issue1: null, issue2: closingOf(null) }, [{ type: "NOT_FOUND", path: ["repository", "issue1", null] }]],
+    ["an issue it still answers for", { issue1: closingOf(null) }, [gone("issue1")]],
+    ["an issue beside another failure", { issue1: null, issue2: null }, [gone("issue1"), { type: "INTERNAL", path: ["repository", "issue2"] }]],
+    ["one issue while another is null with no error", { issue1: null, issue2: null }, [gone("issue1")]],
+  ])("still fails when GitHub doesn't find %s", async (_, repository, errors) => {
+    await expect(issues(scripted(json({ data: { repository }, errors })).fetch).latestClosings({ repo: REPO, numbers: [1, 2] })).rejects.toThrow(GitHubApiError);
   });
 
   it("asks about 100 issues per request, each number once", async () => {
@@ -132,6 +143,7 @@ describe("latestClosings", () => {
     ["a refusal beside another error", [refusal("issue1"), { type: "NOT_FOUND", path: ["repository", "issue2"] }]],
     ["a refusal of another field", [refusal("issue1", "actor")]],
     ["another error on the closer", [refusal("issue1", "closer", "INTERNAL")]],
+    ["a refusal whose place in the list isn't a number", [{ ...refusal("issue1"), path: ["repository", "issue1", "timelineItems", "nodes", "0", "closer"] }]],
     ["a refusal for an issue it didn't ask about", [refusal("issue9")]],
     ["a refusal without a path", [{ type: "FORBIDDEN" }]],
     ["an empty error list", []],
@@ -150,7 +162,7 @@ describe("latestClosings", () => {
   });
 
   it("still reads a refused closing whole: a malformed actor beside it fails", async () => {
-    const answer = { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: {}, closer: null }] } } } }, errors: [refusal("issue1")] };
+    const answer = { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: {}, closer: null }] } } } }, errors: [refusal("issue1")] };
     await expect(issues(scripted(json(answer)).fetch).latestClosings({ repo: REPO, numbers: [1] })).rejects.toThrow("malformed actor");
   });
 
@@ -179,12 +191,14 @@ describe("latestClosings", () => {
     ["a null issue", { data: { repository: { issue1: null } } }],
     ["no timeline", { data: { repository: { issue1: {} } } }],
     ["no closing", { data: { repository: { issue1: { timelineItems: { nodes: [] } } } } }],
-    ["no closer field", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: { __typename: "User" } }] } } } } }],
-    ["a closer without a type", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: { __typename: "User" }, closer: {} }] } } } } }],
-    ["no actor field", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", closer: null }] } } } } }],
-    ["an actor without a type", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: {}, closer: null }] } } } } }],
-    ["an actor without a type beside a closer", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: {}, closer: { __typename: "PullRequest" } }] } } } } }],
-    ["a closer without a type beside a bot", { data: { repository: { issue1: { timelineItems: { nodes: [{ id: "CE_1", actor: { __typename: "Bot" }, closer: {} }] } } } } }],
+    ["an event without a type", { data: { repository: { issue1: { timelineItems: { nodes: [{ actor: { __typename: "User" }, closer: null }] } } } } }],
+    ["another kind of event", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ReopenedEvent" }] } } } } }],
+    ["no closer field", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: { __typename: "User" } }] } } } } }],
+    ["a closer without a type", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: { __typename: "User" }, closer: {} }] } } } } }],
+    ["no actor field", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", closer: null }] } } } } }],
+    ["an actor without a type", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: {}, closer: null }] } } } } }],
+    ["an actor without a type beside a closer", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: {}, closer: { __typename: "PullRequest" } }] } } } } }],
+    ["a closer without a type beside a bot", { data: { repository: { issue1: { timelineItems: { nodes: [{ __typename: "ClosedEvent", actor: { __typename: "Bot" }, closer: {} }] } } } } }],
   ])("fails on %s, so what it can't read never reads as a person's closing", async (_, answer) => {
     await expect(issues(scripted(json(answer)).fetch).latestClosings({ repo: REPO, numbers: [1] })).rejects.toThrow(GitHubApiError);
   });

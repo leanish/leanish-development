@@ -27,7 +27,12 @@ describe("tool config", () => {
     expect(secretsOf(`${withoutSecrets}secrets: { write: shared-write, read: shared-read }\n`)).toEqual({ ...defaults, write: "shared-write", read: "shared-read" });
     expect(() => secretsOf(`${withoutSecrets}secrets: { write: ${defaults.read} }\n`)).toThrow("must be different items");
     expect(secretsOf(`${withoutSecrets}secrets: { signing: shared-signing }\n`)).toEqual({ ...defaults, signing: "shared-signing" });
-    expect(() => secretsOf(`${withoutSecrets}secrets: { signing: ${defaults.write} }\n`)).toThrow("must be its own item");
+    for (const token of [defaults.write, defaults.read]) {
+      expect(() => secretsOf(`${withoutSecrets}secrets: { signing: ${token} }\n`)).toThrow("must be its own item");
+      expect(() => secretsOf(`${withoutSecrets}secrets: { signing: ${token} }\nrecords: signed\n`)).toThrow("must be its own item");
+      // Nothing is signed, so the key is never read: a token's item named like it is no clash.
+      expect(secretsOf(`${withoutSecrets}secrets: { signing: ${token} }\nrecords: trusted-editors\n`)).toEqual({ ...defaults, signing: token });
+    }
   });
 
   it.each([

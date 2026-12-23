@@ -5,7 +5,8 @@
  * The exception: a finding only the package's own repository reports never
  * fails what didn't change, malware-tagged or not. Anyone controlling that
  * repository could otherwise turn every PR and the default branch red, with
- * no exception possible when it's tagged as malware.
+ * no exception possible when it's tagged as malware. It needs every reviewed
+ * source's answer: a finding one couldn't be asked about fails as any other.
  */
 import { unexcusedProblem, type Exceptions } from "./exceptions.ts";
 import type { Comparison, Finding } from "./findings.ts";
@@ -30,8 +31,9 @@ export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions
       continue;
     }
     const problem = `inherited: ${unexcusedProblem(finding, exceptions, snapshot, today)!}`;
-    if (finding.reviewed || !comparison.unchanged.has(finding)) failures.push(problem);
-    else warnings.push(repositoryOnly(problem));
+    if (!comparison.unchanged.has(finding)) failures.push(problem);
+    else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
+    else failures.push(finding.reviewed ? problem : unchecked(problem));
   }
   const notes = comparison.fixed.map((finding) => `fixed: ${describe(finding)}`);
   return { failures, warnings, notes };
@@ -44,14 +46,18 @@ export function scanVerdict(findings: ReadonlyArray<Finding>, exceptions: Except
   for (const finding of findings) {
     const problem = unexcusedProblem(finding, exceptions, snapshot, today);
     if (problem === undefined) notes.push(`excepted: ${describe(finding)}`);
-    else if (finding.reviewed) failures.push(problem);
-    else warnings.push(repositoryOnly(problem));
+    else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
+    else failures.push(finding.reviewed ? problem : unchecked(problem));
   }
   return { failures, warnings, notes };
 }
 
 function repositoryOnly(problem: string): string {
   return `${problem}; only the package's own repository reports it, which doesn't fail code that didn't change`;
+}
+
+function unchecked(problem: string): string {
+  return `${problem}; whether a reviewed source reports it too couldn't be determined, so it fails like one that does`;
 }
 
 export function describe(finding: Finding): string {

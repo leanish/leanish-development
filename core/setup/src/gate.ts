@@ -66,6 +66,26 @@ async function checkOrphanBranch(api: GitHubApi, root: string, base: string, hea
   return commits.length > 0;
 }
 
+interface FileChange { readonly path: string; readonly old: Contents | undefined; readonly text: string }
+
+/** What the adoption changes in the files at `ref`, and the changes left out until the person confirms them. */
+async function plannedChanges(api: GitHubApi, options: GateOptions, release: InstalledRelease, base: string, ref: string): Promise<{ readonly changes: ReadonlyArray<FileChange>; readonly unconfirmed: ReadonlyArray<SetupResult> }> {
+  const changes: FileChange[] = [];
+  const unconfirmed: SetupResult[] = [];
+  const prior = await contents(api, options.repo, WORKFLOW, ref);
+  const workflow = gateWorkflow(prior?.text, release, base, options.java);
+  if (prior?.text !== workflow) changes.push({ path: WORKFLOW, old: prior, text: workflow });
+  for (const path of [".github/dependabot.yml", ".github/dependabot.yaml"]) {
+    const file = await contents(api, options.repo, path, ref);
+    if (file === undefined) continue;
+    const disabled = stopVersionUpdates(file.text);
+    if (disabled === file.text) continue;
+    if (options.confirmSettings) changes.push({ path, old: file, text: disabled });
+    else unconfirmed.push(result("gate", "dependabot-version-prs", "needs-confirmation", "Disable Dependabot version PRs through the adoption PR", { path }));
+  }
+  return { changes, unconfirmed };
+}
+
 /** The only gate writer: selected repository only, guarded branch/file updates, no merge operation. */
 export async function adoptGate(
   options: GateOptions,
@@ -114,19 +134,8 @@ export async function adoptGate(
     recovered = await checkOrphanBranch(api, root, baseHead, head, login);
   }
   const ref = head === undefined ? base : branch;
-  const changes: Array<{ path: string; old: Contents | undefined; text: string }> = [];
-  const prior = await contents(api, repo, WORKFLOW, ref);
-  const workflow = gateWorkflow(prior?.text, release, base, options.java);
-  if (prior?.text !== workflow) changes.push({ path: WORKFLOW, old: prior, text: workflow });
-  const results: SetupResult[] = [];
-  for (const path of [".github/dependabot.yml", ".github/dependabot.yaml"]) {
-    const file = await contents(api, repo, path, ref);
-    if (file === undefined) continue;
-    const disabled = stopVersionUpdates(file.text);
-    if (disabled === file.text) continue;
-    if (!options.confirmSettings) results.push(result("gate", "dependabot-version-prs", "needs-confirmation", "Disable Dependabot version PRs through the adoption PR", { path }));
-    else changes.push({ path, old: file, text: disabled });
-  }
+  const { changes, unconfirmed } = await plannedChanges(api, options, release, base, ref);
+  const results = [...unconfirmed];
   if (changes.length > 0) {
     if (head === undefined) {
       const baseHead = await branchHead(api, root, base);
@@ -146,7 +155,7 @@ export async function adoptGate(
   if (published === undefined && (changes.length > 0 || recovered)) {
     if (await branchHead(api, root, branch) !== head) throw new Error("Adoption branch moved; refusing a stale PR");
     published = object(await required(api, "POST", `${root}/pulls`, {
-    title: "enable dependency gate", head: branch, base, body: `${PR_MARKER}\nEnable the gate pinned to ${release.tag} (${release.sha}).\nReview checks and settings before merging. This installer never merges.`,
+      title: "enable dependency gate", head: branch, base, body: `${PR_MARKER}\nEnable the gate pinned to ${release.tag} (${release.sha}).\nReview checks and settings before merging. This installer never merges.`,
     }));
   }
   results.unshift(result("gate", "workflow", changes.length > 0 || (pr === undefined && published !== undefined) ? "changed" : "already-done", published === undefined ? "Gate caller already present on the default branch" : "Adoption PR ready; merge only when explicitly requested", {

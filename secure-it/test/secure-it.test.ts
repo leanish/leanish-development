@@ -16,12 +16,13 @@ import type { HeldVersion } from "@leanish/gate/release-age";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { gradleResolutionProblems, type GradleInventory } from "@leanish/gate/gradle";
 import type { AdvisoryEvidence } from "@leanish/gate/advisory-evidence";
-import { securityCandidates, type SecurityFix } from "@leanish/gate/candidates";
+import { securityCandidates, type SecurityFix } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
 import { FLOORS_PATH, parseFloors } from "@leanish/gate/floors";
 import { selectRemovals, withoutFloorRecords } from "../src/floor-removal.ts";
 import type { Tree } from "@leanish/gate/tree";
-import { assertAgentWorkspace, type ToolRunContext } from "@leanish/tool-runtime/command";
+import { assertAgentWorkspace } from "@leanish/tool-runtime/agent-workspace";
+import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { retargetRepository } from "@leanish/tool-runtime/test/retarget-repository";
 import { readScanState, readSettings, runCompare, type GateEnvironment } from "@leanish/gate/gate";
 import { ISSUE_LABEL, recordOf } from "../src/issue-text.ts";
@@ -34,13 +35,13 @@ import { earlyDecisions, reviewDisposition, reviewExecution } from "../src/issue
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
 import { archive, manifest, serving } from "@leanish/gate/test/tarballs";
 import { parseToolConfig } from "@leanish/tool-runtime/config";
-import { branchFor, stateOf, verifiedStateOf, withMarker } from "@leanish/tool-runtime/own-pr";
+import { branchFor, stateOf, verifiedStateOf } from "@leanish/tool-runtime/own-pr";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
 import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, ownPr, PUSHED_SHA, marked, RED, SIGNED, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
 import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 import { cooldownWarning, planOf, planSection, withPlanSection } from "../src/plan-block.ts";
 import { EVIDENCE_DIFFERS, EVIDENCE_LEFT_OUT } from "../src/advisory-notice.ts";
-import { type ChangePlan, planFor } from "../src/plan.ts";
+import { planFor } from "../src/plan.ts";
 import { referencePlan, verifyPlan, type VerifyInputs } from "../src/verify.ts";
 import { referenceProblems } from "@leanish/tool-runtime/gradle-reference";
 import { computedNpmProblems } from "@leanish/tool-runtime/npm-file-checks";
@@ -49,7 +50,8 @@ import { requiredNpmPlan } from "../src/npm-required-plan.ts";
 import { environment, OLD, postcss, securityBatch } from "@leanish/gate/test/required-fixture";
 import { preservedFloors } from "../src/floor-checks.ts";
 import type { ScanState } from "@leanish/gate/gate";
-import { defaultDeps, type ExecutionTarget, RULES, type SecureItDeps, secureIt } from "../src/secure-it.ts";
+import { type ExecutionTarget, RULES, type SecureItDeps } from "../src/execution.ts";
+import { defaultDeps, secureIt } from "../src/secure-it.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
 const ISSUE_WRITER = writerFor("leanish/widget");
@@ -256,7 +258,7 @@ function requirement(name: string, version: string, rootName: string, rootVersio
 }
 
 async function batchPr(fixes: SecurityFix[], overrides: Partial<GitHubPullRequest> = {}): Promise<GitHubPullRequest> {
-  const plan = await planFor(fixes, { named: undefined, lockfiles: new Map([["package-lock.json", JSON.parse(LOCK)]]), gradle: undefined, tagCommit: async () => undefined });
+  const plan = await planFor(fixes, { named: undefined, lockfiles: new Map([["package-lock.json", JSON.parse(LOCK)]]), gradle: undefined, tagCommit: async () => "1".repeat(40) });
   return ownPr({ headRef: branchFor(RULES, new Date("2026-10-05T00:00:00Z"), plan.topic), body: marked(`Fixes security findings.\n\n${planSection(plan)}`, { head: HEAD_SHA, base: BASE_SHA, adaptations: 0 }), ...overrides });
 }
 
@@ -554,6 +556,14 @@ describe("secure-it run", () => {
     expect(recordOf(replacements[0]!.body, SEAL)).toMatchObject({ attempts: [] });
     expect(recordOf(replacements[0]!.body, SEAL)!.grant).toBeUndefined();
     expect([h.agentCalls, h.workspace.publications]).toEqual([[], []]);
+    // The PR names the issue that tracks its decision now, still signed as the tool's, and only once.
+    const pr = h.github.prs.get(7)!;
+    expect(trackedIssueOf(pr.body)).toBe(replacements[0]!.number);
+    expect(pr.body).not.toContain(`Tracks #${original}.`);
+    expect(verifiedStateOf({ ...SIGNED, rules: RULES, repo: REPO }, pr)).toEqual({ head: HEAD_SHA, base: BASE_SHA, adaptations: 0 });
+    h.github.calls.length = 0;
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
+    expect(h.github.calls.filter((call) => call.startsWith("updatePullRequest"))).toEqual([]);
   });
 
   it("publishes beside a human-pushed draft once a reference closed its issue, as for any fix that draft can't carry", async () => {
@@ -1191,6 +1201,44 @@ describe("secure-it run", () => {
       } };
       expect(await secureIt(deps).run(h.context)).toMatchObject({ outcome: "deferred", reason: "verification found young versions its issue #1 doesn't allow: g:transitive@2.0.1" });
       expect(h.agentCalls).toHaveLength(1);
+    });
+
+    it("prepares the npm files once per attempt, even when the plan needs none, and verifies with that attempt's", async () => {
+      const h = harness();
+      const prepared: Array<ReadonlyMap<string, string>> = [];
+      const verified: Array<VerifyInputs["npmFiles"]> = [];
+      const deps = { ...h.deps,
+        materializeNpm: async () => {
+          const files = new Map<string, string>();
+          prepared.push(files);
+          return files;
+        },
+        verify: async (inputs: VerifyInputs) => {
+          verified.push(inputs.npmFiles);
+          return verified.length === 1 ? ["vite at node_modules/vite is 8.3.2, not 8.3.3"] : [];
+        } };
+      expect(await secureIt(deps).run(h.context)).toMatchObject({ outcome: "published" });
+      expect(prepared).toHaveLength(2);
+      expect(verified).toHaveLength(2);
+      expect(verified[0]).toBe(prepared[0]);
+      expect(verified[1]).toBe(prepared[1]);
+    });
+
+    it("forgets the cooldown a second verification reported before throwing, keeping the first refusal", async () => {
+      const h = harness();
+      const held = { ecosystem: "Maven" as const, name: "g:transitive", version: "2.0.1", replaced: ["2.0.0"], published: "2026-10-06T00:00:00Z", eligibleAt: "2026-10-13T00:00:00Z", justification: "unjustified" as const };
+      let verifications = 0;
+      const deps = { ...h.deps, gate: async () => scanned(OLD), scan: readScanState, verify: async (inputs: VerifyInputs) => {
+        if (++verifications === 1) return ["vite at node_modules/vite is 8.3.2, not 8.3.3"];
+        inputs.cooldown?.({ evaluated: true, releaseAgeDays: 7, held: [held] });
+        throw new Error("the comparison crashed");
+      } };
+      expect(await secureIt(deps).run(h.context)).toMatchObject({
+        outcome: "verification-failed", rejected: ["vite at node_modules/vite is 8.3.2, not 8.3.3"],
+        problems: ["vite at node_modules/vite is 8.3.2, not 8.3.3", "asked again with that refusal, the attempt failed: the comparison crashed"],
+      });
+      expect(verifications).toBe(2);
+      expect(h.github.calls.some((call) => call.startsWith("createPullRequest"))).toBe(false);
     });
 
     it("keeps a decision's issue open, and the run's issues synced, when that unit can't be planned this run", async () => {
@@ -1921,6 +1969,19 @@ describe("secure-it review", () => {
     expect(h.agentCalls[0]?.input["npmAgeExclusions"]).toEqual(["left-pad", "vite"]);
   });
 
+  it("keeps a PR's own title and text when the agent only resolves the same plan's conflicts", async () => {
+    const pr = await vitePr({ title: "moving vite, as a person titled it" });
+    const h = harness({ prs: [pr], baseSha: NEW_BASE, answer: { ...APPLIED, publication: { title: "another title", body: "Another text.", commitMessage: "another" } } });
+    await track(h);
+    h.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
+    h.workspace.setPrepareConflict("secure-it/2026-10-05-security");
+    expect(await secureIt(h.deps).review(h.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "rebased" }] });
+    const updated = h.github.prs.get(7)!;
+    expect(updated.title).toBe("moving vite, as a person titled it");
+    expect(updated.body).toContain("Fixes security findings.");
+    expect(updated.body).not.toContain("Another text.");
+  });
+
   it("reviews only a major's package and retires it when only non-major work remains", async () => {
     const major = vite({ to: { version: "9.0.1", line: "9", aged: true, major: true, blockers: [] } });
     const h = harness({ prs: [await vitePr({}, major)], baseSha: NEW_BASE, fixes: [major, leftPad()] });
@@ -2403,7 +2464,7 @@ describe("the cooldown hold", () => {
    * `pr` as a take-early attempt published it: tracking its issue, which records the label, the reason and the attempt
    * this PR runs, so review goes on with it while its versions are young.
    */
-  async function early(h: Harness, pr: GitHubPullRequest, granted?: Array<{ ecosystem: "npm" | "Maven"; name: string; version: string; eligibleAt: string }>): Promise<GitHubPullRequest> {
+  async function early(h: Harness, pr: GitHubPullRequest, granted?: Array<{ ecosystem: "npm" | "Maven" | "GitHub Actions"; name: string; version: string; eligibleAt: string }>): Promise<GitHubPullRequest> {
     const issues = h.context.issues as FakeIssues;
     const plan = planOf(pr.body)!;
     const young = granted ?? (plan.cooldown ?? []).map(({ ecosystem, name, version, eligibleAt }) => ({ ecosystem, name, version, eligibleAt }));

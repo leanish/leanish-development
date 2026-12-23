@@ -294,6 +294,12 @@ describe("signed issue records", () => {
     expect(recordOf(signed.replace(sig, recordSignature(key, "issue-record", payload)), SEAL)).toEqual(record);
   });
 
+  it("reads a signed record with a field this version doesn't have, and leaves the field out", () => {
+    const withExtra = { ...record, acknowledged: "CE_kwDO1" };
+    const body = ISSUE_WRITER.render(assessment, withExtra, record.openedAt).body;
+    expect(recordOf(body, SEAL)).toEqual(record);
+  });
+
   it("refuses a missing, malformed or repeated signature", () => {
     const line = `<!-- leanish:record-sig ${sig} -->`;
     expect(recordOf(signed.replace(line, ""), SEAL)).toBeUndefined();

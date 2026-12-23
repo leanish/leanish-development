@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { SECTION_LIMIT } from "@leanish/tool-runtime/plan-blocks";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
 
 import { cell, changeRows } from "../src/change-rows.ts";
 import { changesBetween, type CopyChange } from "../src/npm-compute.ts";
-import { NpmGraph } from "../src/npm-graph.ts";
 import { planDigest, planFor, planOf, planSection } from "../src/plan.ts";
 import { provenRehoists, rehoistKey } from "../src/rehoists.ts";
 import { routineUnit } from "../src/units.ts";

@@ -33,7 +33,7 @@ function lockfile(path: string, entries: Record<string, object>): NpmLockfile {
 }
 
 function finding(name: string, version: string, advisory: string, locations: string[], extra: Partial<Finding> = {}): Finding {
-  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, summary: undefined, severity: "HIGH", locations, ...extra };
+  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, repositoryOnly: false, summary: undefined, severity: "HIGH", locations, ...extra };
 }
 
 describe("splitting bundled findings off to their carriers", () => {
@@ -99,7 +99,7 @@ describe("deciding a carrier move", () => {
   };
 
   it("picks the carrier version whose bundle drops the target, and says what it ships", async () => {
-    // Identity is judged by the caller, against every copy the unit replaces (`withUnitIdentity` in candidates.ts).
+    // Identity is judged by the caller, against every copy the unit replaces (`withUnitIdentity` in security-candidates.ts).
     expect(await decideCarrier(group("5.0.9"), [], false, context())).toEqual({
       from: "1.0.0",
       locations: ["node_modules/carrier"],

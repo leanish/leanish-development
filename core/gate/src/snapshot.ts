@@ -15,6 +15,11 @@ export interface Advisory {
   /** `id` plus every alias the source lists. */
   readonly ids: ReadonlyArray<string>;
   readonly source: AdvisorySource;
+  /**
+   * On a repository record, why the reviewed sources couldn't say whether they report it for this version too: a lookup
+   * that failed, which another run may settle, or a record whose ranges don't tell. Absent when they answered.
+   */
+  readonly reviewGap?: "lookup-failed" | "undecided";
   readonly malicious: boolean;
   readonly summary: string | undefined;
   readonly severity: string | undefined;

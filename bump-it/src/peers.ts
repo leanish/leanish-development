@@ -3,7 +3,7 @@ import { dirname } from "node:path";
 
 import { directDependencies } from "@leanish/gate/npm-lock";
 import type { NpmPeerPlanner, PeerMove } from "@leanish/gate/npm-peers";
-import type { NpmDeclaration } from "@leanish/gate/candidates";
+import type { NpmDeclaration } from "@leanish/gate/bump-candidates";
 
 import type { DirectMove, Unit } from "./units.ts";
 

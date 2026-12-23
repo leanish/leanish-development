@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { componentsBelow, configure, configPath, readInstallation, type ConfigureOptions } from "../src/configuration.ts";
-import { descriptor, type Tool } from "../src/tools.ts";
+import { descriptor } from "../src/tools.ts";
 
 let home: string;
 const options: ConfigureOptions = { tool: "bump-it", owner: "acme", repos: ["acme/one"], agent: "codex", name: "Dev", email: "dev@example.com" };

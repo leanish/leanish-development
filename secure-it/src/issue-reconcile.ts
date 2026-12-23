@@ -37,8 +37,6 @@ export interface TrackedIssue {
    * only for an issue the tool has no closing of its own to account for; false for every other.
    */
   readonly closedByPerson: boolean;
-  /** The id of that closing, read along with `closedByPerson` (`LatestClosing.id`): what a run's comment on it answers. */
-  readonly closing?: string;
   /** Its labels, where known: a duplicate a person labelled `take-early` is theirs to settle. */
   readonly labels?: ReadonlyArray<string>;
 }
@@ -116,134 +114,165 @@ function standingOf(issue: TrackedIssue): Standing {
  * are any, which could duplicate one of them; updates and closings of the readable ones go on.
  */
 export function reconcile(assessment: Assessment, issues: ReadonlyArray<TrackedIssue>, writer: IssueWriter, unreadable: ReadonlyArray<number> = []): Reconciliation {
-  const operations: IssueOperation[] = [];
   const notes: string[] = unreadable.map((number) => `#${number}: its record can't be read; secure-it creates no issue until it can (restore the record secure-it last wrote there, or close the issue)`);
   // What's still there: the subjects' findings.
   const present = assessment.subjects.flatMap((subject) => subject.findings.map(keyOf));
   // Every issue, open or closed, learns the aliases its findings have now, so one that later drops an id it had still
   // matches them. A complete assessment then ends the episode of every tracked finding it no longer has.
   const records = new Map(issues.map((issue) => [issue.number, withAbsences(withAliases(issue.record, present), present, assessment)]));
-  const recordOf = (issue: TrackedIssue) => records.get(issue.number)!;
-
   const bySubject = new Map<string, TrackedIssue[]>();
   for (const issue of issues) {
     if (standingOf(issue) !== "current") continue;
     const id = subjectId(issue.record.subject);
     bySubject.set(id, [...bySubject.get(id) ?? [], issue].sort((a, b) => a.number - b.number));
   }
-  const dismissed = issues.filter((issue) => standingOf(issue) === "dismissed");
   const wanted = new Map(assessment.subjects.map((subject) => [subjectId(subject.subject), subject]));
+  const round: Round = { assessment, writer, wanted, bySubject, records, notes };
 
-  // Phase 1: every subject has its current instance, up to date.
-  // Each subject's current issue, as read.
+  // First every subject gets its current instance, up to date; then what's left over is settled against those.
+  const instances = currentInstances(round, issues.filter((issue) => standingOf(issue) === "dismissed"), unreadable.length > 0);
+  const settled = issues.flatMap((issue) => isolated(notes, `#${issue.number}`, () => settledIssue(round, instances, issue)));
+  return { operations: [...instances.operations, ...settled], notes };
+}
+
+/** What both phases of one `reconcile` call work from. */
+interface Round {
+  readonly assessment: Assessment;
+  readonly writer: IssueWriter;
+  /** The assessment's subjects, by id. */
+  readonly wanted: ReadonlyMap<string, SubjectAssessment>;
+  /** Each subject's open issues, the lowest number first: that one is its current instance, any other a duplicate. */
+  readonly bySubject: ReadonlyMap<string, ReadonlyArray<TrackedIssue>>;
+  /** Each issue's record as this round leaves it; `currentInstances` adds the findings an instance's new text shows. */
+  readonly records: Map<number, IssueRecord>;
+  readonly notes: string[];
+}
+
+/** The subjects' instances once `operations` run. */
+interface Instances {
+  readonly operations: ReadonlyArray<IssueOperation>;
+  /** Whether any of them creates an issue: a successor may still be on its way. */
+  readonly creating: boolean;
+  /** Each subject's current issue, as read: a subject without one is being created, dismissed or couldn't be written. */
+  readonly bySubject: ReadonlyMap<string, TrackedIssue>;
+  /** Subjects without an issue because a person dismissed every finding they have. */
+  readonly dismissed: ReadonlySet<string>;
+}
+
+/** Phase 1: every subject has its current instance, up to date. */
+function currentInstances({ assessment, writer, wanted, bySubject, records, notes }: Round, dismissals: ReadonlyArray<TrackedIssue>, anyUnreadable: boolean): Instances {
   const instances = new Map<string, TrackedIssue>();
-  const coveredByDismissal = new Set<string>();
-  for (const [id, subject] of wanted) {
+  const dismissed = new Set<string>();
+  const operations = [...wanted].flatMap(([id, subject]) => {
     const current = bySubject.get(id)?.[0];
     if (current !== undefined) instances.set(id, current);
     // One subject's text failing (a decision too large to show whole) is noted and leaves the others going.
-    isolated(notes, current === undefined ? `${id}` : `#${current.number}`, () => {
+    return isolated(notes, current === undefined ? id : `#${current.number}`, (): IssueOperation | undefined => {
       if (current !== undefined) {
         // The record keeps every finding the issue has shown: its successors, closing and dismissal go by all of them.
         // It takes them only along with a text that shows them: a render that fails leaves the record as it was.
-        const record = withFindings(recordOf(current), subject.findings);
+        const record = withFindings(records.get(current.number)!, subject.findings);
         const { body } = writer.render(subject, withShown(record, subject, assessment.at), assessment.sha);
         records.set(current.number, record);
-        if (body !== current.body) operations.push({ kind: "update", number: current.number, body });
-        return;
+        return body === current.body ? undefined : { kind: "update", number: current.number, body };
       }
       // A subject without findings has nothing a dismissal could cover.
-      if (subject.findings.length > 0 && subject.findings.every((finding) => isDismissed(finding, dismissed, recordOf))) {
-        coveredByDismissal.add(id);
-        return;
+      if (subject.findings.length > 0 && subject.findings.every((finding) => isDismissed(finding, dismissals, records))) {
+        dismissed.add(id);
+        return undefined;
       }
-      if (unreadable.length > 0) return;
+      if (anyUnreadable) return undefined;
       const record = withShown({ version: 1, subject: subject.subject, openedAt: assessment.sha, findings: subject.findings.map(keyOf), absences: [], attempts: [] }, subject, assessment.at);
       const text = writer.render(subject, record, assessment.sha);
-      operations.push({ kind: "create", subject: id, title: text.title, body: text.body });
+      return { kind: "create", subject: id, title: text.title, body: text.body };
     });
-  }
+  });
+  return { operations, creating: operations.some((operation) => operation.kind === "create"), bySubject: instances, dismissed };
+}
 
-  // Phase 2, once phase 1 created everything: an issue whose subject is gone closes after its successors exist.
-  const creating = operations.some((operation) => operation.kind === "create");
-  for (const issue of issues) {
-    // One issue's body failing (a person rewrote it past reading) is noted and leaves the others going.
-    isolated(notes, `#${issue.number}`, () => {
-      const standing = standingOf(issue);
-      const id = subjectId(issue.record.subject);
-      const record = recordOf(issue);
-      if (standing === "closed-by-tool" || standing === "closed-without-decision" || standing === "dismissed" || standing === "reopened") {
-        if (record !== issue.record) operations.push({ kind: "update", number: issue.number, body: writer.withRecord(issue.body, record) });
-        // Its pending closing stays recorded: no grant on it ever counts again (`grantOf`), and its subject has a new issue.
-        if (standing === "reopened") notes.push(`#${issue.number}: a person reopened it after secure-it closed it; it stays open, retired`);
-        return;
-      }
-      if (standing === "closing") {
-        // A closing interrupted after its record was written: finish it as decided then.
-        const pending = record.pendingClose!;
-        operations.push(closing(issue, record, writer, pending.reason, pending.successors, pending.at));
-        return;
-      }
-      if (wanted.has(id)) {
-        // A duplicate instance (a create retried after its answer was lost, or one a lagging listing hid): the
-        // lowest-numbered one carries on. A complete assessment closes the others. An incomplete one (a repository
-        // with a lasting gap is never complete) closes one only when the survivor was opened for every finding it was,
-        // so no finding leaves tracking unseen. Neither closes one a person labelled `take-early` or one running an
-        // early attempt: a grant is a person's and never moves to another issue, so while two stay open the decision
-        // executes through neither (`issueDisposition`) until a person closes one.
-        const first = bySubject.get(id)![0]!;
-        if (first === issue) return;
-        const authorized = hasLabel(issue.labels ?? [], TAKE_EARLY_LABEL) || record.attempts.some((attempt) => attempt.outcome === undefined);
-        // Covered as GitHub shows the survivor, not by an update this round only schedules (sync may skip it).
-        const covered = record.findings.every((finding) => first.record.findings.some((kept) => sameFinding(finding, kept)));
-        if (authorized) notes.push(`#${issue.number}: duplicates #${first.number} but carries an authorization; a person closes one of them`);
-        else if (assessment.complete || covered) operations.push(closing(issue, record, writer, "superseded", [first.number], assessment.sha));
-        return;
-      }
-      if (!assessment.complete) {
-        notes.push(`#${issue.number}: its subject is gone, but the assessment is incomplete; it stays open`);
-        // Open, it mustn't keep promising what this run didn't confirm (a PR on the next run, a way to take it early):
-        // it says the run couldn't assess it, with the findings this run did see. Its record stays as it is: no closing,
-        // no absence, no attempt or grant settled because of this text.
-        const seen = [...new Map(assessment.subjects.flatMap((subject) => subject.findings)
-          .filter((finding) => record.findings.some((tracked) => sameFinding(tracked, finding)))
-          .map((finding) => [JSON.stringify(keyOf(finding)), finding])).values()];
-        const { body } = writer.render({ subject: record.subject, findings: seen, status: { kind: "blocked", reason: "unassessed", detail: notConfirmed(record, seen.length > 0) } }, record, assessment.sha);
-        if (body !== issue.body) operations.push({ kind: "update", number: issue.number, body });
-        return;
-      }
-      const successors = successorsOf(record, assessment.subjects);
-      if (successors.length === 0) {
-        operations.push(closing(issue, record, writer, "resolved", [], assessment.sha));
-        return;
-      }
-      if (creating) {
-        notes.push(`#${issue.number}: closes once its successors exist`);
-        return;
-      }
-      // A successor a dismissal covers has no issue and needs none: it doesn't hold this one open.
-      if (successors.some((successor) => !instances.has(successor) && !coveredByDismissal.has(successor))) {
-        notes.push(`#${issue.number}: a successor has no issue yet`);
-        return;
-      }
-      // A successor counts once GitHub shows it tracking the findings that moved there: its record as read, never an
-      // update this round only schedules (sync skips one whose issue a person changed meanwhile, and a text that can't
-      // be written schedules none). The closing then waits for a round that reads that update back.
-      const unshown = successors.flatMap((successor) => {
-        const current = instances.get(successor);
-        if (current === undefined) return [];
-        const moved = record.findings.filter((tracked) => wanted.get(successor)!.findings.some((finding) => sameFinding(tracked, finding)));
-        return moved.every((tracked) => current.record.findings.some((shown) => sameFinding(tracked, shown))) ? [] : [current.number];
-      });
-      if (unshown.length > 0) {
-        notes.push(`#${issue.number}: closes once ${unshown.map((number) => `#${number}`).join(", ")} shows its findings`);
-        return;
-      }
-      const numbers = [...new Set(successors.flatMap((successor) => instances.get(successor)?.number ?? []))].sort((a, b) => a - b);
-      operations.push(closing(issue, record, writer, "superseded", numbers, assessment.sha));
-    });
+/** Phase 2: what's left to do with `issue` once every subject has its instance; a current instance needs nothing more. */
+function settledIssue(round: Round, instances: Instances, issue: TrackedIssue): IssueOperation | undefined {
+  const { assessment, writer, wanted, notes } = round;
+  const record = round.records.get(issue.number)!;
+  const standing = standingOf(issue);
+  if (standing === "closed-by-tool" || standing === "closed-without-decision" || standing === "dismissed" || standing === "reopened") {
+    // Its pending closing stays recorded: no grant on it ever counts again (`grantOf`), and its subject has a new issue.
+    const body = record === issue.record ? undefined : writer.withRecord(issue.body, record);
+    if (standing === "reopened") notes.push(`#${issue.number}: a person reopened it after secure-it closed it; it stays open, retired`);
+    return body === undefined ? undefined : { kind: "update", number: issue.number, body };
   }
-  return { operations, notes };
+  if (standing === "closing") {
+    // A closing interrupted after its record was written: finish it as decided then.
+    const pending = record.pendingClose!;
+    return closing(issue, record, writer, pending.reason, pending.successors, pending.at);
+  }
+  if (wanted.has(subjectId(issue.record.subject))) return settledDuplicate(round, issue, record);
+  if (!assessment.complete) return unconfirmed(round, issue, record);
+  const successors = successorsOf(record, assessment.subjects);
+  if (successors.length === 0) return closing(issue, record, writer, "resolved", [], assessment.sha);
+  return superseded(round, instances, issue, record, successors);
+}
+
+/**
+ * A duplicate instance (a create retried after its answer was lost, or one a lagging listing hid): the
+ * lowest-numbered one carries on. A complete assessment closes the others. An incomplete one (a repository
+ * with a lasting gap is never complete) closes one only when the survivor was opened for every finding it was,
+ * so no finding leaves tracking unseen. Neither closes one a person labelled `take-early` or one running an
+ * early attempt: a grant is a person's and never moves to another issue, so while two stay open the decision
+ * executes through neither (`issueDisposition`) until a person closes one.
+ */
+function settledDuplicate({ assessment, writer, bySubject, notes }: Round, issue: TrackedIssue, record: IssueRecord): IssueOperation | undefined {
+  const first = bySubject.get(subjectId(issue.record.subject))![0]!;
+  if (first === issue) return undefined;
+  if (hasLabel(issue.labels ?? [], TAKE_EARLY_LABEL) || record.attempts.some((attempt) => attempt.outcome === undefined)) {
+    notes.push(`#${issue.number}: duplicates #${first.number} but carries an authorization; a person closes one of them`);
+    return undefined;
+  }
+  // Covered as GitHub shows the survivor, not by an update this round only schedules (sync may skip it).
+  const covered = record.findings.every((finding) => first.record.findings.some((kept) => sameFinding(finding, kept)));
+  return assessment.complete || covered ? closing(issue, record, writer, "superseded", [first.number], assessment.sha) : undefined;
+}
+
+/**
+ * An issue whose subject an incomplete assessment no longer finds. Open, it mustn't keep promising what this run didn't
+ * confirm (a PR on the next run, a way to take it early): it says the run couldn't assess it, with the findings this run
+ * did see. Its record stays as it is: no closing, no absence, no attempt or grant settled because of this text.
+ */
+function unconfirmed({ assessment, writer, notes }: Round, issue: TrackedIssue, record: IssueRecord): IssueOperation | undefined {
+  notes.push(`#${issue.number}: its subject is gone, but the assessment is incomplete; it stays open`);
+  const seen = [...new Map(assessment.subjects.flatMap((subject) => subject.findings)
+    .filter((finding) => record.findings.some((tracked) => sameFinding(tracked, finding)))
+    .map((finding) => [JSON.stringify(keyOf(finding)), finding])).values()];
+  const { body } = writer.render({ subject: record.subject, findings: seen, status: { kind: "blocked", reason: "unassessed", detail: notConfirmed(record, seen.length > 0) } }, record, assessment.sha);
+  return body === issue.body ? undefined : { kind: "update", number: issue.number, body };
+}
+
+/** Closes an issue whose findings moved to `successors`, once GitHub shows every one of them tracking what moved there. */
+function superseded({ assessment, writer, wanted, notes }: Round, instances: Instances, issue: TrackedIssue, record: IssueRecord, successors: ReadonlyArray<string>): IssueOperation | undefined {
+  if (instances.creating) {
+    notes.push(`#${issue.number}: closes once its successors exist`);
+    return undefined;
+  }
+  // A successor a dismissal covers has no issue and needs none: it doesn't hold this one open.
+  if (successors.some((successor) => !instances.bySubject.has(successor) && !instances.dismissed.has(successor))) {
+    notes.push(`#${issue.number}: a successor has no issue yet`);
+    return undefined;
+  }
+  // A successor counts once GitHub shows it tracking the findings that moved there: its record as read, never an
+  // update this round only schedules (sync skips one whose issue a person changed meanwhile, and a text that can't
+  // be written schedules none). The closing then waits for a round that reads that update back.
+  const unshown = successors.flatMap((successor) => {
+    const current = instances.bySubject.get(successor);
+    if (current === undefined) return [];
+    const moved = wanted.get(successor)!.findings.filter((finding) => record.findings.some((tracked) => sameFinding(tracked, finding)));
+    return moved.every((finding) => current.record.findings.some((shown) => sameFinding(finding, shown))) ? [] : [current.number];
+  });
+  if (unshown.length > 0) {
+    notes.push(`#${issue.number}: closes once ${unshown.map((number) => `#${number}`).join(", ")} shows its findings`);
+    return undefined;
+  }
+  const numbers = [...new Set(successors.flatMap((successor) => instances.bySubject.get(successor)?.number ?? []))].sort((a, b) => a - b);
+  return closing(issue, record, writer, "superseded", numbers, assessment.sha);
 }
 
 /**
@@ -258,12 +287,14 @@ function notConfirmed(record: IssueRecord, seenAny: boolean): string {
   return `this run's assessment is incomplete and ${what}${tracked}. This issue stays open until an assessment settles it`;
 }
 
-/** Runs `step`, turning a failure into a note about `what`: one subject or issue never stops the others. */
-function isolated(notes: string[], what: string, step: () => void): void {
+/** The operation `step` finds, if any, turning a failure into a note about `what`: one subject or issue never stops the others. */
+function isolated(notes: string[], what: string, step: () => IssueOperation | undefined): IssueOperation[] {
   try {
-    step();
+    const operation = step();
+    return operation === undefined ? [] : [operation];
   } catch (error) {
     notes.push(`${what}: ${error instanceof Error ? error.message : String(error)}`);
+    return [];
   }
 }
 
@@ -278,9 +309,9 @@ function successorsOf(record: IssueRecord, subjects: ReadonlyArray<SubjectAssess
  * Whether a person dismissed `finding`: they closed an issue opened for it, and no complete assessment has seen it
  * absent since (its episode goes on). Overlapping ids count as the same finding, so a new alias doesn't undo it.
  */
-function isDismissed(finding: FindingKey, dismissed: ReadonlyArray<TrackedIssue>, recordOf: (issue: TrackedIssue) => IssueRecord): boolean {
+function isDismissed(finding: FindingKey, dismissed: ReadonlyArray<TrackedIssue>, records: ReadonlyMap<number, IssueRecord>): boolean {
   return dismissed.some((issue) => {
-    const record = recordOf(issue);
+    const record = records.get(issue.number)!;
     return record.findings.some((tracked) => sameFinding(tracked, finding)) && !record.absences.some((absence) => sameFinding(absence.finding, finding));
   });
 }

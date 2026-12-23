@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
-import { bumpCandidates, type BumpCandidates } from "@leanish/gate/candidates";
+import { bumpCandidates, type BumpCandidates } from "@leanish/gate/bump-candidates";
 import type { GateEnvironment, GradleInputs } from "@leanish/gate/gate";
 import { namingFailures } from "@leanish/gate/http";
 import { FileRepositoryAdvisoryCache } from "@leanish/tool-runtime/repository-advisory-cache";
@@ -14,11 +14,11 @@ import { type GradleInventories, sandboxedGradleInventories } from "@leanish/too
 import { ensureOsvScanner, verifyingRun } from "@leanish/tool-runtime/osv-scanner";
 import { sandboxWritable } from "@leanish/tool-runtime/sandboxed";
 import { publicationParent, revertToBase } from "@leanish/tool-runtime/reconcile";
+import { removeLocalFile, writeLocalFile } from "@leanish/tool-runtime/local-files";
 
 import { generateWrapper, readWrapperFiles, writeWrapperFiles, type WrapperArtifact } from "./wrapper-generation.ts";
 import type { DirectMove } from "./units.ts";
 import { gradleWrapperPlanner, type WrapperPlanner, WRAPPER_JAR, WRAPPER_FILES } from "./gradle-wrapper.ts";
-import { removeLocalFile, writeLocalFile } from "./files.ts";
 import type { NpmResult } from "./npm-compute.ts";
 import { computeOnBase } from "./npm-runtime.ts";
 import { filePriority, type MajorPriority } from "./priority.ts";

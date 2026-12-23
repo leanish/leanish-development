@@ -128,6 +128,12 @@ export function trackingContent<T extends { readonly title: string; readonly bod
   return { ...content, title: withoutClosingKeywords(content.title), commitMessage: withoutClosingKeywords(content.commitMessage), body: `${body}\n\nTracks #${issue}${early ? ", taken early" : ""}.` };
 }
 
+/** `body` with the line that says which issue an ordinary PR tracks naming `issue`, everything else as it was. */
+export function withTrackedIssue(body: string, issue: number): string {
+  const last = [...body.matchAll(/^Tracks #\d+\.$/gm)].at(-1);
+  return last === undefined ? body : `${body.slice(0, last.index)}Tracks #${issue}.${body.slice(last.index + last[0].length)}`;
+}
+
 /** The hidden marker a notice comment ends with, so each notice is posted once however often a run retries. */
 export const noticeMarker = (id: string): string => `<!-- leanish:notice ${id} -->`;
 
@@ -225,7 +231,7 @@ function essentialLines(assessment: SubjectAssessment, record: IssueRecord, deta
   const lines: string[] = [];
   switch (status.kind) {
     case "informational":
-      lines.push("**Reported only.** Only the package's own repository publishes these advisories: secure-it doesn't act on them until GitHub's advisory database or OSV does.");
+      lines.push("**Reported only.** No reviewed source (GitHub's advisory database or OSV) confirms these advisories for the installed versions: secure-it doesn't act on them until one does.");
       break;
     case "blocked": {
       const detail = shortenedDetail(status.detail, detailLimit);
@@ -313,7 +319,7 @@ function findingLines(findings: ReadonlyArray<ObservedFinding>): string[] {
   const rows = [...findings]
     .sort((a, b) => `${a.name}|${a.ids[0]}`.localeCompare(`${b.name}|${b.ids[0]}`))
     .map((finding) => {
-      const source = finding.malicious ? "malware" : finding.reviewed ? "reviewed" : "package repository only";
+      const source = finding.malicious ? "malware" : finding.reviewed ? "reviewed" : "not confirmed by a reviewed source";
       return `| ${literal(finding.name, { table: true })} | ${literal(finding.ids.join(", "), { table: true })} | ${literal(finding.versions.join(", "), { table: true })} | ${source} | ${literal(finding.severity ?? "unknown", { table: true })} |`;
     });
   return ["| Package | Advisory | Installed | Source | Severity |", "| --- | --- | --- | --- | --- |", ...rows];

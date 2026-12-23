@@ -5,22 +5,22 @@
  * Any exclusions require npm >= 11.17.0.
  * Routine and major-induced Node types must fit the base tree's lowest supported runtime.
  */
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import semver from "semver";
 
-import type { NpmDeclaration } from "@leanish/gate/candidates";
+import type { NpmDeclaration } from "@leanish/gate/bump-candidates";
 import { type NodeRuntime, nodeRuntime, nodeTypeProblem, nodeTypeVersions } from "@leanish/gate/node-runtime";
 import { NPM_REGISTRY } from "@leanish/gate/npm-lock";
 import { manifestPath, resolveExact } from "@leanish/tool-runtime/npm-exact";
 import { workingTree } from "@leanish/gate/tree";
 
-import { assertLocalFile } from "./files.ts";
 import { withSpec } from "@leanish/tool-runtime/manifest-spec";
-import { type Copy, NpmGraph, rangeOf, rewriteSpec } from "./npm-graph.ts";
+import { assertLocalFile } from "@leanish/tool-runtime/local-files";
+import { type Copy, NpmGraph, rangeOf, rewriteSpec } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { type OverrideFloors, type OverrideRaise, raiseOverrides } from "./npm-override-raise.ts";
-import { repositoryOverrides } from "./npm-overrides.ts";
 import { retentionManifests } from "./npm-pins.ts";
 import { type Decision, decideTargets, meetsReleaseAge, type TargetSources } from "./npm-targets.ts";
 import { npmWindowFor, requireNpmExcludes } from "./npm-window.ts";
@@ -81,6 +81,19 @@ const SPLIT_NOTES_LIMIT = 2_000;
 
 type Manifest = Record<string, unknown>;
 
+/**
+ * The locked copies a routine keeps because npm's age exclusion covers their whole name, and what each pass learned
+ * about them. Paths are the lockfile's.
+ */
+interface Retention {
+  /** Each kept copy, as locked in the base. */
+  readonly locked: ReadonlyMap<string, Copy>;
+  /** Aged replacements accepted for copies that couldn't be pinned, kept once a later graph makes them pinnable. */
+  readonly accepted: Map<string, string>;
+  /** Copies the last pass couldn't pin: their current version is checked instead. */
+  unpinned: ReadonlySet<string>;
+}
+
 export async function computeNpm(inputs: NpmInputs): Promise<NpmResult> {
   const files = new Map<string, string>();
   const changes: CopyChange[] = [];
@@ -128,21 +141,8 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
   const at = (path: string) => join(inputs.dir, root, path);
   const repoPath = (path: string) => (root === "" ? path : `${root}/${path}`);
   const baseLock = inputs.baseLocks.get(lockfile)!;
-  if (basename(lockfile) === "package-lock.json") {
-    try {
-      await lstat(at("npm-shrinkwrap.json"));
-      throw new Error(`${lockfile} is shadowed by npm-shrinkwrap.json; configure the shrinkwrap instead`);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-        throw err;
-      }
-    }
-  }
+  await assertUsableLockfile(inputs.dir, lockfile);
   const lockName = basename(lockfile);
-  if (!["package-lock.json", "npm-shrinkwrap.json"].includes(lockName)) {
-    throw new Error(`unsupported npm lockfile: ${lockfile}`);
-  }
-  await assertLocalFile(inputs.dir, lockfile);
   const baseGraph = new NpmGraph(baseLock);
   const lockText = await readFile(at(lockName), "utf8");
 
@@ -186,19 +186,21 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
   // fail on its young dependencies) before decisions run. Keep every non-bundled locked
   // transitive copy of an automatically exempted name, including aged copies sharing
   // that name. Bundles cannot be pinned independently: they follow their carrier.
-  const retained = new Map(baseGraph.copies()
-    .filter((copy) => inputs.kind === "routine" && lockedNames.has(copy.name) && !copy.bundled && !initialDirect.has(copy.path))
-    .map((copy) => [copy.path, copy]));
-  // Aged replacements accepted for unpinnable copies, kept once a later graph makes them pinnable.
-  const accepted = new Map<string, string>();
-  const initialTargets = new Map([...initialDirect, ...retainedTargets(baseGraph, retained, new Set(), accepted)]);
+  const retention: Retention = {
+    locked: new Map(baseGraph.copies()
+      .filter((copy) => inputs.kind === "routine" && lockedNames.has(copy.name) && !copy.bundled && !initialDirect.has(copy.path))
+      .map((copy) => [copy.path, copy])),
+    accepted: new Map(),
+    unpinned: new Set(),
+  };
+  const initialTargets = new Map([...initialDirect, ...retainedTargets(baseGraph, retention)]);
   const initialPins = baseGraph.copies().flatMap((copy) => {
     const target = initialTargets.get(copy.path);
     return target === undefined ? [] : [{ copy, target }];
   });
-  const initialRetention = retentionManifests(baseGraph, initialPins, retained, plannedParsed, overrides);
-  let unpinned = initialRetention.unpinned;
-  await resolveExact(join(inputs.dir, root), planned, initialRetention.manifests, async () => {
+  const initial = retentionManifests(baseGraph, initialPins, retention.locked, plannedParsed, overrides);
+  retention.unpinned = initial.unpinned;
+  await resolveExact(join(inputs.dir, root), planned, initial.manifests, async () => {
     await npm("install");
     if (inputs.kind === "routine") await npm("update");
   }, () => npm("install"));
@@ -206,14 +208,14 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
   let decisions: Decision[] = [];
   for (let pass = 0; ; pass++) {
     const graph = new NpmGraph(JSON.parse(await readFile(at(lockName), "utf8")));
-    unpinned = withStaleTargets(graph, retained, accepted, unpinned, overrides);
-    await assertUnpinnedRetention(graph, retained, unpinned, lockfile, inputs.sources);
-    rememberAccepted(graph, retained, unpinned, accepted);
+    dropStaleTargets(graph, retention, overrides);
+    await assertUnpinnedRetention(graph, retention, lockfile, inputs.sources);
+    rememberAccepted(graph, retention);
     // Pinnable copies stay at base; unpinnable copies may keep an aged, non-deprecated replacement.
     // Carry that accepted version forward, also after a later graph makes the copy pinnable, so
     // later passes do not pin back to base or reject unrelated updates for a harmless aged move.
     const direct = directTargets(graph, plannedDirect, baseDirect);
-    const targets = { graph, base: baseGraph, baseVersions, overrides, direct, retained: retainedTargets(graph, retained, unpinned, accepted), nodeRuntime: runtime };
+    const targets = { graph, base: baseGraph, baseVersions, overrides, direct, retained: retainedTargets(graph, retention), nodeRuntime: runtime };
     // Majors retain their induced graph, except Node API types must still fit the runtime.
     decisions = inputs.kind === "routine"
       ? await decideTargets(targets, inputs.sources)
@@ -233,20 +235,22 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
     }
     // Pin the full decision set together, not just off-target copies: a later install must not drift a companion.
     const pins = decisions.flatMap((decision) => {
-      const needed = decision.target !== decision.copy.version || direct.has(decision.copy.path) || retained.has(decision.copy.path);
+      const needed = decision.target !== decision.copy.version || direct.has(decision.copy.path) || retention.locked.has(decision.copy.path);
       return decision.target === undefined || !needed ? [] : [{ copy: decision.copy, target: decision.target }];
     });
-    const retention = retentionManifests(graph, pins, retained, plannedParsed, overrides);
-    unpinned = retention.unpinned;
-    await assertUnpinnedRetention(graph, retained, unpinned, lockfile, inputs.sources);
-    await resolveExact(join(inputs.dir, root), planned, retention.manifests,
+    const pinned = retentionManifests(graph, pins, retention.locked, plannedParsed, overrides);
+    retention.unpinned = pinned.unpinned;
+    await assertUnpinnedRetention(graph, retention, lockfile, inputs.sources);
+    await resolveExact(join(inputs.dir, root), planned, pinned.manifests,
       () => npm("install"), () => npm("install"));
   }
 
+  const finalText = await readFile(at(lockName), "utf8");
+  const headGraph = new NpmGraph(JSON.parse(finalText));
   if (inputs.kind !== "routine") {
-    const graph = new NpmGraph(JSON.parse(await readFile(at(lockName), "utf8")));
-    await assertNoNewDeprecated(graph, directTargets(graph, plannedDirect, baseDirect), baseVersions, lockfile, inputs.sources);
+    await assertNoNewDeprecated(headGraph, directTargets(headGraph, plannedDirect, baseDirect), baseVersions, lockfile, inputs.sources);
   }
+  assertRaisesLanded(headGraph, raised?.raises ?? [], lockfile);
 
   const files = new Map<string, string>();
   for (const [path, text] of planned) {
@@ -258,18 +262,34 @@ async function computeLockfile(lockfile: string, inputs: NpmInputs, baseVersions
       files.set(repoPath(manifestPath(path)), text);
     }
   }
-  const finalText = await readFile(at(lockName), "utf8");
   if (finalText !== lockText) {
     files.set(lockfile, finalText);
   }
   const notes = [...raised?.notes ?? [], ...decisions.flatMap((decision) => decisionNotes(lockfile, decision))];
-  if (new NpmGraph(JSON.parse(finalText)).copies().some((copy) => copy.name === "@types/node")) {
+  if (headGraph.copies().some((copy) => copy.name === "@types/node")) {
     notes.push(nodeTypeProblem(runtime));
   }
-  const headGraph = new NpmGraph(JSON.parse(finalText));
-  assertRaisesLanded(headGraph, raised?.raises ?? [], lockfile);
   const splits = inputs.kind === "routine" ? splitNotes(lockfile, baseGraph, headGraph, inputs.moves.filter((move) => move.lockfile === lockfile)) : [];
   return { files, changes: changesBetween(lockfile, baseGraph, headGraph), rehoisted: provenRehoists(lockfile, baseGraph, headGraph), notes, splits, undecided: raised?.undecided ?? [] };
+}
+
+/** A lockfile npm would write: a supported name, not shadowed by a shrinkwrap next to it, a plain file of the repository. */
+async function assertUsableLockfile(dir: string, lockfile: string): Promise<void> {
+  const lockName = basename(lockfile);
+  if (lockName === "package-lock.json") {
+    try {
+      await lstat(join(dir, dirname(lockfile), "npm-shrinkwrap.json"));
+      throw new Error(`${lockfile} is shadowed by npm-shrinkwrap.json; configure the shrinkwrap instead`);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw err;
+      }
+    }
+  }
+  if (!["package-lock.json", "npm-shrinkwrap.json"].includes(lockName)) {
+    throw new Error(`unsupported npm lockfile: ${lockfile}`);
+  }
+  await assertLocalFile(dir, lockfile);
 }
 
 /**
@@ -341,9 +361,9 @@ function cappedSplits(splits: ReadonlyArray<string>): ReadonlyArray<string> {
   return omitted === 0 ? fitting : [...fitting, `packages that went from one copy to several versions, not listed here: ${omitted}`];
 }
 
-function retainedTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, unpinned: ReadonlySet<string>, accepted: ReadonlyMap<string, string>): Map<string, string> {
+function retainedTargets(graph: NpmGraph, { locked, accepted, unpinned }: Retention): Map<string, string> {
   const targets = new Map<string, string>();
-  for (const [path, copy] of retained) {
+  for (const [path, copy] of locked) {
     const current = graph.packages[path];
     // A direct update can drop the dependency that needed this copy. Removing it
     // introduces no young version; only surviving copies need their locked target.
@@ -365,9 +385,10 @@ function retainedTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, u
  * checked again like any unpinned replacement. A locked version whose constraints can't be
  * judged here stays pinned, as it always was.
  */
-function withStaleTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, accepted: Map<string, string>, unpinned: ReadonlySet<string>, overrides: ReturnType<typeof repositoryOverrides>): Set<string> {
-  const result = new Set(unpinned);
-  for (const [path, locked] of retained) {
+function dropStaleTargets(graph: NpmGraph, retention: Retention, overrides: ReturnType<typeof repositoryOverrides>): void {
+  const { accepted } = retention;
+  const unpinned = new Set(retention.unpinned);
+  for (const [path, locked] of retention.locked) {
     const copy = graph.copies().find((candidate) => candidate.path === path);
     // A copy that's gone, or another package now at its path, is `retainedTargets`' to handle.
     if (copy === undefined || copy.name !== locked.name) continue;
@@ -381,19 +402,19 @@ function withStaleTargets(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, 
     if (remembered === undefined && !judged) continue;
     if (judged && ranges.every((range) => semver.satisfies(remembered ?? locked.version, range!))) continue;
     accepted.delete(path);
-    result.add(path);
+    unpinned.add(path);
   }
-  return result;
+  retention.unpinned = unpinned;
 }
 
 /**
  * Records the checked aged replacement of each unpinned copy. A later pass can make the
  * copy pinnable; pinning it back to its young locked version would undo an accepted move.
  */
-function rememberAccepted(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, unpinned: ReadonlySet<string>, accepted: Map<string, string>): void {
+function rememberAccepted(graph: NpmGraph, { locked, accepted, unpinned }: Retention): void {
   for (const path of unpinned) {
     const version = graph.packages[path]?.version;
-    if (version !== undefined && graph.nameAt(path) === retained.get(path)?.name && version !== retained.get(path)?.version) {
+    if (version !== undefined && graph.nameAt(path) === locked.get(path)?.name && version !== locked.get(path)?.version) {
       accepted.set(path, version);
     }
   }
@@ -417,9 +438,9 @@ async function assertNoNewDeprecated(graph: NpmGraph, direct: ReadonlyMap<string
   }
 }
 
-async function assertUnpinnedRetention(graph: NpmGraph, retained: ReadonlyMap<string, Copy>, unpinned: ReadonlySet<string>, lockfile: string, sources: TargetSources): Promise<void> {
+async function assertUnpinnedRetention(graph: NpmGraph, { locked, unpinned }: Retention, lockfile: string, sources: TargetSources): Promise<void> {
   for (const path of unpinned) {
-    const previous = retained.get(path)!;
+    const previous = locked.get(path)!;
     const current = graph.packages[path];
     if (current === undefined || graph.nameAt(path) === previous.name && current.version === previous.version) {
       continue;
@@ -462,7 +483,6 @@ function plannedManifests(texts: ReadonlyMap<string, string>, moves: ReadonlyArr
   }
   return result;
 }
-
 
 /**
  * Copy path → the version each declared dependency's copy must be at: the

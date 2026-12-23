@@ -171,7 +171,7 @@ export async function publishUpdate(
   const { github, repo } = context;
   const content = cleanContent(agentContent, rootsOf(context));
   const remoteHead = existingHead(context, prepared);
-  const { pr: current, state: recorded } = await reReadRecorded(context, number, remoteHead);
+  const { pr: current, state: recorded } = await reReadOwn(context, number, [remoteHead]);
   const attempts = adaptations ?? recorded.adaptations;
   const bodyAt = (head: string) => checkedText(content.title, withMarker(context, content.body, { head, base: prepared.baseSha, adaptations: attempts }, current.headRef, agentContent.body));
   // Also before drafting a ready PR, or a no-push update (which has no beforePush callback).
@@ -203,7 +203,8 @@ export async function publishUpdate(
 /**
  * The body update that follows a push. Until it lands, the body names the previous commit, and the tool's next look
  * takes its own push for someone else's. Tried twice: the same text, so the second try also covers a response lost after
- * the first applied. Then the PR is retired, so a later run recomputes it, unless someone took it over. Always an error.
+ * the first applied. If neither answer arrives but the body already names the pushed commit, it landed. Otherwise the PR
+ * is retired, so a later run recomputes it, unless someone took it over, and the run reports an error.
  */
 async function updateAfterPush(context: PublicationContext, number: number, head: string, update: () => Promise<GitHubPullRequest>): Promise<GitHubPullRequest> {
   try {
@@ -214,22 +215,36 @@ async function updateAfterPush(context: PublicationContext, number: number, head
   try {
     return await update();
   } catch (err) {
+    const landed = await landedUpdate(context, number, head);
+    if (landed !== undefined) return landed;
     throw new Error(`${context.rules.tool}: pushed ${head} to ${context.repo}#${number} but couldn't confirm its body update (${reasonOf(err)}); ${await retire(context, number, head)}`, { cause: err });
   }
 }
 
-/** Closes a PR whose body update couldn't be confirmed, while it's still the tool's draft at that head; says what happened. */
+/** The PR, when it's still the tool's at `head` and its body names it; undefined when it isn't, or can't be read. */
+async function landedUpdate(context: PublicationContext, number: number, head: string): Promise<GitHubPullRequest | undefined> {
+  try {
+    return (await reReadOwn(context, number, [head])).pr;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Closes a PR whose body update couldn't be confirmed, while it's still the tool's draft at that head and its body names another; says what happened. */
 async function retire(context: PublicationContext, number: number, head: string): Promise<string> {
   const { github, repo, base, rules } = context;
-  const left = "it's no longer the tool's open draft at that head, so the tool leaves it: if it's still open and nobody took it over, close it, and a later run recomputes it";
+  const left = "it's no longer the tool's open draft at that head with an outdated body, so the tool leaves it: if it's still open, nobody took it over and its description doesn't match its head, close it, and a later run recomputes it";
   // A removed state or a PR marked ready: someone took it over, and it's theirs to decide.
-  // Of any head: the body still names the previous one when the update never applied.
-  const stillDraftWithState = (pr: GitHubPullRequest) => pr.isDraft && verifiedStateOf(context, pr) !== undefined;
+  // A body that names `head` is up to date: the update landed after all.
+  const stillOutdatedDraft = (pr: GitHubPullRequest) => {
+    const state = verifiedStateOf(context, pr);
+    return pr.isDraft && state !== undefined && state.head !== head;
+  };
   try {
     const current = await github.getPullRequest({ repo, number });
-    if (!isOwnPullRequest(rules, current, repo, base, context.login) || current.headSha !== head || !stillDraftWithState(current)) return left;
+    if (!isOwnPullRequest(rules, current, repo, base, context.login) || current.headSha !== head || !stillOutdatedDraft(current)) return left;
     const comment = `${rules.tool} couldn't confirm updating this PR's description after pushing to it, so the description may not match its head. Closing it: a later run recomputes the change from the default branch.`;
-    return await closeIf(context, number, head, comment, stillDraftWithState, "any") ? "closed the PR, and a later run recomputes it" : left;
+    return await closeIf(context, number, head, comment, stillOutdatedDraft, "any") ? "closed the PR, and a later run recomputes it" : left;
   } catch (err) {
     // Its state removed or edited between the two reads: taken over, as above.
     if (err instanceof TakenOverError) return left;
@@ -246,7 +261,7 @@ function reasonOf(err: unknown): string {
  * tool's at `expectedHead`: to count an adaptation before the agent starts.
  */
 export async function recordState(context: PublicationContext, number: number, expectedHead: string, state: PullRequestState): Promise<GitHubPullRequest> {
-  const { pr: current } = await reReadRecorded(context, number, expectedHead);
+  const { pr: current } = await reReadOwn(context, number, [expectedHead]);
   const updated = await context.github.updatePullRequest({ repo: context.repo, number, title: current.title, body: checkedText(current.title, withMarker(context, current.body, state, current.headRef)) });
   await ensureLabel(context, updated);
   return updated;
@@ -257,7 +272,7 @@ export async function recordState(context: PublicationContext, number: number, e
  * says without changing what it does (its notes), so an open PR never shows an outdated reason.
  */
 export async function rewriteText(context: PublicationContext, number: number, expectedHead: string, rewrite: (body: string) => string): Promise<GitHubPullRequest> {
-  const { pr: current, state } = await reReadRecorded(context, number, expectedHead);
+  const { pr: current, state } = await reReadOwn(context, number, [expectedHead]);
   // From the body as it is now, so an edit made since the caller read it (an owner's note, say) is kept. Its plan and
   // machine lines are the ones verified with the state: only `rewrite`, the tool's own code, may change them.
   const rewritten = rewrite(current.body);
@@ -356,17 +371,10 @@ function existingHead(context: PublicationContext, prepared: PreparedBranch): st
 }
 
 /**
- * `reReadOwn` at exactly `expectedHead`, with the state the tool recorded for it: what gets carried forward and signed
- * again (the state, and with it the body's plan and machine lines) is what the tool wrote.
- */
-function reReadRecorded(context: PublicationContext, number: number, expectedHead: string): Promise<{ readonly pr: GitHubPullRequest; readonly state: PullRequestState }> {
-  return reReadOwn(context, number, [expectedHead]);
-}
-
-/**
  * The PR again, with its recorded state, refused unless it is still an open PR of the tool at one of `expectedHeads`
  * whose body carries a state the tool recorded (signed, with signed records) for one of `recordedHeads`: by default the
- * same heads; `"any"` when the body may still name an earlier one. Every write on an existing PR goes through this, so
+ * same heads, so what gets carried forward and signed again (the state, and the body's plan and machine lines) is what the
+ * tool wrote; `"any"` when the body may still name an earlier one. Every write on an existing PR goes through this, so
  * one someone took over since the tool last looked is left alone.
  */
 async function reReadOwn(

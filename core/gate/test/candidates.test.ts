@@ -4,7 +4,9 @@ import { dirname, join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { bumpCandidates, IdentityCheck, type SecurityFix, securityCandidates, untrustedActionReleases } from "../src/candidates.ts";
+import { bumpCandidates, untrustedActionReleases } from "../src/bump-candidates.ts";
+import { IdentityCheck } from "../src/identity-check.ts";
+import { type SecurityFix, securityCandidates } from "../src/security-candidates.ts";
 import { parseConfig } from "../src/config.ts";
 import { NO_EXCEPTIONS } from "../src/exceptions.ts";
 import type { GateEnvironment } from "../src/gate.ts";

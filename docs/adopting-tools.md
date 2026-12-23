@@ -53,7 +53,7 @@ and [coverage gaps](coverage-gaps.md) before giving a tool repository access.
   from a normal macOS login session, not inside a sandbox that prevents Seatbelt
   from being applied. Never copy credentials into this repository or a plist.
 - **For `codingAgent: claude-code`: the `claude` CLI** 2.1.312 or newer, logged in for the same user, with
-  `CLAUDE_CONFIG_DIR` unset. This is the [lowest verified version for the inline per-model compaction setting](../core/agent-runtime/README.md),
+  `CLAUDE_CONFIG_DIR` unset. This is the [lowest verified version for the inline per-model compaction setting](../core/agent-runtime/reference.md),
   not a documented introduction version; an older CLI could silently ignore the window.
   Runs use that login's plan and usage windows, shared with any interactive use;
   a run that hits a limit fails and its logged failure says so.
@@ -109,7 +109,7 @@ Leave other permissions and account permissions unset.
 - Pull requests write also covers PR labels/comments via the Issues endpoints.
   secure-it's write PAT also needs Issues read and write: it tracks every finding
   in an issue and reads the `take-early` label there
-  ([issues](../secure-it/README.md#issues-decide-what-runs)). bump-it's doesn't
+  ([issues](../secure-it/reference.md#issues-decide-what-runs)). bump-it's doesn't
   need it. secure-it also needs the repository's Issues feature enabled
   (Settings → General → Features → Issues). With it off, GitHub lists no issues
   and refuses to create one: a run with an issue to open fails its sync, saying
@@ -156,8 +156,10 @@ tokens stay out of shell history and command arguments.
 
 Each tool also needs a signing key, in the service `leanish-<tool>-signing`: 64
 lowercase hexadecimal characters from `openssl rand -hex 32`, added the same way. Generate it
-once and use the same value on every machine that runs that tool: a new key leaves
-the tool's open PRs unrecognized. An installation that sets `records:
+once and use the same value on every machine that runs that tool. A new key leaves what
+the old one signed unrecognized: the tool's open PRs stay alone until a person closes
+them, secure-it opens no issue until its open ones are closed, and dismissals in closed
+ones no longer count. An installation that sets `records:
 trusted-editors` needs no key: it signs nothing and trusts whoever can edit the
 tools' PRs and secure-it's issues ([config reference](tool-configuration.md)).
 
@@ -226,10 +228,10 @@ Run one opted-in repository interactively before installing schedules. These
 commands may open/update draft PRs, and secure-it's run opens, updates and closes
 its issues; review may also mark PRs ready or close them. Neither merges. A
 secure-it fix that takes a non-trusted version younger than the release-age wait
-opens no PR: it waits in its [issue](../secure-it/README.md#issues-decide-what-runs)
+opens no PR: it waits in its [issue](../secure-it/reference.md#issues-decide-what-runs)
 until those versions are past the wait, unless someone with write access takes it
 early (`take-early`), which opens a draft PR with a
-[warning](../secure-it/README.md#the-cooldown-warning). A trusted package's
+[warning](../secure-it/reference.md#the-cooldown-warning). A trusted package's
 ordinary fix goes ahead right away. Require the gate's `supply-chain / cooldown`
 check too (see the gate's
 [adoption steps](../core/gate/README.md#adopting-the-gate)).
@@ -248,8 +250,8 @@ core/tool-runtime/run.sh bump-it review acme/widget
 ```
 
 Check the final report, the proposed diff and CI. How each tool splits, verifies
-and reviews its PRs is in [secure-it's README](../secure-it/README.md)
-and [bump-it's README](../bump-it/README.md).
+and reviews its PRs is in [secure-it's reference](../secure-it/reference.md)
+and [bump-it's reference](../bump-it/reference.md).
 
 ## launchd: run and review
 

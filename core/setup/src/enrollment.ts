@@ -42,7 +42,7 @@ export async function enrollment(options: InstallationOptions & { readonly login
     generate: "openssl rand -hex 32 | pbcopy",
     command: `security add-generic-password -s '${config.secrets.signing}' -a '${login}' -w`,
   };
-  return result("enroll", "keychain", "needs-confirmation", `${tokens} For the signing key, the first time run signingKey.generate and then its command, pasting at the prompt; on another machine, or if the item exists, reuse the same value rather than generating a new one`, {
+  return result("enroll", "keychain", "needs-confirmation", `${tokens} For the signing key, the first time run signingKey.generate and then its command, pasting at the prompt, and copy something else once it's stored, so the key doesn't stay on the clipboard; on another machine, or if the item exists, reuse the same value rather than generating a new one`, {
     repos, permissions: contribution.permissions, commands, signingKey,
   });
 }
@@ -87,7 +87,10 @@ export async function verifyTokens(
   if (config.records === "signed") {
     try {
       signingKeyFrom(await machine.secrets.get(config.secrets.signing), config.secrets.signing);
-    } catch { return invalidTokens("signing-key", "The signing key is missing or malformed; enroll it in your own Terminal"); }
+    } catch {
+      // The tokens weren't probed: nothing to say about their permissions.
+      return result("verify-tokens", "signing-key", "blocked", "The signing key is missing or malformed; enroll it in your own Terminal", { permissions: [], unverified: [] });
+    }
   }
   const permissions: PermissionResult[] = [];
   for (const role of ["write", "read"] as const) {

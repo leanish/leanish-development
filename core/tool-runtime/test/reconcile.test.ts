@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import { candidateTree, changedSince, fileState, snapshotCandidate } from "../src/git-copies.ts";
 import { publicationParent, revertToBase } from "../src/reconcile.ts";
-import { assertAgentWorkspace } from "../src/command.ts";
+import { assertAgentWorkspace } from "../src/agent-workspace.ts";
 
 let root: string | undefined;
 

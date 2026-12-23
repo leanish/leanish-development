@@ -251,7 +251,7 @@ function sectionParts(plan: BumpPlan, copyRows: ReadonlyArray<string>) {
   const more = plan.changeCount > 30 ? [`- and ${plan.changeCount - 30} more npm copy changes`] : [];
   const notes = plan.notes.map((note) => `- ${literal(note)}`);
   const people = [table, more, notes].filter((lines) => lines.length > 0).map((lines) => lines.join("\n")).join("\n\n");
-  // The recorded plan never carries the display-only `rehoisted`; a review recomputes it from the lockfiles.
+  // The recorded plan never carries the display-only `rehoisted`: a body rewritten from it shows per-path rows.
   const { rehoisted: _display, ...recorded } = plan;
   return { heading: HEADING, people, payload: recorded, name: "bump-it's plan" };
 }

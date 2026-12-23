@@ -19,9 +19,9 @@ import type { WrapperArtifact } from "./wrapper-generation.ts";
 import type { WrapperCandidates, WrapperPlanner } from "./gradle-wrapper.ts";
 import { constrainedUnit } from "./constraints.ts";
 import type { BumpItDeps } from "./deps.ts";
-import { assertLocalFile } from "./files.ts";
 import { coupledUnit, constrainedPeers, type UndecidedPeers } from "./peers.ts";
 import { assertNoPlanMarker } from "@leanish/tool-runtime/plan-blocks";
+import { assertLocalFile } from "@leanish/tool-runtime/local-files";
 import { type BumpPlan, planFor, planSection } from "./plan.ts";
 import type { Unit } from "./units.ts";
 import { referenceMoves } from "./verify.ts";
@@ -108,6 +108,13 @@ async function prepareWrapper(execution: Execution, unit: Unit, baseSha: string)
   }
 }
 
+/** After writing `path`: what the agent's guard expects there, if it was restored from a conflict. Its index entry stays the restore's. */
+async function refreshRestored(execution: Execution, path: string, restoredFiles: Map<string, FileState> | undefined): Promise<void> {
+  const restored = restoredFiles?.get(path);
+  if (restoredFiles === undefined || restored === undefined) return;
+  restoredFiles.set(path, { ...await execution.deps.fileState(execution.context.workingCopy, path), index: restored.index });
+}
+
 export async function writeNpm(execution: Execution, files: ReadonlyMap<string, string>, preserveManifestFields = false, restoredFiles?: Map<string, FileState>): Promise<void> {
   for (const [path, content] of files) {
     let text = content;
@@ -118,10 +125,7 @@ export async function writeNpm(execution: Execution, files: ReadonlyMap<string, 
       }
     }
     await execution.deps.writeFile(execution.context.workingCopy, path, text);
-    const restored = restoredFiles?.get(path);
-    if (restoredFiles !== undefined && restored !== undefined) {
-      restoredFiles.set(path, { ...await execution.deps.fileState(execution.context.workingCopy, path), index: restored.index });
-    }
+    await refreshRestored(execution, path, restoredFiles);
   }
 }
 
@@ -129,10 +133,7 @@ export async function writeWrapper(execution: Execution, computed: Computed, res
   if (computed.wrapperFiles !== undefined && computed.wrapperFiles.length > 0) {
     await execution.deps.writeWrapperFiles(execution.context.workingCopy, computed.wrapperFiles);
     for (const { path } of computed.wrapperFiles) {
-      const restored = restoredFiles?.get(path);
-      if (restoredFiles !== undefined && restored !== undefined) {
-        restoredFiles.set(path, { ...await execution.deps.fileState(execution.context.workingCopy, path), index: restored.index });
-      }
+      await refreshRestored(execution, path, restoredFiles);
     }
   }
 }
@@ -162,10 +163,7 @@ export async function writePins(execution: Execution, computed: Computed, restor
     }
     if (text !== current) await execution.deps.writeFile(execution.context.workingCopy, path, text);
     written.push(path);
-    const restored = restoredFiles?.get(path);
-    if (restoredFiles !== undefined && restored !== undefined) {
-      restoredFiles.set(path, { ...await execution.deps.fileState(execution.context.workingCopy, path), index: restored.index });
-    }
+    await refreshRestored(execution, path, restoredFiles);
   }
   return { written, complete };
 }
@@ -194,6 +192,7 @@ export async function verify(execution: Execution, computed: Computed, toolWritt
   let head = await deps.trees.commit(context.workingCopy, candidate);
   let gradle = { base: computed.gradle, head: await inventories.ofCommit(head) };
   const cleaned = await writeExceptionsCleanup(computed.base, head, gradle, env, (text) => deps.writeFile(context.workingCopy, EXCEPTIONS_PATH, text));
+  if (cleaned.skipped !== undefined) context.logger.warn("bump-it: unused exceptions weren't looked for", { why: cleaned.skipped });
   if (cleaned.wrote) {
     // The verified snapshot is the one with the file written, its own inventory included: a build may read any file.
     candidate = await deps.snapshot(context.workingCopy);

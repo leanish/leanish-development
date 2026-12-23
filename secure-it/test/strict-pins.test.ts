@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { Floor } from "@leanish/gate/floors";
 import type { GradleInventory } from "@leanish/gate/gradle";
 import { selectRemovals } from "../src/floor-removal.ts";
 import { selectWork } from "../src/plan.ts";
-import { withStrictPinsBlocked } from "../src/secure-it.ts";
+import { withStrictPinsBlocked } from "../src/unit-planning.ts";
 
 const maven = (name: string, locations = [":runtimeClasspath"]): SecurityFix => ({
   ecosystem: "Maven", name, from: "1.0", locations, targets: ["GHSA-a"], unfixable: [], malicious: false, severity: "HIGH",

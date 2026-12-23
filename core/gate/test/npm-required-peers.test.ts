@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { securityCandidates } from "../src/candidates.ts";
+import { securityCandidates } from "../src/security-candidates.ts";
 import { runCompare } from "../src/gate.ts";
 import { parseConfig } from "../src/config.ts";
 import { NpmRegistry } from "../src/npm-registry.ts";

@@ -8,6 +8,9 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A known source repository whose advisories can't be read**: renamed, deleted or made private (404).
 - **Reviewed advisory lookups that fail**: when a repository-only finding's GHSA id or CVE alias can't be checked
   in OSV (GitHub's reviewed global database for Actions), the repository finding stays and the failure is reported.
+  Nothing says then that only the repository reports it, so a full scan fails on it without a valid exception, and a
+  PR fails on malware it leaves as it was; the same goes for a reviewed record that can't say whether the version is
+  affected. secure-it's issue shows such a finding as not confirmed by a reviewed source; malware keeps its own label.
   Failures are reported per package and advisory group, even when the request was shared. Successful drops are
   separate notes: every known and discovered alias is checked, including those known from other versions of the
   same package in the snapshot, and every reviewed record naming the same full
@@ -15,7 +18,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   malformed decision fields and the 16-id lookup budget also keep the finding with a gap. Entries whose `package`
   is absent or null describe source repositories and neither authorize nor block a package drop; a present but
   malformed package remains a gap. Affected, unknown and
-  withdrawn records keep the finding; scan disagreements and withdrawals are notes too. Reconciliation notes
+  withdrawn records keep the finding; scan disagreements, unknown verdicts and withdrawals are notes too. Reconciliation notes
   propagate to secure-it and bump-it planning results, even when no security fix remains. Auxiliary carrier and
   bundle-fix scans preserve notes for dependencies discovered only inside candidate archives too.
 - **Repository advisory ranges the gate can't read**: free-text ranges are read as maintainers write them (`< 1.1.21, >= 2.0.0 < 2.1.7`, `6.x <6.1.2`, `4.0–33.7.1`, `≤ 3.4.1`, `4.1.91.Final =< 4.1.117.Final`), but prose such as `< 2.245.0 (on Windows, < 2.246.0)` is reported, not guessed.
@@ -67,7 +70,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A dismissal holds back only what it fully covers (secure-it)**: a subject that also has a finding not dismissed
   opens an issue showing them all, and a decision's PR fixes the dismissed ones too. Closing an issue leaves an open
   ordinary PR for it to review, which may adapt it or mark it ready; close that PR by hand
-  ([dismissing findings](../secure-it/README.md#dismissing-findings)).
+  ([dismissing findings](../secure-it/reference.md#dismissing-findings)).
 - **A person's token reads as a person (secure-it)**: only a closing GitHub records with a user account as its actor and
   no closer is a dismissal. Checked on private repositories: a PR merged by squash, merge commit or rebase, a commit
   reaching the default branch (rebased in or pushed directly) and a PR from another private repository of the same owner
@@ -146,16 +149,24 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   code is reachable, and an advisory only the package's own repository reports may simply be wrong. The ones waiting
   for the release-age period say the most. Outsiders see nothing of a private repository's issues. A closed issue
   doesn't by itself mean dismissed: the tool also closes resolved and superseded ones. Draft repository advisories would
-  hide this, but need a token user who's an administrator or security manager and have no labels, which `take-early`
-  depends on. If confidentiality ever becomes a requirement, a separate private repository for the issues fits best,
+  hide this, but need a token user who's an owner, administrator or security manager and have no labels, which
+  `take-early` depends on. If confidentiality ever becomes a requirement, a separate private repository for the issues fits best,
   with cross-repository references and permissions checked against the source repository still to work out.
 - **A person using the token's account can look like secure-it closing an issue (secure-it)**: secure-it tells its
-  own closing from a person's by the token's login and the event boundary it recorded with the closing (or, for a
-  closing recorded before boundaries were kept, its notice's time). A person using that same account who closes and
+  own closing from a person's by the token's login and the event boundary it recorded with the closing (for a closing
+  recorded before boundaries were kept, any reopening counts as a person's). A person using that same account who closes and
   reopens the issue after that boundary can be mistaken for reopening it after secure-it closed it. That can retire
   the issue while it's open, or make it count as dismissed once secure-it closes it, so no new issue opens for its
   findings while they're still there. The boundary survives an interrupted run, so the window lasts until a later run
   finishes that closing.
+- **A person closing an issue secure-it was about to close (secure-it)**: secure-it records a closing before making it.
+  A person who closes the issue between the two, or after a run interrupted there, isn't told apart: the closing counts
+  as the tool's, not as a dismissal, so a finding still there or back later opens a new issue. Closing that one by hand
+  dismisses it.
+- **Review of a PR whose issue became a discussion (secure-it)**: the issue sync counts such an issue as gone, but
+  review of an open PR that still names it reads it as the PR's issue. It can try to post a notice there or, for a PR
+  taken early whose versions have aged, retire the draft and then try to end its attempt there. How GitHub answers those
+  writes hasn't been checked. The next run opens a new issue for a finding still there.
 - **Issues track one base branch per repository (secure-it)**: a repository's issues carry no base branch, so secure-it
   reads every tracked issue its write PAT's login opened there (its label and record) as the current base's. A configuration lists a repository
   once, with one `branch`, but runs on different bases with the same login share those issues: other configurations
@@ -174,16 +185,18 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   are gone and record a resolution (a later run finishes that recorded closing even with gaps), so on a repository the gate always reports a gap for (an advisory range it can't read, say), an issue whose
   findings are gone stays open until that gap goes or a person closes it. It says meanwhile that the run couldn't assess
   it, naming what it tracks, rather than its last status.
-- **A different token login (secure-it)**: issues are found by their creator, so a write PAT from another account
-  starts over: it opens new issues, and the old ones' dismissals and attempts no longer count.
+- **A different token login (secure-it, bump-it)**: issues and PRs are found by their creator, with signed records or
+  without, so a write PAT from another account starts over. secure-it opens new issues, and the old ones' dismissals
+  and attempts no longer count. Both tools leave the other account's open PRs alone and may open new ones beside them.
 
 - **A push that lands without the tool knowing (secure-it, bump-it)**: if the process dies right after a push, or
   `git push` reports a failure GitHub didn't have, the PR's body still names the previous head. Runs read that as
   someone else's push and leave the PR alone. Review reports it and says to close the PR if nobody took it over, after
-  which a later run recomputes it.
+  which a later run recomputes it. Until then a new PR may open beside it. When both answers to the body update are lost
+  and GitHub still shows the old head, the run reports an error for a PR that was in fact updated; the next one goes on.
 - **An action with no immutable release, newly used (gate)**: a new or additional occurrence fails unless its
   owner is listed in `trustedPackages["GitHub Actions"].owners`. Existing uses do not authorize more copies.
-  The gate documents the [scope and risks of trusting an owner](../core/gate/README.md#configuration-githubsupply-chainjson).
+  The gate documents the [scope and risks of trusting an owner](../core/gate/reference.md#configuration-githubsupply-chainjson).
   This repository trusts `actions` and `aws-actions`; adopters choose their own policy.
 - **Publishing waits for the release's CI only so long**: `publish-agent-runtime.yml` requires the tag's commit to have
   its `check` and `gate / supply-chain` checks green, watching main's `ci` runs still in progress on it for up to 20 minutes.
@@ -212,6 +225,20 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   (`notgithub.com/acme/lib`), or names it in a path, query or fragment, can be read as the wrong GitHub repository.
   A numeric port in a URL (`https://github.com:443/acme/lib`) can be read as the owner (`443/acme`). These limits
   only add or miss repository advisories; OSV still covers the package.
+- **A GitHub Actions advisory filed under a URL**: the gate asks GitHub for `owner/repo` and `owner/repo/path`. An advisory
+  GitHub's database files under another form of the name, such as the action's full URL, isn't found. GitHub's filter
+  distinguishes case: the gate asks in lower case and with the repository's own capitals, not with any other.
+- **An override whose copies are all nested**: bump-it can raise a security floor's exact override when every copy it
+  governs is nested, but secure-it's next raise of it, starting from the raised version, is refused unless the plan also
+  covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the
+  finding stays open.
+- **An override raise that leaves a copy behind**: when npm keeps a copy of the package at its old version after
+  bump-it raises its override (one bundled in another package, say), or the update leaves no copy of the package at
+  all, the run refuses the whole routine update, unrelated moves included, and says why. Major units continue on their
+  own.
+- **Very large inputs with Claude Code (`@leanish/agent-runtime`)**: the input travels as one command-line argument,
+  which the operating system limits (about 1 MB in all on macOS; 128 KB per argument on Linux with its usual 4 KB
+  pages). A larger one fails before Claude Code starts.
 - **Operating-system packages** in container images: no scanner here reads them (Trivy or similar, later). Dockerfile CLIs are covered only through configured npm manifests and locks.
 - **Code copied into a package without its own manifest**: npm bundles are read package by package (each bundled `node_modules/<name>/package.json`); JavaScript vendored into a package's own files isn't a package anywhere, so its advisories can't match.
 - **Shaded Java dependencies**: classes a library copies (and usually relocates) into its own jar aren't a module in the Gradle inventory, only the jar that ships them is; an advisory on the shaded library doesn't match it, and the only fix is another version of the shading artifact.
@@ -239,6 +266,14 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   to 16 id lookups per advisory group for each of GitHub's advisory database and OSV; repository-advisory pagination
   has a separate cap. No request budget spans the run, so many held versions can spend much of the shared GitHub API
   quota. New in 0.8.0.
+- **Failed advisory lookups while choosing direct versions and npm peers (bump-it)**: when a reviewed lookup fails, the
+  repository's own finding is judged as if no reviewed source reported it. A version that adds that finding is passed
+  over. One whose finding the current version already has can still be chosen, even if a reviewed source would report it
+  only for the newer version; verification and the PR's gate ask again, and refuse it if the answer confirms a finding
+  the gate treats as new and no exception covers. The run's coverage gaps name the failed lookup. For a transitive npm
+  version that depends on the answer, bump-it stays on an admissible base version instead, or fails visibly without one.
+- **Branch names Git refuses (secure-it, bump-it)**: when the name made from an update's topic has two periods in a
+  row or ends in `.lock`, Git doesn't accept it, so that unit fails visibly and opens no PR.
 - **Publisher identity before the change exists (secure-it, bump-it)**: verification judges a version's publisher
   against every copy of the package the change replaces in that lockfile. secure-it's security fixes are planned the
   same way, since a package's copies move in one unit. Other planners don't know yet which copies npm will replace
@@ -252,11 +287,11 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **Held work that only plans together fails until it ages (secure-it)**: held groups that cannot be planned or
   resolved separately fail visibly until their versions age into the aged batch or a person moves them. An aged
   batch planning failure can also block young npm work; existing affected PRs are kept. References run only in final
-  verification after authorization. The coupling and failure-propagation rules are in [secure-it](../secure-it/README.md#what-a-run-does), step 3. Narrowed in 0.9.0.
+  verification after authorization. The coupling and failure-propagation rules are in [secure-it](../secure-it/reference.md#what-a-run-does), step 3. Narrowed in 0.9.0.
 - **Ignored Gradle configurations' failures compared as text (secure-it, bump-it)**: when an ignored configuration
   resolves nothing, its failure text, declarations and constraints are all the reference can compare. A resolution
   rule that leaves those unchanged is unseen. Variable paths the inventory cannot normalize can also make equivalent
-  failures differ and refuse a valid edit. See the [gate's normalization rules](../core/gate/README.md#gradle-builds).
+  failures differ and refuse a valid edit. See the [gate's normalization rules](../core/gate/reference.md#gradle-builds).
   New in 0.9.0 (bump-it in 0.9.1); narrowed in 0.9.1.
 - **Some listing failures stay quiet notes (secure-it, bump-it)**: an action with more releases than the gate reads
   has an incomplete version listing, which neither tool reports under `errors`: secure-it blocks that action's fix
@@ -280,6 +315,14 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   full scan fails until the exception names the new version too (one only the package's own repository reports just
   warns there). Seen with vite 8.3.4 → 8.3.5 (#477, #479): the person reviewing the PR has to notice it.
 - **Induced versions from npm mirrors (bump-it)**: a major's induced-version deprecation check skips copies whose lockfile `resolved` URL is outside `https://registry.npmjs.org/`, including mirrors; the gate's source rules still apply. Pre-existing.
+- **An Action repository GitHub doesn't find (gate)**: the gate asks for the repository's own spelling to look up its advisories
+  under it. When GitHub answers 404, or the repository was renamed, it looks them up in lower case only, as before 0.12.1;
+  any other error fails the check.
+- **A routine with nothing to stay on (bump-it)**: candidates are tried newest first, and a reviewed advisory lookup that
+  fails for one leaves the copy at an admissible base version: its own, or another copy's of the same package in that
+  lockfile. With none (a package npm adds, say), the whole routine fails visibly, other packages' moves included. Other
+  units go on, and a later run tries again; it fails each time if what stopped the lookup is an advisory with more ids
+  than the 16 it covers. New in 0.12.1.
 - **Scheduled runs are best effort**: GitHub may delay or skip them, and disables them after 60 days without activity in a public repository. Nothing else watches that the scheduled scan still runs.
 
 ## Checks that fail rather than leave a gap

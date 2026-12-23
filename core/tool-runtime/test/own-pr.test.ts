@@ -36,6 +36,8 @@ describe("own PRs", () => {
     const started = performance.now();
     expect(branchFor(RULES, now, `${"-".repeat(200_000)}x${"-".repeat(200_000)}y`)).toBe(`secure-it/2026-10-07-x${"-".repeat(59)}`);
     expect(performance.now() - started).toBeLessThan(1_000);
+    // Cut right after a period, which can't end a branch name.
+    expect(branchFor(RULES, now, `${"a".repeat(59)}.b`)).toBe(`secure-it/2026-10-07-${"a".repeat(59)}`);
     expect(topicOf(RULES, branchFor(RULES, now, "vite"))).toBe("vite");
     expect(topicOf(RULES, "secure-it/2026-01-02-vite")).toBe("vite");
     expect(topicOf(RULES, "bump-it/2026-01-02-vite")).toBeUndefined();

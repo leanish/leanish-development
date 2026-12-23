@@ -59,6 +59,7 @@ import {
 import { admittedCleanup } from "@leanish/tool-runtime/exception-cleanup";
 import { referenceDifferences, type ReferenceFloor, type ReferenceMove, referenceProblems } from "@leanish/tool-runtime/gradle-reference";
 import { lockfilesOf } from "@leanish/tool-runtime/inventories";
+import { lockEntries } from "@leanish/tool-runtime/npm-graph";
 
 import { preservedFloors } from "./floor-checks.ts";
 import { verifyRemovalEdit } from "./floor-verification.ts";
@@ -90,7 +91,7 @@ export async function verifyPlan(inputs: VerifyInputs): Promise<string[]> {
   const problems: string[] = [];
 
   const pins = pinsOf(plan);
-  // A floor removal moves no version, so it leaves no exception unused: its file stays as the base has it.
+  // A floor removal isn't cleaned up after, even if a resolved version moves with it: the file stays as the base has it.
   const cleanup = plan.kind === "floor-removal" ? undefined : await admittedCleanup(inputs.changedFiles, base, head, gradle, env);
   const fenced = await policyFence(inputs.changedFiles, pins, base, head, cleanup);
   if (fenced.length > 0) return fenced;
@@ -174,7 +175,7 @@ async function landed(plan: ChangePlan, head: Tree, gradle: GradleInventory | un
     for (const location of move.locations) {
       if (move.ecosystem === "npm") {
         const { lock, key } = lockfileOf(locks, location);
-        const entry = ((lock ?? {}) as { packages?: Record<string, { version?: string; name?: string }> }).packages?.[key];
+        const entry = lockEntries(lock)[key];
         if (entry?.version !== move.to) problems.push(`${move.name} at ${location} is ${entry?.version ?? "gone"}, not ${move.to}`);
       } else if (move.ecosystem === "Maven") {
         const resolved = resolvedAt(gradle, location, move.name);

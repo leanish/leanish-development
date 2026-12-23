@@ -27,7 +27,7 @@ import { hasAged } from "@leanish/gate/age";
 import { ActionsGitHub } from "@leanish/gate/actions-github";
 import type { CarriedPackage } from "@leanish/gate/carrier-candidates";
 import type { Config } from "@leanish/gate/config";
-import { severityRank } from "@leanish/gate/candidates";
+import { severityRank } from "@leanish/gate/security-candidates";
 import { type GateEnvironment, snapshotOptions, versionCatalogs } from "@leanish/gate/gate";
 import { type GradleConfiguration, type GradleInventory, gradleLocation, pinnedAmong, strictPinNote, strictPins } from "@leanish/gate/gradle";
 import type { PackageVersion } from "@leanish/gate/package-version";

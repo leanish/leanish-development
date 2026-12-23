@@ -3,7 +3,8 @@
  * when its release was published, which releases a repository has, and
  * GitHub's global advisory database (OSV holds GitHub Actions advisories but
  * doesn't match versions against them; GitHub's `affects=` filter does).
- * Every call fails closed: an error other than a 404 throws.
+ * Every call fails closed: an error other than a 404 throws, and so does a
+ * 404 for the advisories, whose list GitHub gives even when it's empty.
  */
 import { type Fetch, githubRefusal } from "./http.ts";
 import { isObject, optionalString } from "./json.ts";
@@ -20,6 +21,7 @@ export class ActionsGitHub {
   private readonly token: string | undefined;
   private readonly tagCommits = new Map<string, Promise<string | undefined>>();
   private readonly releases = new Map<string, Promise<Releases>>();
+  private readonly spellings = new Map<string, Promise<string>>();
 
   constructor(fetch: Fetch, token: string | undefined) {
     this.fetch = fetch;
@@ -100,9 +102,32 @@ export class ActionsGitHub {
     return Number.isNaN(published.getTime()) ? undefined : published;
   }
 
-  /** Global advisories (reviewed and malware) affecting the action version under either of its package names. */
+  /** `repo` as GitHub spells it (`Owner/Repo`); as given when it's gone or was renamed. */
+  private spelling(repo: string): Promise<string> {
+    let cached = this.spellings.get(repo);
+    if (cached === undefined) {
+      cached = this.readSpelling(repo);
+      this.spellings.set(repo, cached);
+    }
+    return cached;
+  }
+
+  private async readSpelling(repo: string): Promise<string> {
+    const body = await this.get(`/repos/${repo}`);
+    if (body === undefined) return repo;
+    if (!isObject(body) || typeof body["full_name"] !== "string") throw new Error(`GitHub repository ${repo} came back malformed`);
+    return body["full_name"].toLowerCase() === repo.toLowerCase() ? body["full_name"] : repo;
+  }
+
+  /**
+   * Global advisories (reviewed and malware) affecting the action version under either of its package names, each asked
+   * in lower case and as GitHub spells the repository: the `affects` filter distinguishes case.
+   */
   async advisories(action: string, version: string): Promise<Advisory[]> {
-    const names = actionAdvisoryNames(action);
+    const lowerCase = actionAdvisoryNames(action);
+    const repo = lowerCase[0]!;
+    const spelled = await this.spelling(repo);
+    const names = [...new Set([...lowerCase, ...lowerCase.map((name) => spelled + name.slice(repo.length))])];
     // The API also accepts a comma-delimited string. Array entries keep any comma in the path literal.
     const param = names.length === 1 ? "affects" : "affects%5B%5D";
     const affects = names.map((name) => `${param}=${encodeURIComponent(`${name}@${version}`)}`).join("&");
@@ -111,7 +136,7 @@ export class ActionsGitHub {
       let path: string | undefined = `/advisories?ecosystem=actions&${affects}&type=${type}&per_page=100`;
       while (path !== undefined) {
         const { body, next } = await this.getPage(path);
-        if (body === undefined) break;
+        if (body === undefined) throw new Error(`GitHub's advisories for ${action}@${version} couldn't be listed (HTTP 404)`);
         if (!Array.isArray(body)) throw new Error(`GitHub advisories for ${action}@${version} aren't a list`);
         for (const entry of body) {
           const advisory = globalAdvisory(entry, type === "malware");
