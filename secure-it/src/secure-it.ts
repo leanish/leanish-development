@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { GitHubApiError } from "@leanish/agent-runtime/github/github-client";
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch } from "@leanish/agent-runtime/types/working-copy";
-import { type SecurityFix, securityCandidates } from "@leanish/gate/candidates";
+import { type SecurityFix, securityCandidates } from "@leanish/gate/security-candidates";
 import { readScanState, readSettings, type ScanState } from "@leanish/gate/gate";
 import { namingFailures } from "@leanish/gate/http";
 import { FileRepositoryAdvisoryCache } from "@leanish/tool-runtime/repository-advisory-cache";

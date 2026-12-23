@@ -11,7 +11,7 @@ import { InMemoryWorkspace } from "@leanish/agent-runtime/working-copy/in-memory
 import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import { runCompare } from "@leanish/gate/gate";
-import type { BumpCandidate } from "@leanish/gate/candidates";
+import type { BumpCandidate } from "@leanish/gate/bump-candidates";
 import { type NpmPeerPlanner, prepareNpmPeers } from "@leanish/gate/npm-peers";
 import { versionKey } from "@leanish/gate/package-version";
 import { Snapshot } from "@leanish/gate/snapshot";

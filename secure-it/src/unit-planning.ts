@@ -1,6 +1,6 @@
 /** From the gate's candidates to the units a run or a review works on, and each one's plan. */
 import { ActionsGitHub } from "@leanish/gate/actions-github";
-import { type SecurityCandidates, type SecurityFix, withProblem } from "@leanish/gate/candidates";
+import { type SecurityCandidates, type SecurityFix, withProblem } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
 import { type GateEnvironment, readSettings } from "@leanish/gate/gate";
 import { type GradleInventory, gradleLocation, pinnedAmong, strictPinNote, strictPins } from "@leanish/gate/gradle";

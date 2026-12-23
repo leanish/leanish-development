@@ -22,7 +22,7 @@
  */
 import { hasAged } from "@leanish/gate/age";
 import { ActionsGitHub } from "@leanish/gate/actions-github";
-import { IdentityCheck } from "@leanish/gate/candidates";
+import { IdentityCheck } from "@leanish/gate/identity-check";
 import { NpmCatalog } from "@leanish/gate/catalogs";
 import { type Config, isTrustedPackage } from "@leanish/gate/config";
 import type { Exceptions } from "@leanish/gate/exceptions";

@@ -1,7 +1,7 @@
 /** Keeps secure-it's open PRs current: recomputed on a new base, adapted to failing checks, or retired. */
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch } from "@leanish/agent-runtime/types/working-copy";
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
 import { readSettings } from "@leanish/gate/gate";
 import type { Tree } from "@leanish/gate/tree";

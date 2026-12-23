@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
-import type { BumpCandidate } from "@leanish/gate/candidates";
+import type { BumpCandidate } from "@leanish/gate/bump-candidates";
 import type { ToolHandlers, ToolRunContext } from "@leanish/tool-runtime/command";
 import { DEFAULT_MAX_NEW_MAJORS_PER_RUN } from "@leanish/tool-runtime/config";
 import type { FileState } from "@leanish/tool-runtime/git-copies";

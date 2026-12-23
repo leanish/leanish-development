@@ -3,7 +3,7 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import { ActionsGitHub } from "@leanish/gate/actions-github";
 import { eligibleAt } from "@leanish/gate/age";
 import type { Floor } from "@leanish/gate/floors";
-import type { SecurityCandidates, SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityCandidates, SecurityFix } from "@leanish/gate/security-candidates";
 import type { GateEnvironment, GradleInputs, ScanState } from "@leanish/gate/gate";
 import type { Tree } from "@leanish/gate/tree";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { Floor } from "@leanish/gate/floors";
 import type { GradleInventory } from "@leanish/gate/gradle";
 import { selectRemovals } from "../src/floor-removal.ts";

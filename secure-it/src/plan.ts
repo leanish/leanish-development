@@ -21,7 +21,7 @@ import { dirname } from "node:path";
 import semver from "semver";
 
 import type { AdvisoryEvidence } from "@leanish/gate/advisory-evidence";
-import { type SecurityFix, severityRank } from "@leanish/gate/candidates";
+import { type SecurityFix, severityRank } from "@leanish/gate/security-candidates";
 import type { Veto } from "@leanish/gate/young-fixes";
 import type { CarriedPackage } from "@leanish/gate/carrier-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
