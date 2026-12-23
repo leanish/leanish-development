@@ -10,7 +10,7 @@ For repositories that use npm, Gradle or GitHub Actions. Three tools share one s
 
 | Tool | What it does for you | Runs on |
 | --- | --- | --- |
-| **The gate** | Fails a pull request for the problems *it* adds; the ones you already had only warn. Known malware fails either way, with [one narrow exception](docs/what-it-handles.md#what-a-passing-gate-means). Scans your default branch every day | GitHub Actions |
+| **The gate** | Fails a pull request for the vulnerabilities *it* adds; the ones you already had only warn. Known malware fails either way, with [one narrow exception](docs/what-it-handles.md#what-a-passing-gate-means). Scans your default branch every day | GitHub Actions |
 | **secure-it** | Finds the smallest change your rules allow to fix a known vulnerability, however deep the dependency is. Opens the PR once the fix is verified | Your Mac |
 | **bump-it** | Keeps versions fresh: routine updates in one PR, each major in its own, with the code adapted | Your Mac |
 
