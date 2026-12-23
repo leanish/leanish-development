@@ -4,7 +4,7 @@ Every command, flag and result. New here? Start with the [README](README.md).
 
 `@leanish/setup` supplies deterministic setup steps for bump-it and secure-it.
 The [guided workflow](install.md) holds the conversation; these commands do not ask questions. Gate
-adoption writes a PR and, only with `--confirm-settings`, repository settings.
+adoption can open a PR. It changes repository settings only with `--confirm-settings`.
 Run with Node 24+, after `npm ci --ignore-scripts` in the
 repository root:
 

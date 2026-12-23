@@ -5,7 +5,8 @@
 You describe the job in a `SKILL.md`, with a schema for what goes in and one for what comes out. The runtime checks the input, runs
 the agent under the isolation you set, checks the answer and tells you what it used.
 
-With Claude Code signed in, and a `skills/explain/SKILL.md` that declares its `inputSchema` and `outputSchema`:
+In an ES module, with Claude Code signed in, and a `skills/explain/SKILL.md` whose `inputSchema` takes a `question` and whose
+`outputSchema` describes the answer:
 
 ```ts
 import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
@@ -40,7 +41,7 @@ console.log(answer);
 | --- | --- |
 | Either agent, one interface | Runners for Codex and Claude Code, and a fake one for tests |
 | Answers your code can use | Input and output checked against the skill's schemas |
-| Distance from your secrets | Commands without your credentials, except those you pass. `isolationPolicy` also blocks the usual places for secrets in your home |
+| Distance from your secrets | Commands without the credential variables it recognizes, only those you pass. `isolationPolicy` also blocks the usual places for secrets in your home |
 | To know what it cost | The tokens and quota the agent reports, even when a run fails. Add a price table for an estimate at API prices |
 | To publish the agent's edits | Git workspaces whose metadata the agent can't write, and a small GitHub client |
 
@@ -50,11 +51,12 @@ console.log(answer);
 
 - **You need** Node 24 or newer, and the CLI of the agent you choose. For Claude Code, 2.1.312 or newer.
 - **To write files with Claude Code, use the `sandbox` confinement.** `restricted` refuses to write. It blocks editing and running
-  commands, but it only blocks reading the paths in your policy, and Claude Code itself sets the rest of the limit: add any other place
-  where you keep credentials.
-- **The `gh` and `git` guards are guard rails, not a wall.** The real limits are the token you give (make it read-only), the read-only git
-  metadata and the removal of credentials.
-- **Credentials can come from a function,** called once per run. If it fails, no agent starts.
+  commands, but it only blocks reading the paths in your policy, and Claude Code itself sets the rest of the limit: add any other
+  place where you keep credentials.
+- **The `gh` and `git` guards are guard rails, not a wall.** The real limits are the token you give (make it read-only), the read-only
+  git metadata and the removal of credentials.
+- **Credentials can come from a function,** called once per run, after the input is checked. If it fails, no agent
+  starts.
 - **The final report is up to you.** Your program starts it with `startRunReport`.
 - **The built-in secret store** is the macOS Keychain, for now.
 

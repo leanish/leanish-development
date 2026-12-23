@@ -9,7 +9,7 @@ them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md)
 
 | Rule | How | Where |
 | --- | --- | --- |
-| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before every write: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
+| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before each change to it: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
 | **Trust only what the tool wrote** | The hidden state in the pull request is signed by default, with a key only the tool's process holds. The signature covers the state, the branches, the plan and lines such as `Tracks`, never the prose. With `records: trusted-editors`, nothing is signed | `record-signature.ts` |
 | **Publish only what was verified** | The working tree must be exactly the one verification read. A changed plan starts again from a clean base, and joins the pull request as a new commit, never a force push | `reconcile.ts`, `publication.ts` |
 | **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work | `agent-workspace.ts` |
@@ -28,10 +28,10 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from
    becoming ready: the next cases still apply.
 3. **The base moved:** recompute the plan on the new base.
-4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **Only the gate's cooldown is
-   red:** keep the draft and wait.
+4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only
+   failure is the gate's cooldown holding a version:** keep the draft and wait.
 5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only
-   reported. When the attempts run out, the pull request is closed with a comment.
+   reported. When the attempts run out, the tool closes the pull request and says why.
 
 Waiting and marking ready use no model. A problem with one pull request doesn't stop the rest.
 
@@ -41,8 +41,9 @@ some workflows start only then. GitHub still blocks the merge. Required checks o
 
 ## When publishing goes wrong
 
-If the push works but updating the description fails, the tool tries once more. If that fails too, and the new
-description isn't there, it reports an error and tries to close the draft, so a later run can start again. It leaves the pull request alone if someone changed it meanwhile.
+If the push works but updating the description fails, the tool tries once more. If that fails too, and it can't
+confirm the new description is there, it reports an error and tries to close the draft, so a later run can start again. It leaves
+the pull request alone if someone took it over meanwhile.
 
 The length is checked before the push: at most 256 UTF-16 units for the title and 65,536 for the description.
 

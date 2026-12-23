@@ -1,7 +1,7 @@
 # secure-it
 
-**A vulnerable package four levels down? secure-it finds the smallest change your rules allow, checks it, and opens a draft
-pull request.**
+**A vulnerable package four levels down? secure-it looks for the smallest fix your rules allow, checks it, and opens a
+draft pull request.**
 
 It fixes what [the gate](../core/gate/README.md) finds in npm, Gradle and GitHub Actions, even what an exception lets pass.
 You decide every merge.
@@ -20,12 +20,12 @@ floors you no longer need.
 
 ## Why you can trust the pull request
 
-- **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. npm dependencies
-  and lockfiles are the tool's: if the agent changes them, nothing is published.
-- **It's checked before you see it.** The gate must pass, every planned version must land, and none of the advisories it set out to
-  fix may remain. Otherwise it isn't published. A batch can leave out a fix that fails, and the pull request says so.
+- **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. The tool writes npm
+  dependencies and lockfiles itself, and rejects any edit the agent makes to them.
+- **It's checked before you see it.** The gate must pass, and every fix it publishes must land and clear the
+  advisories it set out to fix. If a batch leaves a fix out, the pull request says so.
 - **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green and no version is too
-  new. If CI fails on a fix, the agent gets two tries. If it still fails, secure-it closes the pull request.
+  new. If CI fails on a fix, the agent gets up to two tries. If it still fails, secure-it closes the pull request.
 
 ## You have the last word
 
@@ -53,8 +53,8 @@ The easy way in is to open this repository in the Claude Code or Codex desktop a
 - **It needs** a Mac with Apple silicon and [these tools](../docs/adopting-tools.md#prerequisites), and the Codex CLI even if
   Claude Code is your agent.
 - **It uses two different GitHub tokens.** The agent only gets the read-only one.
-- **It doesn't guess.** If it can't tell everything the repository installs, it stops and changes nothing. If it can't
-  read an advisory source, it goes on and reports the gap.
+- **It doesn't guess.** If it can't tell everything the repository installs, or an advisory lookup fails, it stops and
+  changes nothing. Where there's no source to read, it goes on and reports the gap.
 
 ## Go deeper
 

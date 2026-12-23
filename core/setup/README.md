@@ -32,7 +32,7 @@ node core/setup/src/cli.ts doctor
 ## What can change something outside your Mac
 
 - **`batch` and `test-run` have no dry run.** They can open real issues and pull requests.
-- **`gate` opens a pull request and never merges it.** It changes the repository's settings only with `--confirm-settings`.
+- **`gate` can open a pull request, and never merges it.** It changes the repository's settings only with `--confirm-settings`.
 - **`fixture-cleanup` and `fixture-repin` only show their plan**, unless you add `--apply`. Then the first deletes the tools'
   branches, which closes their pull requests, and the second opens pull requests.
 

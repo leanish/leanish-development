@@ -1,19 +1,19 @@
 # The gate
 
-**Your pull request answers for the problems it adds, not for the ones it inherited.**
+**Your pull request answers for the vulnerabilities it adds, not for the ones it inherited.**
 
 The gate reads what your repository installs: npm lockfiles, every external module Gradle resolves, and the actions in your
 workflows. Then it asks a different question at each moment:
 
 | When | The question | It fails on |
 | --- | --- | --- |
-| Pull request (`compare`) | Does this change make things worse? | A vulnerability the change adds, known malware, or a version it adds or changes that is too new, or whose origin or publisher doesn't check out |
+| Pull request (`compare`) | Does this change make things worse? | A vulnerability the change adds, known malware even if inherited, or a version it adds or changes that is too new, or whose origin or publisher doesn't check out |
 | Default branch, on each push and every day (`scan`) | Is anything here known to be bad? | Every known vulnerability without a valid exception, and all known malware |
 
 One exception softens both: when only the package's own repository reports a problem, code that didn't change gets a warning.
 No reviewed source confirms it yet. [How each source counts](reference.md#how-each-source-counts).
 
-Both also fail when the repository breaks its own rules, such as a minimum version it forces, or when the gate can't tell all it installs.
+Both also check the repository's own rules, such as the minimum versions it forces, and fail on an incomplete inventory.
 
 ## Adopting the gate
 
@@ -83,7 +83,7 @@ From this repository, with Node 24 or newer, after `npm ci --ignore-scripts`, wi
 node core/gate/src/cli.ts scan --head worktree --repo ../my-repo
 ```
 
-If that repository has a Gradle build, this runs it on your machine, with no sandbox. Only do it with code you trust.
+If the gate finds a Gradle build there, it runs it on your machine, with no sandbox. Only do it with code you trust.
 
 ## Go deeper
 
