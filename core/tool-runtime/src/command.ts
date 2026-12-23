@@ -13,7 +13,6 @@ import { createGitHubIssues, type GitHubIssues } from "./github-issues.ts";
 import { signingKeyFrom } from "./secrets.ts";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 
 import { createGitHubClient } from "@leanish/agent-runtime/github/github-client";

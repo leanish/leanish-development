@@ -5,7 +5,7 @@ import { assessmentOf, type AssessmentInputs, youngOf } from "../src/issue-asses
 import type { ObservedFinding } from "../src/issue-model.ts";
 import { reconcile } from "../src/issue-reconcile.ts";
 import { recordOf } from "../src/issue-text.ts";
-import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
+import { sealFor, writerFor } from "./issue-seal.ts";
 import { type ChangePlan, type SecurityUnit, selectWork } from "../src/plan.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
