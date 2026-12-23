@@ -1253,4 +1253,5 @@ What each reviewer added:
 
 Released as v0.12.1 (086dce5), rc.2 plus its release metadata (#533). `publish-agent-runtime.yml` staged
 `@leanish/agent-runtime` on npm for the first time; once the owner approved it there, the registry's integrity was the one
-the run had staged. The six fixtures and the adopters moved to v0.12.1 with their checks green, this repository's `released-supply-chain.yml` included (#535).
+the run had staged. The six fixtures and the adopters moved to v0.12.1 in PRs whose checks were green, this repository's
+`released-supply-chain.yml` included (#535).
