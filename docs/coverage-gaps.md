@@ -266,6 +266,13 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   to 16 id lookups per advisory group for each of GitHub's advisory database and OSV; repository-advisory pagination
   has a separate cap. No request budget spans the run, so many held versions can spend much of the shared GitHub API
   quota. New in 0.8.0.
+- **Failed advisory lookups while choosing direct versions and npm peers (bump-it)**: when a reviewed lookup fails, the
+  repository's own finding is judged as if no reviewed source reported it. A version that adds that finding is passed
+  over. One whose finding the current version already has can still be chosen, even if a reviewed source would report it
+  only for the newer version; verification and the PR's gate ask again and refuse it once the lookup answers. The run's
+  coverage gaps name the failed lookup. Transitive npm versions are held instead.
+- **Branch names Git refuses (secure-it, bump-it)**: a topic with two periods in a row, or one ending in `.lock`, gives a
+  name Git doesn't accept, so that unit fails visibly and opens no PR. No known package name does this.
 - **Publisher identity before the change exists (secure-it, bump-it)**: verification judges a version's publisher
   against every copy of the package the change replaces in that lockfile. secure-it's security fixes are planned the
   same way, since a package's copies move in one unit. Other planners don't know yet which copies npm will replace
