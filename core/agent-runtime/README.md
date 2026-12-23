@@ -2,11 +2,9 @@
 
 **Run Codex or Claude Code from your own program, and get back JSON that matches your schema, or an error.**
 
-You describe the job in a `SKILL.md`, with a schema for what goes in and one for what comes out. The runtime checks the input, runs
-the agent under the isolation you set, checks the answer and tells you what it used.
+You describe the job in a `SKILL.md`, with a schema for what goes in and one for what comes out. The runtime checks the input, runs the agent under the isolation you set, checks the answer and tells you what it used.
 
-In an ES module, with Claude Code signed in, and a `skills/explain/SKILL.md` whose `inputSchema` takes a `question` and whose
-`outputSchema` describes the answer:
+In an ES module, with Claude Code signed in, and a `skills/explain/SKILL.md` whose `inputSchema` takes a `question` and whose `outputSchema` describes the answer:
 
 ```ts
 import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
@@ -50,22 +48,12 @@ console.log(answer);
 ## Before you use it
 
 - **You need** Node 24 or newer, and the CLI of the agent you choose. For Claude Code, 2.1.312 or newer.
-- **To write files with Claude Code, use the `sandbox` confinement.** `restricted` refuses to write. It blocks editing and running
-  commands, but it only blocks reading the paths in your policy, and Claude Code itself sets the rest of the limit: add any other
-  place where you keep credentials.
-- **The `gh` and `git` guards are guard rails, not a wall.** The real limits are the token you give (make it read-only), the read-only
-  git metadata and the removal of credentials.
-- **Credentials can come from a function,** called once per run, after the input is checked. If it fails, no agent
-  starts.
+- **To write files with Claude Code, use the `sandbox` confinement.** `restricted` refuses to write. It blocks editing and running commands, but it only blocks reading the paths in your policy, and Claude Code itself sets the rest of the limit: add any other place where you keep credentials.
+- **The `gh` and `git` guards are guard rails, not a wall.** The real limits are the token you give (make it read-only), the read-only git metadata and the removal of credentials.
+- **Credentials can come from a function,** called once per run, after the input is checked. If it fails, no agent starts.
 - **The final report is up to you.** Your program starts it with `startRunReport`.
 - **The built-in secret store** is the macOS Keychain, for now.
 
 ## Go deeper
 
-[Reference](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md):
-[credentials](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#credentials),
-[isolation](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#isolation-policy),
-[the run report](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#run-report) and
-[known limits](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#known-limits). Also: the
-[security model](https://github.com/leanish/leanish-development/blob/main/docs/security-model.md#secure-it-and-bump-it) and
-[where each file came from](PROVENANCE.md).
+[Reference](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md): [credentials](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#credentials), [isolation](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#isolation-policy), [the run report](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#run-report) and [known limits](https://github.com/leanish/leanish-development/blob/main/core/agent-runtime/reference.md#known-limits). Also: the [security model](https://github.com/leanish/leanish-development/blob/main/docs/security-model.md#secure-it-and-bump-it) and [where each file came from](PROVENANCE.md).

@@ -2,8 +2,7 @@
 
 **secure-it and bump-it decide what to change. This package publishes those changes, and guards them on the way.**
 
-It's the code both tools share: configuration, their pull requests, the review loop and the sandbox. Read this if you maintain
-them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md).
+It's the code both tools share: configuration, their pull requests, the review loop and the sandbox. Read this if you maintain them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md).
 
 ## The rules it holds
 
@@ -25,25 +24,18 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 `review` goes through the tool's open pull requests. For each one, the first case that applies wins:
 
 1. **Someone else pushed, or the state isn't the tool's:** leave it alone.
-2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from
-   becoming ready: the next cases still apply.
+2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from becoming ready: the next cases still apply.
 3. **The base moved:** recompute the plan on the new base.
-4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only
-   failure is the gate's cooldown holding a version:** keep the draft and wait.
-5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only
-   reported. When the attempts run out, the tool closes the pull request and says why.
+4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only failure is the gate's cooldown holding a version:** keep the draft and wait.
+5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only reported. When the attempts run out, the tool closes the pull request and says why.
 
 Waiting and marking ready use no model. A problem with one pull request doesn't stop the rest.
 
-**What it can't see:** CI is read from GitHub Actions and commit statuses, so other apps' check runs don't count. If a check your
-ruleset requires from Actions hasn't reported, the draft is still marked ready, with the outcome `ready-missing-required`, because
-some workflows start only then. GitHub still blocks the merge. Required checks of classic branch protection aren't read.
+**What it can't see:** CI is read from GitHub Actions and commit statuses, so other apps' check runs don't count. If a check your ruleset requires from Actions hasn't reported, the draft is still marked ready, with the outcome `ready-missing-required`, because some workflows start only then. GitHub still blocks the merge. Required checks of classic branch protection aren't read.
 
 ## When publishing goes wrong
 
-If the push works but updating the description fails, the tool tries once more. If that fails too, and it can't
-confirm the new description is there, it reports an error and tries to close the draft, so a later run can start again. It leaves
-the pull request alone if someone took it over meanwhile.
+If the push works but updating the description fails, the tool tries once more. If that fails too, and it can't confirm the new description is there, it reports an error and tries to close the draft, so a later run can start again. It leaves the pull request alone if someone took it over meanwhile.
 
 The length is checked before the push: at most 256 UTF-16 units for the title and 65,536 for the description.
 
