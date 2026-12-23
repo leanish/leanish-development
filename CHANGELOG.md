@@ -6,14 +6,15 @@
 
 - `@leanish/agent-runtime` is now staged on npm (`npm stage publish`) by the release workflow, and public only once the
   owner approves it there with their second factor. The `npm` environment no longer needs a required reviewer.
-- When a reviewed advisory lookup fails, bump-it no longer takes a version that depends on its answer for a package it
-  moves inside a lockfile or for an npm override it raises: that package stays where it was, with the reason, or the
-  update fails visibly when there's nothing to stay on.
+- When a reviewed advisory lookup fails, bump-it no longer takes a version that depends on its answer when choosing a
+  transitive npm version during a lockfile refresh or raising an exact npm override recorded as a security floor: that
+  package stays where it was, with the reason, or the update fails visibly when there's nothing to stay on.
 
 ### Fixed
 
 - The gate finds advisories GitHub files under an Action's name with the repository's own capitals (`Owner/Repo`): it
-  asks with that spelling as well as in lower case, one more GitHub request per Action repository.
+  asks with that spelling as well as in lower case, one more GitHub request per Action repository. The check fails if
+  that request does, as with the other advisory reads.
 - A partial rerun of the gate could leave `cooldown` red after the comparison passed, by reading the earlier attempt's
   report. It now reads the one its comparison uploaded.
 - A finding a reviewed record confirms keeps every id of that record, so an exception naming any of them matches. Its
