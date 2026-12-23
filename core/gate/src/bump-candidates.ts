@@ -84,9 +84,23 @@ interface Direct extends Located {
   readonly declarations: ReadonlyArray<NpmDeclaration>;
 }
 
+/** A direct dependency while its moves are being chosen. */
+interface Planned {
+  readonly pkg: Direct;
+  /** Every version it could move to, oldest first. */
+  readonly newer: ReadonlyArray<string>;
+  /** Higher lines still to try, highest first. */
+  readonly higherLines: string[];
+  readonly problems: string[];
+  minor: BumpMove | undefined;
+  major: BumpMove | undefined;
+  /** Its publisher identity couldn't be decided, with the problem saying so: no move for it. */
+  undecided: string | undefined;
+}
+
 /** One line of one dependency, still to judge: its newest aged versions, newest first. */
 interface Pending {
-  readonly pkg: Direct;
+  readonly planned: Planned;
   readonly line: string;
   readonly versions: ReadonlyArray<string>;
 }
@@ -116,45 +130,40 @@ export async function bumpCandidates(head: Tree, env: GateEnvironment, gradle: G
   const catalogs = versionCatalogs(config, env, state.github, registry);
   const identity = new IdentityCheck(registry, state.inventory.npm, exceptions, today);
 
-  const problems = new Map<string, string[]>(direct.map((pkg) => [versionKey(pkg), []]));
-  const minors = new Map<string, BumpMove>();
-  const majors = new Map<string, BumpMove>();
-  // Higher lines still to try per dependency, highest first.
-  const higherLines = new Map<string, string[]>();
-  const newerOf = new Map<string, ReadonlyArray<string>>();
-  // Dependencies whose publisher identity couldn't be decided, with the problem saying so: no move for them.
-  const undecided = new Map<string, string>();
+  const dependencies: Planned[] = [];
   let round: Pending[] = [];
   for (const pkg of direct) {
+    const problems: string[] = [];
     const listed = await catalogs[pkg.ecosystem].versions(pkg);
     if (listed === undefined) {
-      problems.get(versionKey(pkg))!.push(`the registry doesn't list ${pkg.name}'s versions completely`);
+      problems.push(`the registry doesn't list ${pkg.name}'s versions completely`);
+      dependencies.push({ pkg, newer: [], higherLines: [], problems, minor: undefined, major: undefined, undecided: undefined });
       continue;
     }
-    const allowed = pkg.ecosystem === "npm" && pkg.name === "@types/node"
-      ? await nodeVersionsFor(head, pkg, listed, problems.get(versionKey(pkg))!) : listed;
+    const allowed = pkg.ecosystem === "npm" && pkg.name === "@types/node" ? await nodeVersionsFor(head, pkg, listed, problems) : listed;
     const newer = movesFrom(pkg, pkg.version, allowed);
-    newerOf.set(versionKey(pkg), newer);
-    problems.get(versionKey(pkg))!.push(...(await untrustedActionReleases(pkg, newer, catalogs[pkg.ecosystem], config)));
+    problems.push(...(await untrustedActionReleases(pkg, newer, catalogs[pkg.ecosystem], config)));
     const line = (version: string) => compatibleLine(config, pkg, version);
     const own = line(pkg.version);
-    higherLines.set(versionKey(pkg), [...new Set(newer.map(line).filter((candidate) => candidate !== own))].reverse());
-    round.push(...(await pending(pkg, own, newer, catalogs[pkg.ecosystem], config, now)));
-    round.push(...(await nextHigherLine(pkg, higherLines.get(versionKey(pkg))!, newer, catalogs[pkg.ecosystem], config, now)));
+    const higherLines = [...new Set(newer.map(line).filter((candidate) => candidate !== own))].reverse();
+    const planned: Planned = { pkg, newer, higherLines, problems, minor: undefined, major: undefined, undecided: undefined };
+    dependencies.push(planned);
+    round.push(...(await pending(planned, own, catalogs[pkg.ecosystem], config, now)));
+    round.push(...(await nextHigherLine(planned, catalogs[pkg.ecosystem], config, now)));
   }
 
   const snapshots: Snapshot[] = [];
   while (round.length > 0) {
     const snapshot = await takeSnapshot(
-      [...new Map(round.map(({ pkg }) => [versionKey(pkg), pkg])).values()],
+      [...new Set(round.map(({ planned }) => planned.pkg))],
       snapshotOptions(config, env, state.github),
-      round.flatMap(({ pkg, versions }) => versions.map((version) => ({ ...pkg, version }))),
+      round.flatMap(({ planned, versions }) => versions.map((version) => ({ ...planned.pkg, version }))),
     );
     snapshots.push(snapshot);
     const next: Pending[] = [];
-    for (const { pkg, line, versions } of round) {
-      const key = versionKey(pkg);
-      if (undecided.has(key)) continue;
+    for (const { planned, line, versions } of round) {
+      if (planned.undecided !== undefined) continue;
+      const { pkg, problems } = planned;
       const ownLine = line === compatibleLine(config, pkg, pkg.version);
       let accepted: string | undefined;
       for (const version of versions) {
@@ -165,45 +174,45 @@ export async function bumpCandidates(head: Tree, env: GateEnvironment, gradle: G
         } catch (error) {
           // An identity check that fails (a provenance the registry won't serve, say) is the dependency's problem, not
           // the run's: it gets no move at all, in any line, and no failed read counts as an acceptable version.
-          const problem = `${pkg.name}@${version}'s publisher identity can't be decided, so no move is proposed: ${error instanceof Error ? error.message : String(error)}`;
-          undecided.set(key, problem);
-          problems.get(key)!.push(problem);
+          planned.undecided = `${pkg.name}@${version}'s publisher identity can't be decided, so no move is proposed: ${error instanceof Error ? error.message : String(error)}`;
+          problems.push(planned.undecided);
           break;
         }
         if (breaks.length > 0) {
-          problems.get(key)!.push(...breaks);
+          problems.push(...breaks);
           continue;
         }
         accepted = version;
         break;
       }
-      if (undecided.has(key)) {
-        minors.delete(key);
-        majors.delete(key);
+      if (planned.undecided !== undefined) {
+        // The other line's move goes too, if it already had one.
+        planned.minor = undefined;
+        planned.major = undefined;
         continue;
       }
       if (accepted !== undefined) {
-        (ownLine ? minors : majors).set(key, { version: accepted, line });
+        planned[ownLine ? "minor" : "major"] = { version: accepted, line };
         continue;
       }
-      problems.get(key)!.push(`each of the ${versions.length} newest versions of line ${line} old enough adds an advisory, is malicious or breaks identity`);
+      problems.push(`each of the ${versions.length} newest versions of line ${line} old enough adds an advisory, is malicious or breaks identity`);
       if (ownLine) continue;
       // This major line has nothing acceptable: try the next one down.
-      next.push(...(await nextHigherLine(pkg, higherLines.get(key)!, newerOf.get(key)!, catalogs[pkg.ecosystem], config, now)));
+      next.push(...(await nextHigherLine(planned, catalogs[pkg.ecosystem], config, now)));
     }
     round = next;
   }
 
-  const bumps: BumpCandidate[] = direct.map((pkg) => ({
+  const bumps: BumpCandidate[] = dependencies.map(({ pkg, minor, major, problems, undecided }) => ({
     ecosystem: pkg.ecosystem,
     name: pkg.name,
     from: pkg.version,
     locations: pkg.locations,
     declarations: pkg.declarations,
-    minor: minors.get(versionKey(pkg)),
-    major: majors.get(versionKey(pkg)),
-    problems: problems.get(versionKey(pkg))!,
-    ...(undecided.has(versionKey(pkg)) ? { undecided: undecided.get(versionKey(pkg))! } : {}),
+    minor,
+    major,
+    problems,
+    ...(undecided === undefined ? {} : { undecided }),
   }));
   const selected = bumps.flatMap((bump) => [bump.minor, bump.major].flatMap((move) =>
     move === undefined ? [] : [{ ecosystem: bump.ecosystem, name: bump.name, version: move.version }]));
@@ -240,35 +249,22 @@ async function nodeVersionsFor(head: Tree, pkg: Direct, listed: ReadonlyArray<st
   return allowed;
 }
 
-/** The highest of `lines` (consumed from the front) with a version old enough to weigh, or none left. */
-async function nextHigherLine(
-  pkg: Direct,
-  lines: string[],
-  newer: ReadonlyArray<string>,
-  catalog: VersionCatalog,
-  config: Config,
-  now: Date,
-): Promise<Pending[]> {
-  for (let line = lines.shift(); line !== undefined; line = lines.shift()) {
-    const found = await pending(pkg, line, newer, catalog, config, now);
+/** The highest of the lines left to try (taken off `higherLines`) with a version old enough to weigh, or none. */
+async function nextHigherLine(planned: Planned, catalog: VersionCatalog, config: Config, now: Date): Promise<Pending[]> {
+  for (let line = planned.higherLines.shift(); line !== undefined; line = planned.higherLines.shift()) {
+    const found = await pending(planned, line, catalog, config, now);
     if (found.length > 0) return found;
   }
   return [];
 }
 
 /** `line`'s newest versions old enough to weigh (none when it has no newer version or none is old enough). */
-async function pending(
-  pkg: Direct,
-  line: string,
-  newer: ReadonlyArray<string>,
-  catalog: VersionCatalog,
-  config: Config,
-  now: Date,
-): Promise<Pending[]> {
+async function pending(planned: Planned, line: string, catalog: VersionCatalog, config: Config, now: Date): Promise<Pending[]> {
+  const { pkg, newer } = planned;
   const inLine = newer.filter((version) => compatibleLine(config, pkg, version) === line).reverse();
   if (inLine.length === 0) return [];
   const versions = await newestAged(pkg, inLine, catalog, config, now);
-  return versions.length === 0 ? [] : [{ pkg, line, versions }];
+  return versions.length === 0 ? [] : [{ planned, line, versions }];
 }
 
 /** Up to `BUMP_DEPTH` versions of `newestFirst` old enough (trusted packages: any age), newest first. */

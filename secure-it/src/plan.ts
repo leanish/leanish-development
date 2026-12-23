@@ -173,13 +173,9 @@ export async function coupledWork(fixes: ReadonlyArray<SecurityFix>, peers?: Npm
  * (`youngUnits`); majors and malware stay whole, young if anything is young.
  */
 export function splitByAge(unit: SecurityUnit): SecurityUnit[] {
-  const young = new Set(unit.work.filter(isYoungTarget).map(packageKey));
-  if (unit.kind !== "routine" || young.size === 0) return [{ ...unit, young: young.size > 0 }];
-  for (;;) {
-    const size = young.size;
-    for (const set of unit.coupled ?? []) if (set.some((key) => young.has(key))) for (const key of set) young.add(key);
-    if (young.size === size) break;
-  }
+  const youngTargets = unit.work.filter(isYoungTarget).map(packageKey);
+  if (unit.kind !== "routine" || youngTargets.length === 0) return [{ ...unit, young: youngTargets.length > 0 }];
+  const young = withJoined(youngTargets, unit.coupled ?? []);
   const work = unit.work.filter((fix) => !young.has(packageKey(fix)));
   const coupled = unit.coupled?.filter((set) => !set.some((key) => young.has(key)));
   const aged: SecurityUnit[] = work.length === 0 ? [] : [{ kind: "routine", topic: unit.topic, work, young: false, ...(coupled === undefined ? {} : { coupled }) }];
@@ -212,6 +208,16 @@ export function youngUnits(work: ReadonlyArray<SecurityFix>, coupled: ReadonlyAr
   }).sort((a, b) => (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : 0));
 }
 
+/** `start` and everything joined to it, directly or through other sets, by a set with one of them in it. */
+function withJoined(start: ReadonlyArray<string>, sets: ReadonlyArray<ReadonlyArray<string>>): Set<string> {
+  const joined = new Set(start);
+  for (;;) {
+    const size = joined.size;
+    for (const set of sets) if (set.some((item) => joined.has(item))) for (const item of set) joined.add(item);
+    if (joined.size === size) return joined;
+  }
+}
+
 /** A fix whose target the rule took though it's younger than the wait. */
 export const isYoungTarget = (fix: SecurityFix) => fix.to !== undefined && !fix.to.aged;
 
@@ -226,16 +232,7 @@ async function completedWork(fixes: ReadonlyArray<SecurityFix>, peers?: NpmPeerP
     // Copies of a package and their connected companions remain indivisible across lockfiles too, as do a copy and
     // the parents (or carriers) it's tied to.
     const tied = (unit.coupled ?? []).map((set) => set.filter((key) => key.startsWith("npm|")).map((key) => key.slice("npm|".length)));
-    const leftOut = (groups: typeof result.blocked) => {
-      const names = new Set(groups.flatMap((group) => group.moves.map((move) => move.name)));
-      for (;;) {
-        const size = names.size;
-        for (const set of [...result.sets, ...tied]) {
-          if (set.some((name) => names.has(name))) for (const name of set) names.add(name);
-        }
-        if (names.size === size) return names;
-      }
-    };
+    const leftOut = (groups: typeof result.blocked) => withJoined(groups.flatMap((group) => group.moves.map((move) => move.name)), [...result.sets, ...tied]);
     const omitted = leftOut(result.blocked);
     for (const group of result.blocked.filter((group) => group.undecided === true)) {
       undecided.push({ packages: [...leftOut([group])].map((name) => `npm|${name}`).sort(), reason: group.reason });
