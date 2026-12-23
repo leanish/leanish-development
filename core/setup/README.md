@@ -1,6 +1,6 @@
 # setup
 
-**Everything secure-it and bump-it need on your Mac, one checked step at a time.**
+**Set up secure-it or bump-it on your Mac, one checked step at a time.**
 
 You probably don't need these commands. Open this repository in the Claude Code or Codex desktop app and ask it to "install
 secure-it" or "install bump-it": it follows [the guided workflow](install.md) and asks you before each decision.
@@ -18,7 +18,7 @@ This page is for whoever runs the steps, person or agent.
 | `verify-tokens` | Tests what it can of those tokens, read-only |
 | `gate` | Opens the pull request that adds [the gate](../gate/README.md) |
 | `test-run` | Runs the tool for real on one repository |
-| `schedule`, `schedule-check` | Writes the scheduled task for your desktop app, then compares it with what the app saved |
+| `schedule`, `schedule-check` | Prepares the scheduled task, which you or your agent create in the desktop app, then compares it with what the app saved |
 
 `batch` is what the scheduled task runs. `fixture-cleanup` and `fixture-repin` are for this project's own test repositories.
 
@@ -33,7 +33,8 @@ node core/setup/src/cli.ts doctor
 
 - **`batch` and `test-run` have no dry run.** They can open real issues and pull requests.
 - **`gate` opens a pull request and never merges it.** It changes the repository's settings only with `--confirm-settings`.
-- **`fixture-cleanup` and `fixture-repin` only show their plan**, unless you add `--apply`.
+- **`fixture-cleanup` and `fixture-repin` only show their plan**, unless you add `--apply`. Then the first deletes the tools'
+  branches, which closes their pull requests, and the second opens pull requests.
 
 **You type the tokens, in your own Terminal.** An agent must never run the `enroll` commands, ask for a token or read one.
 
@@ -50,7 +51,7 @@ Each check prints one line of JSON. Read both the lines and the exit code:
 | --- | --- |
 | `0` | Done, or already done |
 | `1` | Blocked: the message says why |
-| `2` | A person has to decide |
+| `2` | A person has to decide, or do something |
 | `64` | Wrong arguments |
 
-`batch` and `test-run` have [their own format](commands.md#fixture-repositories).
+`batch` and `test-run` have [their own format](commands.md#batch-results).

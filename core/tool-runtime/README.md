@@ -1,6 +1,6 @@
 # tool-runtime
 
-**secure-it and bump-it decide what to change. This package makes sure they change it safely.**
+**secure-it and bump-it decide what to change. This package publishes those changes, and guards them on the way.**
 
 It's the code both tools share: configuration, their pull requests, the review loop and the sandbox. Read this if you maintain
 them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md).
@@ -9,14 +9,14 @@ them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md)
 
 | Rule | How | Where |
 | --- | --- | --- |
-| **Touch only your own pull requests** | It must be opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before every write: if anyone changed it meanwhile, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
+| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before every write: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
 | **Trust only what the tool wrote** | The hidden state in the pull request is signed by default, with a key only the tool's process holds. The signature covers the state, the branches, the plan and lines such as `Tracks`, never the prose. With `records: trusted-editors`, nothing is signed | `record-signature.ts` |
-| **Publish only what was verified** | The working tree must be exactly the one verification read. A changed plan starts again from a clean base, and joins the pull request as a normal commit | `reconcile.ts`, `publication.ts` |
-| **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work | `command.ts` |
-| **Never run the repository's code loose** | Gradle and npm run under `codex sandbox`, whichever agent you use, and Gradle always with `--no-daemon` | `sandboxed.ts` |
+| **Publish only what was verified** | The working tree must be exactly the one verification read. A changed plan starts again from a clean base, and joins the pull request as a new commit, never a force push | `reconcile.ts`, `publication.ts` |
+| **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work | `agent-workspace.ts` |
+| **Never run the repository's code loose** | When the tool runs Gradle or npm itself, it uses `codex sandbox`, whichever agent you use, and Gradle always with `--no-daemon` | `sandboxed.ts` |
 | **Keep your machine out of the text** | In titles, descriptions and commit messages, a path in the working copy becomes relative, and one in your home, temp, state or cache folders becomes `<local path>`. Names and notes from registries are shown as code, so they can't become links or mentions | `publication-text.ts`, `pr-text.ts` |
-| **Respect the owner's pins** | Gradle's strict versions must match the planned reference | `gradle-reference.ts` |
-| **Use a scanner nobody swapped** | OSV-Scanner is pinned, kept out of the sandbox's reach and checked by sha256 before each use | `osv-scanner.ts` |
+| **Respect the owner's pins** | The strict versions Gradle reports must match the planned reference | `gradle-reference.ts` |
+| **Use a scanner nobody swapped** | OSV-Scanner is pinned, kept where the sandbox can't write and checked by sha256 before each use | `osv-scanner.ts` |
 
 What each token and sandbox allows is in the [security model](../../docs/security-model.md#secure-it-and-bump-it).
 
@@ -25,9 +25,10 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 `review` goes through the tool's open pull requests. For each one, the first case that applies wins:
 
 1. **Someone else pushed, or the state isn't the tool's:** leave it alone.
-2. **The tool has its own reason to stop or wait,** such as a fix taken early: do that. A held draft doesn't become ready.
+2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from
+   becoming ready: the next cases still apply.
 3. **The base moved:** recompute the plan on the new base.
-4. **CI is pending:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **Only the gate's cooldown is
+4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **Only the gate's cooldown is
    red:** keep the draft and wait.
 5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only
    reported. When the attempts run out, the pull request is closed with a comment.
@@ -40,10 +41,10 @@ some workflows start only then. GitHub still blocks the merge. Required checks o
 
 ## When publishing goes wrong
 
-If the push works but updating the description fails, the tool tries once more. If that fails too, it reports an error and tries
-to close the draft, so a later run can start again. It leaves the pull request alone if someone changed it meanwhile.
+If the push works but updating the description fails, the tool tries once more. If that fails too, and the new
+description isn't there, it reports an error and tries to close the draft, so a later run can start again. It leaves the pull request alone if someone changed it meanwhile.
 
-GitHub's limits are checked before the push: 256 characters for the title and 65,536 for the description.
+The length is checked before the push: at most 256 UTF-16 units for the title and 65,536 for the description.
 
 ## The command
 

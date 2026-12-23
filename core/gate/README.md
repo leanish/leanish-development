@@ -11,7 +11,9 @@ workflows. Then it asks a different question at each moment:
 | Default branch, on each push and every day (`scan`) | Is anything here known to be bad? | Every known vulnerability without a valid exception, and all known malware |
 
 One exception softens both: when only the package's own repository reports a problem, code that didn't change gets a warning.
-Nobody has reviewed that report yet. [How each source counts](reference.md#how-each-source-counts).
+No reviewed source confirms it yet. [How each source counts](reference.md#how-each-source-counts).
+
+Both also fail when the repository breaks its own rules, such as a minimum version it forces, or when the gate can't tell all it installs.
 
 ## Adopting the gate
 
@@ -25,7 +27,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
   push:
-    branches: [main]
+    branches: [main] # your default branch
   schedule:
     - cron: "17 5 * * *" # an odd minute: GitHub delays or drops scheduled runs on the hour
   workflow_dispatch:
@@ -37,14 +39,15 @@ jobs:
   supply-chain:
     uses: leanish/leanish-development/.github/workflows/supply-chain.yml@<full commit SHA> # <release tag>
     with:
-      java-version: "25" # only for Gradle builds
+      java-version: "25" # only for Gradle builds: the JDK yours needs
 ```
 
-Then, in GitHub, **require both checks** on your default branch:
+Then, in GitHub, **require both checks** on your default branch, with GitHub Actions as their source:
 
 - `supply-chain / supply-chain`: is the change right?
-- `supply-chain / cooldown`: has every new version been public long enough, seven days by default? It can stay red while the
-  first one is green, even for a security fix. Bad releases tend to be caught in their first days.
+- `supply-chain / cooldown`: has every version it adds or changes been public long enough, seven days by default? It can stay
+  red while the first one is green, even for a security fix. The wait gives others time to catch a bad release. Packages you
+  trust skip it.
 
 Keep Dependabot alerts on. If secure-it and bump-it open your update pull requests, turn Dependabot's off.
 [All the settings and inputs](reference.md#how-the-workflow-runs).
@@ -57,7 +60,8 @@ Keep Dependabot alerts on. If secure-it and bump-it open your update pull reques
   inventory.
 - **A pull request from a fork runs the fork's own workflow.** Review its workflow and build changes, and check it
   yourself before you merge.
-- **"I couldn't check" is a failure**, never a pass: exit code `2`, not `1`. What it can't see at all is in
+- **If it can't finish, it fails:** exit code `2`, not `1`. But **it can pass with gaps**, such as a package whose GitHub
+  repository it can't read. Its report lists them. What it can't see at all is in
   [coverage gaps](../../docs/coverage-gaps.md).
 
 ## Make it yours
@@ -72,14 +76,14 @@ Three optional files, all in `.github/`:
 
 ## Try it on your machine
 
-From this repository, after `npm ci --ignore-scripts`, with
+From this repository, with Node 24 or newer, after `npm ci --ignore-scripts`, with
 [OSV-Scanner](https://github.com/google/osv-scanner) on your `PATH` and a `GITHUB_TOKEN`:
 
 ```bash
 node core/gate/src/cli.ts scan --head worktree --repo ../my-repo
 ```
 
-If that repository has a Gradle build, this runs it.
+If that repository has a Gradle build, this runs it on your machine, with no sandbox. Only do it with code you trust.
 
 ## Go deeper
 

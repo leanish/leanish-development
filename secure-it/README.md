@@ -1,7 +1,7 @@
 # secure-it
 
-**A vulnerable package four levels down? secure-it finds the smallest change your rules allow, checks it, and opens the pull
-request.**
+**A vulnerable package four levels down? secure-it finds the smallest change your rules allow, checks it, and opens a draft
+pull request.**
 
 It fixes what [the gate](../core/gate/README.md) finds in npm, Gradle and GitHub Actions, even what an exception lets pass.
 You decide every merge.
@@ -10,7 +10,7 @@ You decide every merge.
 
 | The fix is | secure-it |
 | --- | --- |
-| Ready | Opens a draft pull request. Small fixes travel together; each major version gets its own |
+| Ready | Opens a draft pull request. Small fixes travel together; each package that needs a major version gets its own |
 | Too new (under seven days, by default) | Waits, in an issue that says when it can go ahead |
 | Impossible, or blocked by a version you pinned | Explains why in an issue |
 | Not confirmed: only the package's own repository reports the problem | Tells you in an issue, and waits for a reviewed source. Malware doesn't wait for one |
@@ -20,27 +20,27 @@ floors you no longer need.
 
 ## Why you can trust the pull request
 
-- **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. It never touches npm
-  dependencies or lockfiles.
+- **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. npm dependencies
+  and lockfiles are the tool's: if the agent changes them, nothing is published.
 - **It's checked before you see it.** The gate must pass, every planned version must land, and none of the advisories it set out to
-  fix may remain. Otherwise it isn't published.
-- **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green. If CI fails, the agent
-  gets two tries; then secure-it closes it.
+  fix may remain. Otherwise it isn't published. A batch can leave out a fix that fails, and the pull request says so.
+- **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green and no version is too
+  new. If CI fails on a fix, the agent gets two tries. If it still fails, secure-it closes the pull request.
 
 ## You have the last word
 
 | You want to | Do this |
 | --- | --- |
 | Drop a finding | Close its issue. That **dismisses every finding in it**. If a pull request is open, close it too |
-| Take a young fix now | Comment `take-early: <reason>` on its issue, then add the `take-early` label. You need write access |
+| Try a young fix now | With write access, comment `take-early: <reason>` on its issue, then add the `take-early` label yourself. The next run tries it. Its pull request stays a draft while those versions are too new |
 | Finish the change yourself | Push to the pull request: secure-it leaves it to you |
 
-An exception in the gate doesn't stop secure-it. Closing the issue does.
+An exception in the gate doesn't stop secure-it. Closing the issue does, unless a fix also covers something you didn't dismiss.
 [How issues work](reference.md#issues-decide-what-runs).
 
 ## Run it
 
-> **There's no dry run.** `run` and `review` open and change real issues and pull requests. Start with the
+> **There's no dry run.** `run` and `review` open, change and close real issues and pull requests. Start with the
 > [read-only preview](../docs/adopting-tools.md#first-dry-run-candidate-preview).
 
 ```bash
@@ -53,7 +53,8 @@ The easy way in is to open this repository in the Claude Code or Codex desktop a
 - **It needs** a Mac with Apple silicon and [these tools](../docs/adopting-tools.md#prerequisites), and the Codex CLI even if
   Claude Code is your agent.
 - **It uses two different GitHub tokens.** The agent only gets the read-only one.
-- **It doesn't guess.** If it can't read everything the repository installs, it stops and changes nothing.
+- **It doesn't guess.** If it can't tell everything the repository installs, it stops and changes nothing. If it can't
+  read an advisory source, it goes on and reports the gap.
 
 ## Go deeper
 

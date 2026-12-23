@@ -97,8 +97,8 @@ The incubator's host adapters compose it as follows ([provenance](PROVENANCE.md#
   `new CodexRunner(codexRunnerOptions(policy))`.
 - **Local Claude Code:** `ClaudeCodeRunner` with the default options, always `restricted`: read-only operation, without
   this policy and without requiring a working sandbox.
-- **Lambda:** `{ buildCacheRoot: LAMBDA_BUILD_CACHE_ROOT, readDenied: [], env: {} }`, with no login: Codex gets its
-  cache under `/tmp`, and Claude Code runs `restricted`, so it runs no commands.
+- **Lambda:** no policy either. By default Codex gets only its cache, under `/tmp`, with no login, and Claude Code runs
+  `restricted`, so it runs no commands.
 
 Write access still needs the `sandbox` confinement: a `restricted` runner refuses a write run before staging
 anything, and a `sandbox` run fails when Claude Code's sandbox is unavailable (`failIfUnavailable`).
@@ -138,7 +138,7 @@ The incubator's hosts use the report API as follows ([provenance](PROVENANCE.md#
   `identified({ agent })` identifies the agent, and `end(...)` runs from its `finally` block. The marker file
   holds `reported`; a wrapper only checks that it isn't empty.
 - **Lambda:** no `startRunReport`, whose signal handlers belong to a process, not to an invocation. The
-  incubator doesn't summarize its invocations yet: only each skill run's usage reaches its logs. A host that wants a
+  incubator logs each skill run's usage, but no summary per invocation yet. A host that wants a
   line per invocation creates a `RunReport` for each, passes its `usageRecorder` to the skills it runs, and logs the line
   `finish({ ..., extra })` returns (`finishRecord` also gives the record). `writeFinalLine` writes it to a stream when
   that's where it goes, with the same handling of a failed write: it resolves either way, saying nothing (a stream that

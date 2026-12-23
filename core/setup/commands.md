@@ -367,6 +367,8 @@ The [guided workflow](install.md) is shared by the thin `install-bump-it`,
 `.agents/skills/`. It preserves token privacy, confirmation before settings
 changes, pending PRs/admin requests and the separate real-run acceptance step.
 
+## Batch results
+
 Batch JSONL uses a separate outcome contract: `schemaVersion`, `tool`, `owner`,
 `repo`, `action` (`review`/`run`), `outcome`, `errors`, `notes`, `gaps` (coverage gaps:
 advisory sources the tool couldn't check, as a count only), `prs`, `attention`,
@@ -399,6 +401,8 @@ commands, the failed `phase` (`configuration`, `release`, `repository-selection`
 phase-specific `reason`, never raw error text. Missing final
 reports and lock refusals count as failures. Batch exits 0 for complete, 1 for
 failure. It does not pretend a failed or unknown run was successful.
+
+## Tests
 
 `npm run check --workspace @leanish/setup` runs typechecking and tests. Fixture
 tests use offline fakes that model branches with `updateRefs`'s atomic `beforeOid`
