@@ -5,7 +5,7 @@ import { NpmCatalog } from "@leanish/gate/catalogs";
 import { NpmRegistry } from "@leanish/gate/npm-registry";
 import { versionKey } from "@leanish/gate/package-version";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
-import { computeNpm, MAX_PASSES, type NpmCommand, type NpmInputs } from "../src/npm-compute.ts";
+import { computeNpm, MAX_PASSES, type NpmCommand, type NpmInputs, type NpmResult } from "../src/npm-compute.ts";
 import { requireNpmExcludes } from "../src/npm-runtime.ts";
 import type { TargetSources } from "../src/npm-targets.ts";
 
@@ -451,6 +451,73 @@ describe("exact npm computation", () => {
     ]);
     expect(result.rehoisted).toEqual(["package-lock.json\0child"]);
   });
+
+  /** Computes the move of `parent` to 1.1.0 over a base where `frozen` asks `~1.0.0` of it; npm then installs `copies`. */
+  async function movedParent(copies: Record<string, unknown>, baseCopies: Record<string, unknown> = {}, kind: "routine" | "major" = "routine", alsoMoved: ReadonlyArray<{ name: string; to: string }> = []) {
+    const h = await fixture();
+    const root = { ...manifest, dependencies: { parent: "^1.0.0", frozen: "^1.0.0" } };
+    const graph = (parent: string, others: Record<string, unknown>) => ({
+      lockfileVersion: 3,
+      packages: { "": root, "node_modules/parent": { version: parent }, "node_modules/frozen": { version: "1.0.0", dependencies: { parent: "~1.0.0" } }, ...others },
+    });
+    const base = graph("1.0.0", baseCopies);
+    await writeFile(join(h.dir, "package-lock.json"), json(base));
+    const npm: NpmCommand = async (dir, args) => {
+      if (args[0] === "--version") return { code: 0, stdout: "11.20.0", stderr: "" };
+      const root = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+      const moved = graph("1.1.0", copies);
+      await writeFile(join(dir, "package-lock.json"), json({ ...moved, packages: { ...moved.packages, "": root } }));
+      return { code: 0, stdout: "", stderr: "" };
+    };
+    const moves = [...h.inputs.moves, ...alsoMoved.map(({ name, to }) => ({ ...h.inputs.moves[0]!, name, declaredAs: name, to }))];
+    return await computeNpm({ ...h.inputs, kind, moves, npm, baseLocks: new Map([["package-lock.json", base]]) });
+  }
+  const nested = "node_modules/frozen/node_modules/parent";
+  /** Packages that stay on `parent` 1.0.0, so each gets its own copy. */
+  const dependents = (...names: string[]) => Object.fromEntries(names.flatMap((name) => [
+    [`node_modules/${name}`, { version: "1.1.0", dependencies: { parent: "1.0.0" } }],
+    [`node_modules/${name}/node_modules/parent`, { version: "1.0.0" }],
+  ]));
+  const splitNotesOf = (result: NpmResult) => result.notes.filter((note) => note.includes("went from one copy"));
+
+  it("notes a routine move that leaves a package's only copy split into two versions", async () => {
+    const result = await movedParent({ [nested]: { version: "1.0.0" } });
+    expect(splitNotesOf(result)).toEqual([`package-lock.json: parent went from one copy to 2: 1.0.0 at ${nested}, 1.1.0 at node_modules/parent`]);
+  });
+
+  it("notes no split in a major", async () => {
+    expect(splitNotesOf(await movedParent({ [nested]: { version: "1.0.0" } }, {}, "major"))).toEqual([]);
+  });
+
+  it("names each version of a split package once, with one path", async () => {
+    expect(splitNotesOf(await movedParent(dependents("a", "b", "c")))).toEqual(
+      ["package-lock.json: parent went from one copy to 4: 1.0.0 at node_modules/a/node_modules/parent and 2 more, 1.1.0 at node_modules/parent"]);
+  });
+
+  it("only counts the splits that don't fit in the notes, and still lists the ones that do", async () => {
+    const long = "a".repeat(2_000);
+    const copies = {
+      ...dependents(long),
+      "node_modules/frozen": { version: "1.1.0" },
+      "node_modules/b": { version: "1.1.0", dependencies: { frozen: "1.0.0" } },
+      "node_modules/b/node_modules/frozen": { version: "1.0.0" },
+    };
+    expect(splitNotesOf(await movedParent(copies, {}, "routine", [{ name: "frozen", to: "1.1.0" }]))).toEqual([
+      "notes of packages that went from one copy to several versions, left out for length: 1",
+      "package-lock.json: frozen went from one copy to 2: 1.0.0 at node_modules/b/node_modules/frozen, 1.1.0 at node_modules/frozen",
+    ]);
+  });
+
+  it.each([
+    ["one copy stays one", {}, {}],
+    ["the second copy ships inside its parent", { [nested]: { version: "1.0.0", inBundle: true } }, {}],
+    ["both copies are the same version", { "node_modules/frozen": { version: "1.0.0", dependencies: { parent: "^1.0.0" } }, [nested]: { version: "1.1.0" } }, {}],
+    ["the base already had two", { [nested]: { version: "1.0.0" } }, { [nested]: { version: "1.0.0" } }],
+    ["another package splits", { "node_modules/other": { version: "1.1.0" }, "node_modules/a": { version: "1.1.0", dependencies: { other: "1.0.0" } }, "node_modules/a/node_modules/other": { version: "1.0.0" } }, { "node_modules/other": { version: "1.0.0" } }],
+  ])("notes no split when %s", async (_case, copies, baseCopies) => {
+    expect(splitNotesOf(await movedParent(copies, baseCopies))).toEqual([]);
+  });
+
   it.each(["missing", "throwing", "invalid"])("excludes an unreadable locked publish time (%s), notes it and keeps the base target", async (failure) => {
     const h = await fixture();
     const published = vi.fn(async (name: string) => {

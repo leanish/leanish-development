@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
+  versions, with each version and where it is. Bundled copies don't count. It changes no move.
+
 ### Changed
 
 - When a major adapts after a failed check, bump-it's table shows the copies npm moved between folders by path, as
