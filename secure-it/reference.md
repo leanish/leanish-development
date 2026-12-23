@@ -278,7 +278,9 @@ finding can open one again after a complete assessment records it absent and it 
      bridges are pinned when needed to preserve the proof. The gate independently validates every security root
      before reconstructing the batch's joint requirements; ordinary upgrades cannot narrow the proof's constraints.
      Parent, range, location, target and reason are recorded in the plan identity, PR and run report. Unsafe lowest
-     versions, missing metadata, conflicting constraints or a proof bound block the unit. Existing compatibility pins
+     versions, missing metadata, conflicting constraints or a proof bound block the unit. A version chosen through an
+     exception counts as unsafe here: when another fix needs it on the way to a young dependency, the unit's plan
+     fails until that dependency ages, and held npm fixes wait with it. Existing compatibility pins
      remain constraints. Exact declarations support root/workspace anchors; placements the exact resolver cannot
      represent are reported without publication. A verification retry drops connected required sets together,
      leaving unrelated fixes.

@@ -326,6 +326,23 @@ describe("securityCandidates", () => {
       expect(await blockedWith([])).toHaveLength(1);
     });
 
+    it("judges the peer set's excepted target only where it lands", async () => {
+      const lock = { lockfileVersion: 3, packages: {
+        "": { name: "app", dependencies: { lib: "^1.0.0", plugin: "^1.0.0" } },
+        "node_modules/lib": { version: "1.0.0", resolved: "https://registry.npmjs.org/lib/-/lib-1.0.0.tgz", integrity: "sha512-AAAA" },
+        "node_modules/plugin": { version: "1.0.0", resolved: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz", integrity: "sha512-AAAA", peerDependencies: { lib: "^1.0.0" } },
+      } };
+      const env = environment(affected, { lib: { ...registry.lib, "1.0.2": OLD }, plugin: { "1.0.0": OLD } }, [], { "plugin@1.0.0": { peerDependencies: { lib: "^1.0.0" } } });
+      const head = await tree({}, { "package-lock.json": JSON.stringify(lock), ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception] }) });
+      const found = await securityCandidates(head, env);
+      const elsewhere = (to: string) => found.npmPeers!.resolve([
+        { name: "lib", from: "1.0.0", to: "1.0.1", locations: ["node_modules/lib"] },
+        { name: "lib", from: "0.9.0", to, locations: ["other/node_modules/lib"] },
+      ]);
+      expect((await elsewhere("1.0.2")).blocked).toEqual([]);
+      expect((await elsewhere("1.0.1")).blocked).toHaveLength(1);
+    });
+
     it("doesn't let the peer set bring an excepted companion", async () => {
       const peers = { "plugin@1.0.0": { peerDependencies: { lib: "1.0.0" } }, "plugin@1.0.1": { peerDependencies: { lib: "1.0.1" } } };
       const lock = { lockfileVersion: 3, packages: {
