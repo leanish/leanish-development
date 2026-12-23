@@ -4,8 +4,8 @@
 
 ### Added
 
-- A routine bump-it PR notes the npm packages it moved that had one copy and end with several versions, with each
-  version and where it is. It changes no move.
+- A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
+  versions, with each version and where it is. Bundled copies don't count. It changes no move.
 
 ### Changed
 

@@ -453,7 +453,7 @@ describe("exact npm computation", () => {
   });
 
   /** Computes the move of `parent` to 1.1.0 over a base where `frozen` asks `~1.0.0` of it; npm then installs `copies`. */
-  async function movedParent(copies: Record<string, unknown>, baseCopies: Record<string, unknown> = {}, kind: "routine" | "major" = "routine") {
+  async function movedParent(copies: Record<string, unknown>, baseCopies: Record<string, unknown> = {}, kind: "routine" | "major" = "routine", alsoMoved: ReadonlyArray<{ name: string; to: string }> = []) {
     const h = await fixture();
     const root = { ...manifest, dependencies: { parent: "^1.0.0", frozen: "^1.0.0" } };
     const graph = (parent: string, others: Record<string, unknown>) => ({
@@ -469,7 +469,8 @@ describe("exact npm computation", () => {
       await writeFile(join(dir, "package-lock.json"), json({ ...moved, packages: { ...moved.packages, "": root } }));
       return { code: 0, stdout: "", stderr: "" };
     };
-    return await computeNpm({ ...h.inputs, kind, npm, baseLocks: new Map([["package-lock.json", base]]) });
+    const moves = [...h.inputs.moves, ...alsoMoved.map(({ name, to }) => ({ ...h.inputs.moves[0]!, name, declaredAs: name, to }))];
+    return await computeNpm({ ...h.inputs, kind, moves, npm, baseLocks: new Map([["package-lock.json", base]]) });
   }
   const nested = "node_modules/frozen/node_modules/parent";
   /** Packages that stay on `parent` 1.0.0, so each gets its own copy. */
@@ -493,8 +494,17 @@ describe("exact npm computation", () => {
       ["package-lock.json: parent went from one copy to 4: 1.0.0 at node_modules/a/node_modules/parent and 2 more, 1.1.0 at node_modules/parent"]);
   });
 
-  it("only counts the splits that don't fit in the notes", async () => {
-    expect(splitNotesOf(await movedParent(dependents("a".repeat(2_000))))).toEqual(["packages that went from one copy to several versions, not listed here: 1"]);
+  it("only counts the splits that don't fit in the notes, and still lists the ones that do", async () => {
+    const long = "a".repeat(2_000);
+    const copies = {
+      ...dependents(long),
+      "node_modules/b": { version: "1.1.0", dependencies: { frozen: "1.1.0" } },
+      "node_modules/b/node_modules/frozen": { version: "1.1.0", dependencies: { parent: "1.1.0" } },
+    };
+    expect(splitNotesOf(await movedParent(copies, {}, "routine", [{ name: "frozen", to: "1.0.0" }]))).toEqual([
+      "notes of packages that went from one copy to several versions, left out for length: 1",
+      "package-lock.json: frozen went from one copy to 2: 1.0.0 at node_modules/frozen, 1.1.0 at node_modules/b/node_modules/frozen",
+    ]);
   });
 
   it.each([

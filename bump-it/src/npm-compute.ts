@@ -354,11 +354,17 @@ function splitNotes(lockfile: string, base: NpmGraph, head: NpmGraph, moves: Rea
   });
 }
 
-/** The first notes that fit in `SPLIT_NOTES_LIMIT`, and how many didn't. */
+/** The notes that fit in `SPLIT_NOTES_LIMIT`, in order, and how many didn't. */
 function cappedSplits(splits: ReadonlyArray<string>): ReadonlyArray<string> {
-  const fitting = splits.filter((_, index) => splits.slice(0, index + 1).join("").length <= SPLIT_NOTES_LIMIT);
+  const fitting: string[] = [];
+  let length = 0;
+  for (const note of splits) {
+    if (length + note.length > SPLIT_NOTES_LIMIT) continue;
+    fitting.push(note);
+    length += note.length;
+  }
   const omitted = splits.length - fitting.length;
-  return omitted === 0 ? fitting : [...fitting, `packages that went from one copy to several versions, not listed here: ${omitted}`];
+  return omitted === 0 ? fitting : [...fitting, `notes of packages that went from one copy to several versions, left out for length: ${omitted}`];
 }
 
 function retainedTargets(graph: NpmGraph, { locked, accepted, unpinned }: Retention): Map<string, string> {

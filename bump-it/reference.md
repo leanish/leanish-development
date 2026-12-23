@@ -151,10 +151,12 @@ section fits without dropping any lines, with either a plain or compressed plan 
 all, every package keeps its per-path rows. This is display only, kept out of the plan block, its digest and
 verification. A fresh run and a rebase compute it from the lockfiles; adapting a major to failing checks rewrites the
 body from the recorded plan, so its table shows per-path rows.
-A routine PR notes each package that bump-it moved directly, had one copy in the base and ends with several versions:
-`rolldown went from one copy to 2: 1.2.19 at node_modules/vite/node_modules/rolldown, 1.3.2 at node_modules/rolldown`.
-It gives one path per version, and past 2,000 characters only how many packages are left out. The move stays: whether
-the extra copy is worth it is the reviewer's call. Bundled copies don't count, and a major PR gets no such note.
+A routine PR notes, per lockfile, each package that bump-it moved directly, had one copy in the base and ends with
+several versions:
+`package-lock.json: rolldown went from one copy to 2: 1.2.19 at node_modules/vite/node_modules/rolldown, 1.3.2 at node_modules/rolldown`.
+It gives one path per version. These notes take up to 2,000 characters in all, and one more line counts those left out.
+The move stays: whether the extra copy is worth it is the reviewer's call. Bundled copies don't count, and a major PR
+gets no such note.
 A routine with only npm and wrapper moves needs no agent.
 
 ### Gradle wrapper
