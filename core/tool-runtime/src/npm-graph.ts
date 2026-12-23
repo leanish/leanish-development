@@ -18,6 +18,15 @@ export interface LockEntry {
   readonly peerDependencies?: Record<string, string>;
 }
 
+/** A lockfile's `packages` entries by key; a lockfile without that map is an error, not one without dependencies. */
+export function lockEntries(lock: unknown): Readonly<Record<string, LockEntry>> {
+  const packages = (lock as { packages?: unknown } | null | undefined)?.packages;
+  if (typeof packages !== "object" || packages === null || Array.isArray(packages)) {
+    throw new Error("the lockfile has no `packages` map");
+  }
+  return packages as Record<string, LockEntry>;
+}
+
 /** An installed copy of a registry package. */
 export interface Copy {
   /** Lockfile key, `node_modules/a/node_modules/b`. */
@@ -49,11 +58,7 @@ export class NpmGraph {
   readonly #edges: Edge[];
 
   constructor(lock: unknown) {
-    const packages = (lock as { packages?: unknown } | null)?.packages;
-    if (typeof packages !== "object" || packages === null || Array.isArray(packages)) {
-      throw new Error("the lockfile has no `packages` map");
-    }
-    this.packages = packages as Record<string, LockEntry>;
+    this.packages = lockEntries(lock);
     this.#edges = [];
     for (const [from, entry] of Object.entries(this.packages)) {
       if (entry.link === true) {

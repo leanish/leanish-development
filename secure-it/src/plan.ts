@@ -29,7 +29,7 @@ import { packageKey } from "@leanish/gate/package-version";
 import type { HeldVersion } from "@leanish/gate/release-age";
 import { gradleLocation, type GradleInventory } from "@leanish/gate/gradle";
 import type { Ecosystem } from "@leanish/gate/versions";
-import { nearestCopy, rangeOf } from "@leanish/tool-runtime/npm-graph";
+import { lockEntries, nearestCopy, rangeOf } from "@leanish/tool-runtime/npm-graph";
 
 import type { FloorRemoval } from "./floor-removal.ts";
 
@@ -452,14 +452,6 @@ export function lockfileOf(lockfiles: ReadonlyMap<string, unknown>, location: st
   return { lock: lockfiles.get(matching.path), key: matching.dir === "." ? location : location.slice(matching.dir.length + 1) };
 }
 
-interface LockEntry {
-  readonly link?: boolean;
-  readonly dependencies?: Record<string, string>;
-  readonly devDependencies?: Record<string, string>;
-  readonly optionalDependencies?: Record<string, string>;
-  readonly peerDependencies?: Record<string, string>;
-}
-
 function npmMechanism(lockfiles: ReadonlyMap<string, unknown>, name: string, location: string, to: string): { mechanism: Mechanism; declaredAs: string | undefined } {
   const { installedAs, declaredByWorkspace, dependents } = dependentsOf(lockfiles, location);
   const declaredAs = installedAs === name ? undefined : installedAs;
@@ -482,7 +474,7 @@ export interface Dependent {
  */
 export function dependentsOf(lockfiles: ReadonlyMap<string, unknown>, location: string): { readonly installedAs: string; readonly declaredByWorkspace: boolean; readonly dependents: ReadonlyArray<Dependent> } {
   const { lock, key } = lockfileOf(lockfiles, location);
-  const packages = ((lock ?? {}) as { packages?: Record<string, LockEntry & { name?: string; version?: string; inBundle?: boolean }> }).packages ?? {};
+  const packages = lockEntries(lock);
   const installedAs = key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length);
   const dependents: Dependent[] = [];
   let declaredByWorkspace = false;
