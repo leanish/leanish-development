@@ -11,6 +11,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import type { ClaudeCodeRunnerOptions, ClaudeConfinement } from "./skill/claude-code-runner.ts";
 import type { CodexRunnerOptions } from "./skill/codex-runner.ts";
+import { nonEmpty } from "./skill/runner-isolation.ts";
 
 /**
  * Places under the home that commonly hold credentials or private config:
@@ -233,8 +234,4 @@ export function assertValidPolicy(
   if (typeof env !== "object" || env === null || Array.isArray(env)) throw new Error(`${adapter}: env must be an object of strings`);
   const nonString = Object.entries(env).find(([, value]: [string, unknown]) => typeof value !== "string");
   if (nonString !== undefined) throw new Error(`${adapter}: env values must be strings; ${nonString[0]} isn't`);
-}
-
-function nonEmpty(value: string | undefined): string | undefined {
-  return value === undefined || value === "" ? undefined : value;
 }

@@ -317,7 +317,7 @@ describe("CodexRunner sandbox", () => {
   it("refuses write access without a working copy, before spawning", async () => {
     const { bin, recordFile } = await stubCodex();
     await expect(new CodexRunner({ bin }).run(invocation([], "write"))).rejects.toThrowError(
-      /access 'write' needs at least one working copy/,
+      /^CodexRunner: access 'write' needs at least one working copy/,
     );
     await expect(readFile(recordFile, "utf8")).rejects.toThrowError(/ENOENT/);
   });
