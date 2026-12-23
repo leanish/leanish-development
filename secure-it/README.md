@@ -53,8 +53,8 @@ The easy way in is to open this repository in the Claude Code or Codex desktop a
 - **It needs** a Mac with Apple silicon and [these tools](../docs/adopting-tools.md#prerequisites), and the Codex CLI even if
   Claude Code is your agent.
 - **It uses two different GitHub tokens.** The agent only gets the read-only one.
-- **It doesn't guess.** If it can't tell everything the repository installs, or an advisory lookup fails, it stops and
-  changes nothing. Where there's no source to read, it goes on and reports the gap.
+- **It doesn't guess.** If it can't tell everything the repository installs, it stops and changes nothing. An advisory
+  source it can't read stops it too, or shows up as a gap in its report.
 
 ## Go deeper
 
