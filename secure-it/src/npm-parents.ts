@@ -34,6 +34,7 @@ import { NpmRegistry } from "@leanish/gate/npm-registry";
 import { requiredPath, requirementSpec, requirements } from "@leanish/gate/npm-required";
 import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import { compatibleLine, fixes, movesFrom } from "@leanish/gate/young-fixes";
+import { lockEntries } from "@leanish/tool-runtime/npm-graph";
 
 import { type Dependent, dependentsOf, type FixWork, lockfileOf, type ParentMove, satisfies } from "./plan.ts";
 
@@ -210,7 +211,7 @@ function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<str
       const excluding = dependents.filter((dependent) => !satisfies(fix.to!.version, dependent.spec));
       if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0) continue;
       const lockfile = lockfilePathOf(lockfiles, location);
-      const packages = lockedEntries(lockfiles, lockfile);
+      const packages = lockEntries(lockfiles.get(lockfile));
       const keys: string[] = [];
       for (const dependent of excluding) {
         const key = `${lockfile}|${dependent.path}`;
@@ -274,7 +275,7 @@ class ParentSearch {
     const trusted = isTrustedPackage(config.trustedPackages, parent);
     const now = env.now();
     const doc = await this.#registry.packument(dependent.name);
-    const packages = lockedEntries(lockfiles, lockfile);
+    const packages = lockEntries(lockfiles.get(lockfile));
     const required = obligations.filter((obligation) => obligation.required);
     const wanted = obligations.filter((obligation) => !obligation.required);
     const described = wanted.map((obligation) => `${obligation.name}@${obligation.to}`).join(", ");
@@ -364,11 +365,6 @@ function admits(manifest: Record<string, unknown>, packages: Readonly<Record<str
     const spec = requirementSpec(edge.key, edge.spec);
     return spec.name === obligation.name && satisfies(obligation.to, spec.range);
   });
-}
-
-/** A lockfile's raw `packages` entries, by path. */
-function lockedEntries(lockfiles: ReadonlyMap<string, unknown>, lockfile: string): Readonly<Record<string, unknown>> {
-  return ((lockfiles.get(lockfile) ?? {}) as { packages?: Record<string, unknown> }).packages ?? {};
 }
 
 /** The lockfile path whose directory prefixes a gate location. */
