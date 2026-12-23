@@ -457,6 +457,13 @@ describe("requiredChecks", () => {
     expect(await client(fetch).requiredChecks({ repo: "leanish/widget", branch: "main" })).toEqual({ known: false, reason: `rules unreadable (HTTP ${status})` });
   });
 
+  it.each([403, 404])("drops what earlier pages listed when a later one is refused (%i)", async (status) => {
+    const page = Array.from({ length: 100 }, () => rules([{ context: "a" }])[1]);
+    const { fetch, calls } = scripted(json(page), json({ message: "nope" }, status));
+    expect(await client(fetch).requiredChecks({ repo: "leanish/widget", branch: "main" })).toEqual({ known: false, reason: `rules unreadable (HTTP ${status})` });
+    expect(calls).toHaveLength(2);
+  });
+
   it.each([
     ["a server error", json({}, 502)],
     ["a network failure", new TypeError("fetch failed")],
