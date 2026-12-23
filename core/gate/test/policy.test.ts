@@ -126,6 +126,22 @@ describe("comparison policy", () => {
     ]);
   });
 
+  it("excuses a finding any of its exceptions covers, whatever their order", () => {
+    const name = "acme/tools/setup";
+    const snap = new Snapshot(new Map([[`GitHub Actions|${name}|1.0.0`, [advisory("GHSA-a")]]]), [], new Date(0));
+    const head: Located[] = [{ ecosystem: "GitHub Actions", name, version: "1.0.0", locations: [".github/workflows/ci.yml"] }];
+    const entry = { id: "GHSA-a", version: "1.0.0", paths: [".github/workflows/ci.yml"], reason: "not reachable" };
+    const expired = { ...entry, package: "acme/tools", expires: "2026-10-05" };
+    const valid = { ...entry, package: name, expires: "2026-12-31" };
+    for (const vulnerabilities of [[expired, valid], [valid, expired]]) {
+      expect(verdict([], head, snap, parseExceptions({ vulnerabilities })).failures).toEqual([]);
+    }
+    // None covers it: the first one's reason shows.
+    expect(verdict([], head, snap, parseExceptions({ vulnerabilities: [expired, { ...valid, paths: [".github/workflows/other.yml"] }] })).failures).toEqual([
+      `new: ${name}@1.0.0: GHSA-a: its exception expired on 2026-10-05`,
+    ]);
+  });
+
   it("never lets an exception cover malware, even under a GHSA id tagged CWE-506", () => {
     const snap = snapshot({ "hijacked@0.7.29": [advisory("GHSA-m", [], { malicious: true })] });
     const excepted = parseExceptions({
@@ -225,6 +241,28 @@ describe("inheritance by review status", () => {
       const result = scanVerdict(findingsOf([npm("lib", "1.0.0"), npm("plain", "1.0.0"), npm("seen", "1.0.0")], snap), NO_EXCEPTIONS, snap, TODAY);
       expect(result.failures).toEqual(["seen@1.0.0: GHSA-s has no exception"]);
       expect(result.warnings).toEqual([`${malware}${note}`, `plain@1.0.0: GHSA-p has no exception${note}`]);
+    });
+
+    it("fails as any other when whether a reviewed source reports it couldn't be determined, unless an exception covers it", () => {
+      const unchecked = (id: string, malicious = false) => ({ ...sourced(id, "repository", [], malicious), reviewGap: "lookup-failed" as const });
+      const why = "; whether a reviewed source reports it too couldn't be determined, so it fails like one that does";
+      const snap = snapshot({ "lib@1.0.0": [unchecked("GHSA-m", true)], "plain@1.0.0": [unchecked("GHSA-p")] });
+      const packages = [npm("lib", "1.0.0"), npm("plain", "1.0.0")];
+      const exceptions = parseExceptions({
+        vulnerabilities: [{ id: "GHSA-p", package: "plain", version: "1.0.0", paths: ["node_modules/plain"], reason: "build only", expires: "2027-01-01" }],
+      });
+      expect(scanVerdict(findingsOf(packages, snap), NO_EXCEPTIONS, snap, TODAY)).toMatchObject({
+        failures: [`${malware}${why}`, `plain@1.0.0: GHSA-p has no exception${why}`], warnings: [],
+      });
+      expect(scanVerdict(findingsOf(packages, snap), exceptions, snap, TODAY)).toMatchObject({ failures: [`${malware}${why}`], notes: ["excepted: plain@1.0.0: GHSA-p"] });
+      // On a PR that leaves both as they were, a vulnerability is inherited as always; malware isn't let through.
+      expect(verdict(packages, packages, snap)).toMatchObject({ failures: [`inherited: ${malware}${why}`], warnings: ["inherited: plain@1.0.0: GHSA-p"] });
+    });
+
+    it("counts as reviewed, and nothing else, once another record of the group is", () => {
+      const snap = snapshot({ "lib@1.0.0": [{ ...sourced("GHSA-x", "repository"), reviewGap: "lookup-failed" as const }, sourced("CVE-1", "osv", ["GHSA-x"])] });
+      expect(findingsOf([npm("lib", "1.0.0")], snap)).toMatchObject([{ reviewed: true, repositoryOnly: false }]);
+      expect(scanVerdict(findingsOf([npm("lib", "1.0.0")], snap), NO_EXCEPTIONS, snap, TODAY).failures).toEqual([expect.stringMatching(/has no exception$/)]);
     });
 
     it("stays a note on a full scan when an exception covers it", () => {

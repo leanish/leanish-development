@@ -1,9 +1,7 @@
-/** Shared npm materialization, with optional routine retention pins. */
-import type { Copy, NpmGraph } from "./npm-graph.ts";
-import type { RepositoryOverrides } from "./npm-overrides.ts";
+/** The shared npm pins, with a routine's optional retention pins. */
 import { NpmPinPlacementError, pinnedManifests, type Pin } from "@leanish/tool-runtime/npm-pins";
-
-export * from "@leanish/tool-runtime/npm-pins";
+import type { Copy, NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import type { RepositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
 /** Retention must not reject an unchanged graph just because a redundant pin is unsupported. */
 export function retentionManifests(

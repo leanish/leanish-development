@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { GradleInventory } from "@leanish/gate/gradle";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
 import { planOf } from "../src/plan-block.ts";

@@ -27,7 +27,7 @@ import type { PreparedBranch, WorkingCopy } from "@leanish/agent-runtime/types/w
 import type { Workspace } from "@leanish/agent-runtime/working-copy/workspace";
 
 import { classifyCi, failingCheckNames, onlyCooldownHolds, unreportedRequired } from "./ci-state.ts";
-import type { OwnPullRequests, PullRequestState } from "./own-pr.ts";
+import type { OwnPullRequests } from "./own-pr.ts";
 import { inspectOwnership } from "./ownership.ts";
 import { closeAndDelete, markReady, ownOpenPullRequests, type PublicationContext, recordState } from "./publication.ts";
 import type { RecordTrust } from "./record-signature.ts";

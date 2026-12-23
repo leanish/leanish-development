@@ -7,9 +7,9 @@ import { DEFAULT_CONFIG, parseConfig, type Config } from "../src/config.ts";
 import { NO_EXCEPTIONS, parseExceptions, type Exceptions } from "../src/exceptions.ts";
 import type { Fetch } from "../src/http.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
-import { IdentityCheck } from "../src/candidates.ts";
+import { IdentityCheck } from "../src/identity-check.ts";
 import { npmChanges } from "../src/npm-changes.ts";
-import { isYoung, releaseAgeProblems } from "../src/release-age.ts";
+import { isYoung, reviewReleaseAge } from "../src/release-age.ts";
 import { gatherCandidates } from "../src/young-fixes.ts";
 import { bundleProblems, changedPackages, lockedPackages, replacedArtifacts, sourceProblems } from "../src/npm-lock.ts";
 import { identityBaseline, NpmRegistry } from "../src/npm-registry.ts";
@@ -147,7 +147,7 @@ async function changes(
   const catalogs = { npm: new NpmCatalog(registry), Maven: new NpmCatalog(registry), "GitHub Actions": new NpmCatalog(registry) };
   const candidates = await gatherCandidates(young, catalogs, config);
   const snap = snapshot(options.affecting ?? {}, [...base, ...head, ...candidates.versions]);
-  const age = await releaseAgeProblems(young, { snapshot: snap, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange });
+  const age = (await reviewReleaseAge(young, { snapshot: snap, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange })).problems;
   return [...npm.problems, ...age];
 }
 
@@ -422,6 +422,18 @@ describe("release age", () => {
       expect(await changes([], head, fetch, { exceptions: exception("GHSA-fix"), affecting })).toEqual([
         "lib@1.0.1: advisory GHSA-fix can't justify it: the change removes no lib version",
       ]);
+    });
+
+    it("accepts a version any of its exceptions justifies, whatever their order", async () => {
+      // An aged 1.0.2 fixes it too, so only an exception can justify the young 1.0.1.
+      const withAged = fake({ times: { lib: { "1.0.1": "2026-10-03T00:00:00Z", "1.0.2": "2026-09-01T00:00:00Z" } } });
+      const affecting = { "lib@1.0.0": [advisory("GHSA-fix")] };
+      const expired = { package: "lib", version: "1.0.1", advisory: "GHSA-fix", reason: "fixes it", expires: "2026-10-03" };
+      const valid = { ...expired, ecosystem: "npm", expires: "2026-10-31" };
+      for (const releaseAge of [[expired, valid], [valid, expired]]) {
+        expect(await changes(base, head, withAged, { exceptions: parseExceptions({ releaseAge }), affecting })).toEqual([]);
+      }
+      expect(await changes(base, head, withAged, { exceptions: parseExceptions({ releaseAge: [expired] }), affecting })).toHaveLength(1);
     });
 
     it("binds the advisory to a copy the change removes, not to one it keeps", async () => {

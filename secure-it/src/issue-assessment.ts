@@ -5,7 +5,7 @@
  *
  * A decision's age comes from its fixes as the rule chose them: a target the rule took younger than the wait, or a
  * required npm companion that is, makes it wait; a trusted package's ordinary fix is a trusted exception, never
- * "aged"; a malware destination always waited (`candidates.ts`). An undated choice never gets here: the rule refuses it,
+ * "aged"; a malware destination always waited (`security-candidates.ts`). An undated choice never gets here: the rule refuses it,
  * so its package is blocked.
  */
 import type { Ecosystem } from "@leanish/gate/versions";

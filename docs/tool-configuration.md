@@ -26,7 +26,7 @@ permissions and schedules are in the [adoption guide](adopting-tools.md).
 | `secrets` | Optional mapping | Override any of the three default services below; `{}` uses the defaults. Every opted-in repository uses the same ones. |
 | `secrets.write` | `leanish-<tool>-write` | macOS Keychain service holding the tool's write PAT. |
 | `secrets.read` | `leanish-<tool>-read` | Different service holding a different, read-only PAT for the agent. Both equal names and equal token values are refused. |
-| `secrets.signing` | `leanish-<tool>-signing` | Service holding the key that signs the state in the tool's PRs, read only with `records: signed`: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). Its own item, never given to the agent. A signed tool refuses to start without it. |
+| `secrets.signing` | `leanish-<tool>-signing` | Service holding the key that signs the state in the tool's PRs, read only with `records: signed`: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). With `signed`, its own item, not a token's; never given to the agent. A signed tool refuses to start without it. |
 | `records` | `signed` | How the tools trust what they record in their PRs and secure-it's issues. `signed`: a PR's state, plan and `Tracks` line, and the hidden record in a secure-it issue, carry a signature with `secrets.signing`; a PR whose signature doesn't verify is left alone, and an issue record that doesn't verify reads as none. `trusted-editors`: nothing is signed and the key is never read; whoever can edit the tools' PRs and issues is trusted to. Never inferred from a missing key. See the [security model](security-model.md#secure-it-and-bump-it). |
 | `commitIdentity.name`, `commitIdentity.email` | Required | Author and committer for the tool's commits; also the identity exposed to agent commands. No developer-global git identity is inherited. |
 | `dirs.state` | `~/.local/share/leanish/<tool>` | Workspaces, separate git metadata, protected OSV-Scanner and the repository-advisory cache (out of the sandbox's reach). bump-it also stores deferred-major ordering here. Keep this outside temp and cache roots; see the adoption guide. |
@@ -122,21 +122,22 @@ and verification rules are unchanged.
 ## Repository policy
 
 The gate judges a PR with head's version and advisory policy. The tools read these
-files from base and preserve configuration and exceptions in their proposals through
-the policy fence, so those policies remain the same in head. The files are documented with the gate:
+files from base, and the policy fence keeps their proposals from changing the configuration
+and the exceptions, apart from the removals described below. The files are documented with the gate:
 
 | File | Reference |
 |---|---|
-| `.github/supply-chain.json` | [Gate configuration](../core/gate/README.md#configuration-githubsupply-chainjson): lockfiles/builds, allowed registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines. |
-| `.github/supply-chain-exceptions.json` | [Exceptions](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson): narrowly scoped vulnerability, release-age and reviewed identity exceptions. Malware cannot be excepted. |
-| `.github/dependency-floors.json` | [Floors](../core/gate/README.md#floors-githubdependency-floorsjson): recorded security/compatibility constraints and npm overrides. |
+| `.github/supply-chain.json` | [Gate configuration](../core/gate/reference.md#configuration-githubsupply-chainjson): lockfiles/builds, allowed registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines. |
+| `.github/supply-chain-exceptions.json` | [Exceptions](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson): narrowly scoped vulnerability, release-age and reviewed identity exceptions. Malware cannot be excepted. |
+| `.github/dependency-floors.json` | [Floors](../core/gate/reference.md#floors-githubdependency-floorsjson): recorded security/compatibility constraints and npm overrides. |
 
 The tools preserve this policy and its exceptions, except that a PR moving
 versions removes the exceptions it leaves unused
-([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson)).
-bump-it never raises floors;
+([which ones](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson));
+secure-it's floor-removal PRs don't.
+bump-it never raises floor records;
 secure-it removes only the exact security floors in a jointly verified
-[floor-removal plan](../secure-it/README.md#removing-redundant-security-floors).
+[floor-removal plan](../secure-it/reference.md#removing-redundant-security-floors).
 Compatibility floors stay.
 
 ## Optional price table
@@ -169,9 +170,9 @@ The [default table](../core/tool-runtime/src/model-prices.ts) covers GPT-6.2
 Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol/Astra/Luna and retained
 GPT-5.6 Sol/Terra/Luna, checked on 2026-10-08, against
 [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and its model
-pages. It assumes Standard API processing without a regional premium, and the
-30-minute cache-write rate; configure a table for Fast, Flex, 12-hour cache
-writes or other pricing, and for Claude models.
+pages. It assumes Standard API processing without a regional premium, and cache
+writes at 1.25 times the input rate; configure a table for Fast, Flex, other
+cache-write rates or other pricing, and for Claude models.
 Long-context rates apply per request above 272,000 input tokens. The table needs
 periodic refresh.
 

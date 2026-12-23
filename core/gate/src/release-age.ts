@@ -16,7 +16,7 @@
  */
 import { ageDays, eligibleAt, isUnderWait } from "./age.ts";
 import { type Config, isTrustedPackage } from "./config.ts";
-import type { Exceptions } from "./exceptions.ts";
+import type { Exceptions, ReleaseAgeException } from "./exceptions.ts";
 import type { BundleFixProof } from "./bundle-fix-proof.ts";
 import { label, matchesPackageName, type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
@@ -89,6 +89,7 @@ export interface HeldVersion {
 }
 
 export interface ReleaseAgeReview {
+  /** What fails the `supply-chain` verdict. */
   readonly problems: ReadonlyArray<string>;
   /** Every young version, justified or not. */
   readonly held: ReadonlyArray<HeldVersion>;
@@ -116,11 +117,6 @@ export async function reviewReleaseAge(changes: ReadonlyArray<ChangedVersion>, c
   return { problems, held };
 }
 
-/** Just the problems: what fails the `supply-chain` verdict. */
-export async function releaseAgeProblems(changes: ReadonlyArray<ChangedVersion>, context: AgeContext): Promise<string[]> {
-  return [...(await reviewReleaseAge(changes, context)).problems];
-}
-
 interface Judged {
   readonly justification: YoungJustification;
   readonly problem?: string;
@@ -143,10 +139,10 @@ async function judgeYoung(change: ChangedVersion, context: AgeContext): Promise<
   const bundle = context.bundleFixes?.get(versionKey(pkg));
   if (bundle !== undefined && bundle.problem === undefined) return { justification: "bundle-fix" };
   const bundled = bundle?.problem;
-  const exception = context.exceptions.releaseAge.find(
+  const exceptions = context.exceptions.releaseAge.filter(
     (entry) => (entry.ecosystem === undefined || entry.ecosystem === pkg.ecosystem) && matchesPackageName(entry.package, pkg) && entry.version === pkg.version,
   );
-  if (exception === undefined) {
+  if (exceptions.length === 0) {
     const age = ageDays(change.published, context.now)!;
     return {
       justification: "unjustified",
@@ -155,6 +151,14 @@ async function judgeYoung(change: ChangedVersion, context: AgeContext): Promise<
       }), and it isn't the security fix the version rule would take: ${proof}${bundled === undefined ? "" : `; nor a bundled fix: ${bundled}`}`,
     };
   }
+  // Any entry that justifies it is enough, in any order.
+  const judged = exceptions.map((exception) => judgeException(exception, change, context));
+  return judged.find((entry) => entry.problem === undefined) ?? judged[0]!;
+}
+
+/** Whether `exception`, which names the version `change` brings, justifies it. */
+function judgeException(exception: ReleaseAgeException, change: ChangedVersion, context: AgeContext): Judged {
+  const { pkg } = change;
   if (exception.expires < context.now.toISOString().slice(0, 10)) {
     return { justification: "unjustified", problem: `${label(pkg)}: its release-age exception expired on ${exception.expires}` };
   }

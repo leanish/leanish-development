@@ -30,12 +30,12 @@ Exceptions cannot allow malware. This is advisory-based detection,
 not a scan of package contents for unknown malicious code.
 
 New or changed versions normally wait seven days (configurable); see the
-[release-age rules](../core/gate/README.md#release-age-source-and-identity-npm).
+[release-age rules](../core/gate/reference.md#release-age-source-and-identity-npm).
 The PR's proposed policy (head) applies. Review changes to `.github/supply-chain.json` in the PR;
 the gate highlights release-age, trust or source policy changes with a
-[plain note](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified).
+[plain note](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified).
 The tools cannot edit that policy. Passing the version rule does not establish merge readiness:
-see the [cooldown policy](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified).
+see the [cooldown policy](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified).
 Missing data needed for a decision fails the check.
 Some missing coverage is instead reported as a gap: **a passing PR can have gaps**.
 
@@ -53,7 +53,7 @@ dependencies and transitive dependencies. A transitive dependency is one another
 package brings in. Recorded bundles are included. Configure lockfiles outside the root too.
 
 npm installs from `npm-shrinkwrap.json` ahead of an adjacent `package-lock.json`, so the gate requires explicit
-shrinkwrap selection; see the [lockfile configuration rules](../core/gate/README.md#configuration-githubsupply-chainjson).
+shrinkwrap selection; see the [lockfile configuration rules](../core/gate/reference.md#configuration-githubsupply-chainjson).
 
 It checks advisories, release age, allowed registry sources and recorded version
 restrictions. CI also checks npm signatures and provenance attestations.
@@ -118,7 +118,7 @@ new advisories or malware. Existing vulnerabilities can remain.
 A routine may find a young version already locked, for example an early security fix. npm's age exclusion
 covers a whole package name, so keeping that version could let other copies drift to another young release.
 bump-it uses retention pins and checks unpinned results to prevent that. See the
-[exclusion and retention rules](../bump-it/README.md#run) for supported placements and failure conditions.
+[exclusion and retention rules](../bump-it/reference.md#run) for supported placements and failure conditions.
 
 It avoids deprecated targets. It keeps `@types/node` within the project's lowest
 known supported Node major. Without readable runtime evidence, it stays in the
@@ -215,7 +215,7 @@ date. Unless the action's owner is listed in `trustedPackages["GitHub Actions"].
 immutable for its age to count: a mutable tag can be moved to newer code that inherits an old date. Without an
 immutable release, the gate refuses a new or changed use and the tools skip that version. The owner can wait for
 immutable releases or choose to trust the Actions owner under the gate's
-[trust scope and risks](../core/gate/README.md#configuration-githubsupply-chainjson).
+[trust scope and risks](../core/gate/reference.md#configuration-githubsupply-chainjson).
 
 For an untrusted action, a mutable release in a fixing line has no trusted date, so secure-it and the gate's
 young-fix proof cannot select that line even when it also has an immutable fix. They report the unknown-age
@@ -256,7 +256,7 @@ Each tool reviews its own open PRs on later runs:
   issue is updated only as that issue's decision: a different decision waits for the
   next run, which handles it through that decision's own issue.
 - **CI is green:** the draft is marked ready. **Held by the cooldown:** it waits.
-  secure-it opens no PR for a fix that waits: its [issue](../secure-it/README.md#issues-decide-what-runs)
+  secure-it opens no PR for a fix that waits: its [issue](../secure-it/reference.md#issues-decide-what-runs)
   tracks it until it ages or a person labels it `take-early`.
 - **CI failed:** the agent adapts the PR, **at most twice**; an attempt counts even
   if it changes nothing. If CI still fails after the second, the next review closes
@@ -348,7 +348,7 @@ BeanUtils. It can go after that dependency is removed or naturally resolves safe
   miss a later fix. Several parents each covering only part of the affected build
   cannot replace the floor through this search.
 - A fix behind a `strictly(...)` pin waits for the owner to move the pin.
-- Gradle source recognition is text-based; [candidate selection](../core/gate/README.md#picking-a-fix-candidates)
+- Gradle source recognition is text-based; [candidate selection](../core/gate/reference.md#picking-a-fix-candidates)
   lists what it misses. Comments or names in another build can cause an attempted
   update that verification rejects.
 - Several declared versions, shared catalog versions that move unplanned packages,
@@ -397,8 +397,8 @@ Check scan health, read gaps and omissions, and review exceptions before they ex
 Review migrations and run application tests. Compatibility floors need manual review.
 For fork PRs, check them against the default branch yourself before merging.
 
-Read [secure-it's warning](../secure-it/README.md#the-cooldown-warning) before considering early acceptance
-under the [gate's cooldown policy](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified).
+Read [secure-it's warning](../secure-it/reference.md#the-cooldown-warning) before considering early acceptance
+under the [gate's cooldown policy](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified).
 The build and tests can already execute a young release while its PR is held.
 
 For details: [scenario rules](requirements.md), [coverage gaps](coverage-gaps.md),

@@ -8,9 +8,9 @@ import type { Floor } from "@leanish/gate/floors";
 import { isObject } from "@leanish/gate/json";
 import { baselineEvidence } from "@leanish/gate/young-fixes";
 import { withOverride } from "@leanish/tool-runtime/manifest-spec";
+import type { NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import { splitKey } from "@leanish/tool-runtime/npm-overrides";
 
-import type { NpmGraph } from "./npm-graph.ts";
-import { splitKey } from "./npm-overrides.ts";
 import { eligible, meetsReleaseAge, type TargetSources } from "./npm-targets.ts";
 
 /** The floors that may move their overrides, and the repository's compatible-line rule. */
@@ -74,7 +74,13 @@ export async function raiseOverrides(
       continue;
     }
     if (found.to === undefined) continue;
-    text = withOverride(text, key, from, found.to, manifest.path);
+    try {
+      text = withOverride(text, key, from, found.to, manifest.path);
+    } catch (err) {
+      // A manifest npm didn't format, where the edit can't be told apart: the rest of the routine doesn't depend on it.
+      notes.push(stays((err as Error).message));
+      continue;
+    }
     raises.push({ key, from, to: found.to });
     notes.push(`${manifest.path}: override ${key} ${from} → ${found.to} (security floor ${floor.version} stays)`);
   }

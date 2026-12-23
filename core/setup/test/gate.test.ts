@@ -8,7 +8,7 @@ import { parse } from "yaml";
 import { adoptGate } from "../src/gate.ts";
 import { exitCode, type SetupResult } from "../src/contracts.ts";
 import { gateWorkflow, GATE_SOURCE, PR_MARKER, WORKFLOW } from "../src/gate-workflow.ts";
-import { FakeGateGitHub, REPO, ROOT } from "./fake-gate-github.ts";
+import { FakeGateGitHub, REPO } from "./fake-gate-github.ts";
 
 let path: string;
 const pin = { tag: "v0.7.0", sha: "f".repeat(40) };

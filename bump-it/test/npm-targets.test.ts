@@ -4,8 +4,8 @@ import { NpmCatalog } from "@leanish/gate/catalogs";
 import { NpmRegistry } from "@leanish/gate/npm-registry";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
-import { NpmGraph } from "../src/npm-graph.ts";
-import { repositoryOverrides } from "../src/npm-overrides.ts";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { decideTargets, type TargetInputs, type TargetSources } from "../src/npm-targets.ts";
 
 const NOW = new Date("2026-10-07T06:00:00Z");
@@ -83,6 +83,23 @@ describe("code-decided transitive targets", () => {
     expect(child(await decideTargets(inputs(), s))).toMatchObject({ kind: "target", target: "1.2.0" });
     // A reviewed base copy lets it stay, and a repository-only one is inherited from either.
     expect(child(await decideTargets(inputs(), sources({ "1.0.0": [advisory("GHSA-x")], "1.2.0": [repository("GHSA-x")], "1.3.0": [advisory("GHSA-x")] })))).toMatchObject({ target: "1.3.0" });
+  });
+  it("holds a copy whose newest candidate depends on a reviewed lookup that failed, and only then", async () => {
+    const unsettled: Advisory = { ...repository("GHSA-x"), reviewGap: "lookup-failed" };
+    const at = async (base: Advisory, newest: Advisory) => child(await decideTargets(inputs(), sources({ "1.0.0": [base], "1.3.0": [newest] })));
+    expect(await at(repository("GHSA-x"), unsettled)).toMatchObject({
+      kind: "unresolved", target: "1.0.0", why: "candidate lookup failed: the reviewed sources couldn't be asked about GHSA-x on child@1.3.0",
+    });
+    // A reviewed base already has it, whatever the lookup would say.
+    expect(await at(advisory("GHSA-x"), unsettled)).toMatchObject({ kind: "target", target: "1.3.0" });
+    // A record whose ranges don't tell would hold it for good.
+    expect(await at(repository("GHSA-x"), { ...repository("GHSA-x"), reviewGap: "undecided" })).toMatchObject({ kind: "target", target: "1.3.0" });
+    // One the publisher identity rules out anyway holds nothing: an older one is taken.
+    const broken = { ...sources({ "1.0.0": [repository("GHSA-x")], "1.3.0": [unsettled] }), identity: async (_name: string, _from: string, to: string) => (to === "1.3.0" ? ["break"] : []) };
+    expect(child(await decideTargets(inputs(), broken))).toMatchObject({ kind: "target", target: "1.2.0" });
+    // Staying where it is takes nothing new.
+    const alone = { ...sources({ "1.0.0": [unsettled] }), versions: async () => ["1.0.0"] };
+    expect(child(await decideTargets(inputs(), alone))).toMatchObject({ kind: "target", target: "1.0.0" });
   });
   it.each([[["1.0.0", "1.1.0"]], [["1.1.0", "1.0.0"]]])("counts every base copy together, a reviewed one among them in any order (%j)", async (baseVersions) => {
     const withBase = { ...inputs(), baseVersions: new Map([["child", baseVersions], ["parent", ["1.0.0"]]]) };

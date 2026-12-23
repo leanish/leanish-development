@@ -5,11 +5,7 @@ import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 import { attemptBranchAllowed, attemptBranches, issueDisposition } from "../src/issue-tracking.ts";
 import { syncIssues } from "../src/issue-sync.ts";
 import type { ChangePlan } from "../src/plan.ts";
-import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
-
-/** Issue records as the tool signs them for this file's repository. */
-const ISSUE_WRITER = writerFor("acme/widget");
-const SEAL = sealFor("acme/widget");
+import { TEST_TRUST } from "./issue-seal.ts";
 
 const plan = { kind: "routine", topic: "security", malware: false, packages: ["npm|lib"], moves: [{ ecosystem: "npm", name: "lib", from: "1.0.0", to: "1.0.1" }] } as unknown as ChangePlan;
 const subject = {

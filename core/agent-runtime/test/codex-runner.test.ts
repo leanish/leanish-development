@@ -30,7 +30,7 @@ async function makeAskSkill(): Promise<LoadedSkill> {
 }
 
 /**
- * Stub `codex` binary that records its `CODEX_HOME` + argv into a file and
+ * Stub `codex` binary that records its `CODEX_HOME` + argv + stdin into a file and
  * emits the canned response. We use the recorded file later to verify the
  * staging-dir + flags handshake. Its `app-server` (the runner's quota reading)
  * exits at once, unanswered.
@@ -45,6 +45,7 @@ async function makeFakeBin(recordFile: string): Promise<string> {
 {
   echo "CODEX_HOME=$CODEX_HOME"
   echo "ARGS=$*"
+  echo "STDIN=$(cat)"
 } > "${recordFile}"
 cat <<'EOF'
 \`\`\`json
@@ -85,7 +86,7 @@ describe("CodexRunner (against a stub binary)", () => {
     );
   });
 
-  it("gives Codex the entrypoint's whole SKILL.md, then its input", async () => {
+  it("gives Codex the entrypoint's whole SKILL.md, then its input, on stdin", async () => {
     const recordFile = join(await mkdtemp(join(tmpdir(), "codex-record-")), "record.txt");
     const runner = new CodexRunner({ bin: await makeFakeBin(recordFile) });
     await runner.run({
@@ -97,11 +98,21 @@ describe("CodexRunner (against a stub binary)", () => {
     const record = await readFile(recordFile, "utf8");
     const codexHome = /CODEX_HOME=(.+)/.exec(record)?.[1] ?? "";
     // The whole file: the answer's schema is in its frontmatter.
+    expect(record).toMatch(/^ARGS=exec .* -$/m);
     expect(record).toContain(
-      `Do the task this skill describes, and answer in the format it defines.\n\n` +
+      `STDIN=Do the task this skill describes, and answer in the format it defines.\n\n` +
         `<skill>\n<name>ask</name>\n<path>${codexHome}/skills/ask/SKILL.md</path>\n${ASK_FILE.trim()}\n</skill>\n\n` +
         `The skill's input:\n\nquestion: What does X do?\n`,
     );
+  });
+
+  it("starts Codex with an input larger than the system's argument limit", async () => {
+    const recordFile = join(await mkdtemp(join(tmpdir(), "codex-record-")), "record.txt");
+    const runner = new CodexRunner({ bin: await makeFakeBin(recordFile) });
+    // Over macOS's 1 MiB for all the arguments, and Linux's 128 KiB for one.
+    const input = `text: ${"x".repeat(2 * 1024 * 1024)}`;
+    await runner.run({ entrypoint: askSkill, supportSkills: [], renderedArguments: input, workingCopies: [] });
+    expect((await readFile(recordFile, "utf8")).endsWith(`The skill's input:\n\n${input}\n`)).toBe(true);
   });
 
   it("identifies itself as 'codex'", () => {

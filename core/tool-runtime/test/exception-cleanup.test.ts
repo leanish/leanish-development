@@ -188,6 +188,13 @@ describe("writing and admitting the cleanup", () => {
     expect(writes).toEqual([CLEANED, CLEANED, TEXT]);
   });
 
+  it("says why the cleanup was skipped, leaving the base's file", async () => {
+    const workflow = "on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: acme/setup@main\n";
+    const head = tree("head", { [EXCEPTIONS]: TEXT, "package-lock.json": HEAD_LOCK, ".github/workflows/ci.yml": workflow });
+    const written = await writeExceptionsCleanup(BASE, head, {}, ENV, async () => { throw new Error("nothing to write"); });
+    expect(written).toEqual({ wrote: false, cleaned: false, skipped: expect.stringContaining("acme/setup@main") });
+  });
+
   it("refuses an agent pass that changed the exceptions file, and lets one that didn't through", async () => {
     const files: Record<string, string> = { [EXCEPTIONS]: TEXT };
     const working = tree("worktree", files);

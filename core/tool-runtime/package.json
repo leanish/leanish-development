@@ -26,6 +26,7 @@
     "yaml": "^2.9.1"
   },
   "exports": {
+    "./agent-workspace": "./src/agent-workspace.ts",
     "./branches": "./src/branches.ts",
     "./command": "./src/command.ts",
     "./config": "./src/config.ts",

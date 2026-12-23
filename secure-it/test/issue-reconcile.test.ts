@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { type Assessment, type DecisionMove, type IssueRecord, type ObservedFinding, parseRecord, type SubjectAssessment, subjectId } from "../src/issue-model.ts";
 import { type IssueOperation, reconcile, recordShows, type TrackedIssue } from "../src/issue-reconcile.ts";
 import { type IssueWriter, recordOf } from "../src/issue-text.ts";
-import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
+import { sealFor, writerFor } from "./issue-seal.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
 const ISSUE_WRITER = writerFor("acme/widget");
@@ -469,14 +469,6 @@ describe("issue text", () => {
     expect(parseRecord({ version: 2, base: "main", subject: { kind: "decision", moves: [] }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
     expect(parseRecord({ version: 2, base: "main", subject: { kind: "package", ecosystem: "pip", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] })).toBeUndefined();
     expect(parseRecord({ version: 2, base: "main", subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [], grant: { actor: "x" } })).toBeUndefined();
-  });
-
-  it("reads the closing a run explained, and refuses one that isn't an id", () => {
-    const base = { version: 2, base: "main", subject: { kind: "package", ecosystem: "npm", name: "x" }, openedAt: SHA, findings: [], absences: [], attempts: [] };
-    expect(parseRecord({ ...base, acknowledged: "CE_kwDO1" })?.acknowledged).toBe("CE_kwDO1");
-    expect(parseRecord(base)).not.toHaveProperty("acknowledged");
-    expect(parseRecord({ ...base, acknowledged: "" })).toBeUndefined();
-    expect(parseRecord({ ...base, acknowledged: 7 })).toBeUndefined();
   });
 });
 

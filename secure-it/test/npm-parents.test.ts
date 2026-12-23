@@ -2,14 +2,14 @@ import { readFile } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import { parseConfig } from "@leanish/gate/config";
 import { NO_EXCEPTIONS } from "@leanish/gate/exceptions";
 import type { GateEnvironment } from "@leanish/gate/gate";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
 import { withParents } from "../src/npm-parents.ts";
-import { withParentsPlanned } from "../src/secure-it.ts";
+import { withParentsPlanned } from "../src/unit-planning.ts";
 import { coupledWork, planFor } from "../src/plan.ts";
 
 const NOW = new Date("2026-10-10T12:00:00Z");

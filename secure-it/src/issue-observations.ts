@@ -3,7 +3,7 @@
  * advisory group. A vulnerability exception doesn't take a finding out: it only lets the gate pass the version, so an
  * excepted finding is tracked and fixed like any other.
  */
-import { severityRank } from "@leanish/gate/candidates";
+import { severityRank } from "@leanish/gate/security-candidates";
 import { findingsOf, type Located } from "@leanish/gate/findings";
 import type { Snapshot } from "@leanish/gate/snapshot";
 

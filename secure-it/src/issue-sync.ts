@@ -1,8 +1,7 @@
 /**
- * Brings one base branch's issues in line with one frozen assessment of it: reads them (the token's own, open and closed), asks
- * `reconcile` for operations, applies them, and reads again until nothing is left or the rounds run out. Once nothing
- * is left, it explains each closing it didn't make and hasn't explained yet in a comment. Every text is cleaned of local
- * paths before it's published, and compared cleaned, so an unchanged issue is never rewritten.
+ * Brings one base branch's issues in line with one frozen assessment of it: reads them (the token's own, open and closed),
+ * asks `reconcile` for operations, applies them, and reads again until nothing is left or the rounds run out. Every text
+ * is cleaned of local paths before it's published, and compared cleaned, so an unchanged issue is never rewritten.
  *
  * GitHub's filtered issue listing lags writes by seconds (an issue created a moment ago isn't listed yet, an edited one
  * is listed with its old body), while reading an issue by its number doesn't. So every issue the sync wrote is read
@@ -16,11 +15,10 @@ import { GitHubApiError } from "@leanish/agent-runtime/github/github-client";
 import type { GitHubIssue, GitHubIssues, LatestClosing } from "@leanish/tool-runtime/github-issues";
 
 import { issueWrite } from "./issue-access.ts";
-import { type ClosingNotice, closingNotices } from "./issue-closings.ts";
 import type { Assessment, PendingClose } from "./issue-model.ts";
 import { postNotice } from "./issue-notices.ts";
 import { type IssueOperation, reconcile, type TrackedIssue } from "./issue-reconcile.ts";
-import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, noticeMarker, readRecord, recordOf } from "./issue-text.ts";
+import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, readRecord, recordOf } from "./issue-text.ts";
 
 export interface IssueSync extends IssueSeal {
   readonly issues: GitHubIssues;
@@ -66,10 +64,7 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
       if (read.branchless.length > 0) {
         notes.push(`${read.branchless.map((number) => `#${number}`).join(", ")}: opened before secure-it's issues named their base branch; no run updates or closes them any more, so a person does`);
       }
-      const settled = result.operations.length === 0;
-      // Only once settled are the issues that now track a closed one's findings all open, so its notice can name them.
-      const tracked = settled ? await acknowledgeClosings(sync, writer, read.tracked, notes) : read.tracked;
-      return { tracked, unreadable: read.unreadable, notes: [...new Set(notes)], settled };
+      return { tracked: read.tracked, unreadable: read.unreadable, notes: [...new Set(notes)], settled: result.operations.length === 0 };
     }
     const seen = new Map(read.tracked.map((issue) => [issue.number, issue]));
     for (const operation of result.operations) {
@@ -96,38 +91,6 @@ async function withEventBoundary(sync: IssueSync, writer: IssueWriter, operation
   return { ...operation, body: writer.withRecord(operation.body, { ...record, pendingClose: { ...record.pendingClose, afterEvent } }) };
 }
 
-/**
- * Comments on each closing the tool didn't make and hasn't explained yet (`closingNotices`), then records it as
- * acknowledged, in that order: a failure between the two posts nothing twice (`postNotice` finds its marker), and never
- * leaves a closing recorded but unexplained. Whenever the record isn't written after the comment was (its answer was
- * lost, or the record write failed), a later try whose comment listing doesn't show it yet posts it again. One issue
- * failing is noted, and a later run tries again; it fails nothing else.
- */
-async function acknowledgeClosings<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, tracked: ReadonlyArray<T>, notes: string[]): Promise<T[]> {
-  const notices = new Map(closingNotices(tracked).map((notice) => [notice.number, notice]));
-  const result: T[] = [];
-  for (const issue of tracked) {
-    const notice = notices.get(issue.number);
-    result.push(notice === undefined ? issue : await acknowledged(sync, writer, issue, notice, notes));
-  }
-  return result;
-}
-
-async function acknowledged<T extends TrackedIssue & { readonly labels: ReadonlyArray<string> }>(sync: IssueSync, writer: IssueWriter, issue: T, notice: ClosingNotice, notes: string[]): Promise<T> {
-  try {
-    // Written on what this run read: one a person changed since (reopened it, say) waits for the next run's reading.
-    if (!(await unchanged(sync, issue))) return issue;
-    await postNotice(sync, issue.number, notice.noticeId, notice.body);
-    const record = { ...issue.record, acknowledged: notice.closing };
-    const body = writer.withRecord(issue.body, record);
-    await issueWrite(() => sync.issues.updateIssue({ repo: sync.repo, number: issue.number, body }));
-    return { ...issue, body, record };
-  } catch (error) {
-    notes.push(`#${issue.number}: secure-it couldn't comment on its closing yet (${error instanceof Error ? error.message : String(error)}); a later run tries again`);
-    return issue;
-  }
-}
-
 /** Whether `read` is still what GitHub has: the same body, state and labels, read by its number. */
 async function unchanged(sync: IssueSync, read: { readonly number: number; readonly body: string; readonly state: string; readonly labels: ReadonlyArray<string> } | undefined): Promise<boolean> {
   if (read === undefined) return false;
@@ -140,8 +103,10 @@ async function unchanged(sync: IssueSync, read: { readonly number: number; reado
 /**
  * The base branch's issues as listed, with each one in `written` read by its number instead of the listing's copy, and
  * kept only as the listing would keep it (the token's login opened it, it carries the tool's label). One that is gone (a
- * person deleted or transferred it) drops out, as it does from the listing. Another branch's is left out before anything
- * else is asked about it; `branchless` are the open ones from before records named a branch.
+ * person deleted or transferred it) drops out, as it does from the listing; so does a closed one that went after the
+ * listing showed it, and one a person converted to a discussion, which GitHub keeps listing as closed: it holds nothing
+ * back, and nothing is written there. Another branch's is left out before anything else is asked about it; `branchless`
+ * are the open ones from before records named a branch.
  */
 async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<number>): Promise<Pick<SyncResult, "tracked" | "unreadable"> & { readonly branchless: ReadonlyArray<number> }> {
   const listed = await sync.issues.listIssues({ repo: sync.repo, creator: login, label: ISSUE_LABEL });
@@ -150,7 +115,7 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
     const issue = await readWritten(sync, number);
     if (issue !== undefined && issue.author === login && hasLabel(issue.labels, ISSUE_LABEL)) fresh.push(issue);
   }
-  const read: Array<Omit<TrackedIssue, "closedByPerson" | "closing"> & { readonly labels: ReadonlyArray<string> }> = [];
+  const read: Array<Omit<TrackedIssue, "closedByPerson"> & { readonly labels: ReadonlyArray<string> }> = [];
   const unreadable: number[] = [];
   const branchless: number[] = [];
   for (const issue of [...listed.filter((issue) => !written.has(issue.number)), ...fresh]) {
@@ -172,11 +137,9 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
   // failure fails the sync: a closing whose origin can't be read is taken neither for a person's nor for anything else.
   const undecided = read.filter((issue) => issue.state === "closed" && (issue.record.pendingClose === undefined || issue.reopened)).map((issue) => issue.number);
   const closings = undecided.length === 0 ? new Map<number, LatestClosing>() : await sync.issues.latestClosings({ repo: sync.repo, numbers: undecided });
+  const gone = new Set(undecided.filter((number) => !closings.has(number)));
   return {
-    tracked: read.map((issue) => {
-      const closing = closings.get(issue.number);
-      return { ...issue, closedByPerson: closing?.byPerson === true, ...(closing === undefined ? {} : { closing: closing.id }) };
-    }),
+    tracked: read.filter((issue) => !gone.has(issue.number)).map((issue) => ({ ...issue, closedByPerson: closings.get(issue.number)?.byPerson === true })),
     unreadable,
     branchless,
   };
@@ -187,25 +150,16 @@ async function readTracked(sync: IssueSync, login: string, written: ReadonlySet<
  * (closed and reopened by hand, then superseded by the tool). The tool's closing is the first `closed` event by the
  * token's login after the last one it saw when it recorded the closing (`afterEvent`), and only a `reopened` after that
  * counts: another account closing and reopening it in between is never taken for the tool's closing. A person using
- * the token's own account can be (a documented limit in docs/coverage-gaps.md). A closing
- * recorded before `afterEvent` existed goes by its notice comment, which the tool posts right before closing, at a
- * second's precision; without the notice (deleted, or not listed), any reopening counts, so a person's is never lost.
+ * the token's own account can be (a documented limit in docs/coverage-gaps.md). Every closing
+ * the tool writes records it; without it, any reopening counts, so a person's is never lost.
  */
 async function reopenedAfterClosing(sync: IssueSync, login: string, number: number, pending: PendingClose): Promise<boolean> {
   const events = await sync.issues.listEvents({ repo: sync.repo, number });
   const reopenings = events.filter((event) => event.event === "reopened");
   if (reopenings.length === 0) return false;
-  const closings = events.filter((event) => event.event === "closed" && event.actor === login);
-  let toolClosing: number | undefined;
-  if (pending.afterEvent !== undefined) {
-    toolClosing = closings.filter((event) => event.id > pending.afterEvent!).sort((a, b) => a.id - b.id)[0]?.id;
-  } else {
-    // Only the tool's own notice dates its closing: a marker someone else posted later would hide a person's reopening.
-    const marker = noticeMarker(pending.id);
-    const notice = (await sync.issues.listComments({ repo: sync.repo, number })).find((comment) => comment.author === login && comment.body.includes(marker));
-    if (notice === undefined) return true;
-    toolClosing = closings.filter((event) => Date.parse(event.createdAt) >= Date.parse(notice.createdAt)).sort((a, b) => a.id - b.id)[0]?.id;
-  }
+  const { afterEvent } = pending;
+  if (afterEvent === undefined) return true;
+  const toolClosing = events.filter((event) => event.event === "closed" && event.actor === login && event.id > afterEvent).sort((x, y) => x.id - y.id)[0]?.id;
   return toolClosing !== undefined && reopenings.some((event) => event.id > toolClosing);
 }
 

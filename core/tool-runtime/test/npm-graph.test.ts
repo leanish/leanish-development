@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NpmGraph, rangeOf, rewriteSpec } from "../src/npm-graph.ts";
+import { lockEntries, NpmGraph, rangeOf, rewriteSpec } from "../src/npm-graph.ts";
 import { isExactOverride, repositoryOverrides, splitKey } from "../src/npm-overrides.ts";
 import { pinnedManifests } from "../src/npm-pins.ts";
 
@@ -19,7 +19,10 @@ describe("lockfile graph", () => {
     expect(graph.copies().some((copy) => copy.name === "ws")).toBe(false);
     expect(graph.copies().find((copy) => copy.name === "bundled")?.bundled).toBe(true);
   });
-  it("refuses a lockfile without a packages map", () => expect(() => new NpmGraph({})).toThrow("packages"));
+  it.each([[undefined], [null], [{}], [{ packages: [] }]])("refuses a lockfile without a packages map: %j", (broken) => {
+    expect(() => lockEntries(broken)).toThrow("the lockfile has no `packages` map");
+    expect(() => new NpmGraph(broken)).toThrow("the lockfile has no `packages` map");
+  });
 });
 describe("repository overrides", () => {
   it.each([

@@ -2,25 +2,85 @@
 
 ## Unreleased
 
+### Changed
+
+- secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
+  that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
+  other, no longer close each other's issues or share dismissals and `take-early` authorizations;
+  [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
+  early attempt whose PR a person moved to another base branch ends instead of following that PR.
+  Upgrade: secure-it can't tell which branch an issue opened by 0.12.1 or earlier belongs to, so it no longer goes by
+  it. Close secure-it's open issues, and any draft PR it took early for one of them, even if you already closed the
+  older ones for 0.12.0: the issues opened since don't name their branch either. The next run opens new issues, and
+  dismissals and authorizations have to be given again. One left open stays as it was, beside the new one; with signed
+  records, one without a valid signature still keeps new issues from opening until it's closed. An ordinary PR whose
+  plan doesn't change can keep naming its old issue. Upgrade every machine that runs secure-it on a repository
+  together: an earlier release can't read the new records, and opens no issue while one is open.
+- When a major adapts after a failed check, bump-it's table lists each copy npm moved between folders by its path, as
+  separate rows, instead of grouping them.
+- Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
+  `ClaudeCodeRunner` or `CodexRunner`.
+- secure-it fails with a clear error on an npm lockfile without a `packages` map, instead of reading it as one
+  without dependencies.
+
+### Removed
+
+- Internal helpers no longer exported by `@leanish/agent-runtime`: `DENIED_TOOLS`, `RESTRICTED_TOOLS`, `claudeSettings`,
+  `restrictedClaudeSettings` and `ClaudeSettingsRequest` (from `skill/claude-code-runner`), `assertOutsideDenied`,
+  `assertAbsolute` and `isInsidePath` (from `skill/codex-permissions`), and `writeMountGitDirs` and `shellIsolationEnv` (from
+  `skill/codex-runner`). The runners and their options are unchanged.
+
+## 0.12.1 - 2026-12-23
+
+### Changed
+
+- `@leanish/agent-runtime` is now staged on npm (`npm stage publish`) by the release workflow, and public only once the
+  owner approves it there with their second factor. The `npm` environment no longer needs a required reviewer.
+- When a reviewed advisory lookup fails, bump-it no longer takes a version that depends on its answer when choosing a
+  transitive npm version during a lockfile refresh or raising an exact npm override recorded as a security floor: that
+  package stays where it was, with the reason, or the update fails visibly when there's nothing to stay on.
+
+### Fixed
+
+- The gate finds advisories GitHub files under an Action's name with the repository's own capitals (`Owner/Repo`): it
+  asks with that spelling as well as in lower case, one more GitHub request per Action repository. If GitHub doesn't
+  find the repository (404), only the lower-case name is asked for; on any other error the check fails, as with the
+  other advisory reads.
+- A partial rerun of the gate could leave `cooldown` red after the comparison passed, by reading the earlier attempt's
+  report. It now reads the one its comparison uploaded.
+- A finding a reviewed record confirms keeps every id of that record, so an exception naming any of them matches. Its
+  note no longer says the scan didn't report an advisory it reported under another of the ids known by then.
+- A long PR topic cut right after a period no longer gives an invalid branch name.
+- `verify-tokens` no longer reports every token permission as failed when only the signing key is missing or malformed.
+
+## 0.12.0 - 2026-12-23
+
 ### Added
 
 - A bump-it routine raises an exact top-level npm override that a security floor records (`"minimatch": "11.0.1"`)
   within its compatible line, to the newest version a routine target could take (aged, not deprecated, no prerelease
-  from a stable pin, no added advisory or malware, same publisher), and every copy of the package moves with it. The PR
+  from a stable pin, no added advisory or malware, passing the gate's publisher identity checks), and every copy of the package moves with it. The PR
   notes the move; the floor record stays a minimum, and adding, raising or removing it stays secure-it's job. Before,
-  such an override stayed at its version until an advisory moved it. When a lookup fails the override stays, with a
-  note, and an existing PR isn't rewritten. secure-it's next raise of that override starts from the installed version.
+  such an override stayed at its version until an advisory moved it. It still does, with a note, in a manifest npm didn't
+  format where the text to change can't be told apart. When a lookup the choice depends on fails (the
+  registry, OSV-Scanner or a repository's advisories) the override stays, with a note, and an existing PR isn't
+  rewritten. A source repository GitHub can't find is only a reported coverage gap, as for any other move. secure-it's
+  next raise of that override starts from the installed version; one whose copies are all nested can be refused
+  ([known limit](docs/coverage-gaps.md#limits)).
 
 - A secure-it or bump-it PR that moves versions removes the exceptions it leaves unused: entries that covered a version
-  in the base and cover none in the PR's head. Only removals, written by the tool and the only change to the exceptions
+  in the base and cover none in the PR's head. secure-it's floor-removal PRs don't, even when that moves a
+  resolved version. Only removals, written by the tool and the only change to the exceptions
   file verification admits; entries already unused, still covering a copy, or expired but still covering a version
-  stay, and nothing is removed when either side's inventory is incomplete.
+  stay, and nothing is removed when either side's inventory is incomplete, which the run's log says.
 
 ### Changed
 
-- secure-it's npm floor removal now starts from the repository's committed lockfile instead of resolving without one,
-  so a direct dependency with a newer version in range no longer has to move; verification still refuses any
-  direct-version drift. The configured lockfile must exist; a pure transitive deletion isn't checked.
+- secure-it's npm floor removal now publishes the repository's committed lockfile reconciled without the floor instead of
+  a fresh resolution, so a direct dependency with a newer version in range no longer has to move; verification still
+  refuses any direct-version drift. The fresh resolution is still checked: a floor stays while npm, without the
+  lockfile, would pick a version its advisories affect, or a version of any package that the base doesn't have and has a finding without an exception. The
+  configured lockfile must exist; a pure transitive deletion isn't checked.
 - The built-in price table now includes GPT-6.2 Sol for API cost estimates.
 - A vulnerability exception now only lets the gate pass a version: secure-it tracks the finding in an issue and fixes
   it like any other, and `supply-chain candidates --rule security` plans for it. A fix covers every reviewed advisory
@@ -36,26 +96,32 @@
 - The coverage gaps say who answers for a young version build code loads before secure-it can refuse it, which it
   doesn't guarantee: the repository for its direct dependencies; transitive ones are a known limit.
 - The tools no longer keep a publication journal. When a PR's body can't be updated after a push, the tool tries once
-  more, then closes the PR while it's still the tool's draft at that head, and a later run recomputes it; the run
-  reports an error either way. A `take-early` PR closed this way needs a new authorization while its versions are
-  young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an earlier version
-  left with its body behind its head stays alone until a person closes it, and a new PR may open beside it.
+  more. If it can't confirm that one either, it reads the PR: a body that already names the pushed commit means the
+  update landed, and the run goes on. Otherwise it reports an error and closes the PR, unless it's no longer the tool's
+  draft at that head or a later read shows the update after all; a later run recomputes it. A `take-early` PR closed this way needs a new authorization while
+  its versions are young. A `journal/` directory left under `dirs.state` is no longer read and can be deleted; a PR an
+  earlier version, or a run killed between the push and the update, left with its body behind its head stays alone
+  until a person closes it, and a new PR may open beside it.
 - An advisory only a dependency's own repository publishes no longer fails the gate on code that didn't change: a full
   scan, and a PR that leaves that version as it was, warn about it instead, tagged as malware or not, and its issue
-  still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location.
+  still opens. A PR that adds it still fails, and so does malware the PR moves to or brings to a new location. When
+  its reviewed record puts the version among the affected ones, it counts as reviewed (and as malware, if that record
+  says so) even if OSV-Scanner doesn't report it: a full scan fails without a valid exception (malware has none), and
+  secure-it considers it when planning fixes. When a reviewed source can't be read, or its record can't say whether the
+  version is affected, the finding fails wherever it did in 0.11.1.
 - secure-it takes only a person's closing for a dismissal: GitHub must record a user account as its actor and no closer.
   An issue closed through a PR or commit reference (`Fixes #12`), including one in a private repository the token can't
   read, by a bot or with no actor recorded stays closed, and a finding still there opens a new issue, with no grant or
   attempt of the old one. The first run after upgrading does that for such closings made earlier, where it can read the
-  issue's record (with signed records, not on issues opened before this). Each round of the
-  issue sync makes one more GraphQL request per 100 issues it didn't close itself; if that read fails otherwise, the sync
-  fails, and the run defers that repository's fixes.
-- secure-it explains closings: an issue's text says that closing it by hand dismisses its findings and a closing by a
-  PR, a commit or a bot doesn't, and once its issues are in sync a run comments once on each closing it didn't make,
-  saying whether it took it for a dismissal. An issue opened earlier gets that line when secure-it next rewrites its
-  text, and earlier closings it didn't make, a person's included, get their comment from the first run after upgrading
-  whose sync settles, in both cases only where it can read the issue's record (with signed records, not on issues
-  opened before this).
+  issue's record (with signed records, not on issues opened before this). An open PR of that decision not taken early
+  names the new issue in its `Tracks` line from the next run that finds it up to date. For the issue sync, an issue
+  converted to a discussion before secure-it closed it counts as gone, like one deleted or transferred, even if a person
+  had closed it first. Each round of the issue sync makes one more GraphQL request per 100 closed issues it didn't close
+  itself; if that read fails for anything but an issue gone meanwhile or a closer the token can't see, the sync fails,
+  and the run defers that repository's fixes.
+- An issue's text says that closing it by hand dismisses its findings and a closing by a PR, a commit or a bot doesn't.
+  An issue opened earlier gets that line when secure-it next renders its visible text, not when it only updates its
+  record, and where it can read that record (with signed records, not on issues opened before this).
 - A PR is the tools' only when the write token's login opened it. The check reads that login once per command (one more
   request per run).
 - The tools sign what they act on in their PRs: the state line (head, base, adaptations), the PR's branch and base
@@ -66,37 +132,39 @@
   setting, `records`, chooses it: `signed` (the default; a missing or malformed key stops the tool) or
   `trusted-editors`, which signs nothing, reads no key and trusts whoever can edit the tools' PRs. Reuse the same key
   on every machine that runs a tool. Upgrade: with signed records, a PR made before this, including one signed by an
-  unreleased 0.12.0 build in #470's reduced format, stays alone until a person closes it, so close the tools' open PRs
-  when upgrading; with `trusted-editors`, the tools keep reading those PRs' state lines.
+  unreleased 0.12.0 build in #470's reduced format, stays alone until a person closes it. Close the tools' open PRs
+  before the first run or review of this version, with either setting: nothing migrates PRs of earlier versions, and
+  with `trusted-editors` the tools can rewrite one to a different update, or close it. A later run plans again what
+  remains; to take a replacement PR early, authorize it again on the issue that tracks the decision.
 - secure-it signs the hidden record in its issues the same way, under the same setting: with signed records, a record
   someone edited or wrote reads as none. An open issue whose record doesn't read blocks new issues until a person
   restores the record the tool wrote or closes the issue, and a closed one no longer counts as a dismissal. Upgrade:
   with signed records, issues opened before this have no signature, so close or delete secure-it's open issues when
   upgrading (a later run opens new ones for what they tracked; closing them migrates nothing), and dismissals recorded
   in closed ones no longer count.
-- secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
-  that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the other, no
-  longer close each other's issues or share dismissals and `take-early` authorizations;
-  [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
-  early attempt whose PR a person moved to another base branch ends instead of following that PR.
-  Upgrade: secure-it can't tell which branch an issue opened before this belongs to, so it no longer goes by it. Close
-  secure-it's open issues, and any draft PR it took early for one of them; the next run opens new issues, and dismissals
-  and authorizations have to be given again. One left open stays as it was, beside the new one; with signed records, one
-  without a signature keeps new issues from opening until it's closed. An ordinary PR whose plan doesn't change can keep naming its old issue.
-  Upgrade every machine that runs secure-it on a repository together: an earlier release can't read the new records,
-  and opens no issue while one is open.
 - The gate no longer helps with the rename of `ownPackages` to `trustedPackages`: a config with the old name still fails,
-  now as an unknown field without saying to rename it, and a PR making the rename compares against the default Gradle builds, and the lockfiles head
-  selects plus the default ones. A repository still on it should
+  now as an unknown field without saying to rename it. In a PR making the rename, the base is read with the default Gradle
+  builds, and with the lockfiles head selects plus the default ones. A repository still on the old name should
   [rename it on 0.11.1](docs/releasing.md#trustedpackages-migration) first.
 
 ### Fixed
 
-- GitHub Actions advisories match both the repository name and the exact action subpath. Findings identify each
-  affected action separately, so a fix can update its pins even when a sibling action uses the same release.
+- GitHub Actions advisories match both the repository name and the exact action subpath (`owner/repo/path`). Findings
+  identify each affected action separately, so a fix can update its pins even when a sibling action uses the same
+  release. An exception or a `compatibleLines` entry naming the repository covers all its actions, and one naming a
+  subpath only that one. Upgrade: earlier issues name an action in a subfolder by its repository, and nothing migrates
+  them. With signed records they have no signature anyway. With `trusted-editors`, a finding recorded under the
+  repository's name, and its dismissal, count only for the action at the repository's root. Findings of an action in a
+  subfolder are tracked separately, under its own name, so dismiss those again. Before the first run, remove the
+  `leanish:secure-it-issue` label from open issues that track such an action under its repository's name: a run can otherwise close one as resolved while
+  the action still has the finding, on its new issue.
+- A 404 for GitHub's list of advisories on an action fails the gate, instead of ending the list there.
+- When several `vulnerabilities` or `releaseAge` exceptions name the same version, any that covers it is enough. Before,
+  only the first one counted, so an expired one listed before a valid one still failed.
 - With Codex, the agent gets its skill in the prompt. The tools sent `/bump-it` or `/secure-it`, which isn't a command in
   Codex: the agent had to find the skill's file by itself, and a unit where it didn't failed with "missing a fenced-json
-  block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same.
+  block" and published nothing. Anything else that uses `@leanish/agent-runtime`'s Codex runner gets the same. The
+  prompt goes on Codex's standard input, so the operating system's limit on arguments no longer applies to it.
 - bump-it's agent is told to run Gradle with `--no-daemon`, as secure-it's already was. A daemon an earlier run started
   in another repository can't write in this one, so its checks failed before starting.
 - The tools' agents are told that a Gradle move's locations are configurations, not files: an agent looking for
@@ -300,14 +368,14 @@
   `inventory` job inventories base, then head, in separate checkouts. Adopters' required check names and the workflow's
   outputs don't change. This repository's CI drops its `supply-chain` bridge job: its ruleset and publishing require
   `gate / supply-chain` instead.
-- Comparisons flag release-age, trust or source policy changes with a [plain note](core/gate/README.md#the-cooldown-young-versions-are-held-however-justified).
+- Comparisons flag release-age, trust or source policy changes with a [plain note](core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified).
 - PRs use head's release-age and trusted-package policy, like exceptions. Adding trust or shortening
   `releaseAgeDays` applies to the PR's own versions too: newly trusted versions, or versions old enough under
   the shorter wait, are not held. In the gate's comparison, unparseable base settings no longer prevent cooldown
   evaluation. The tools still require parseable base settings and cannot edit the gate's policy.
 - The release-age exemption is named `trustedPackages`, with the same npm scopes, Maven groups/plugin ID prefixes
   and GitHub Actions owners. It can include third parties as well as the repository's own packages. Trust skips
-  the wait ([scope and risks](core/gate/README.md#configuration-githubsupply-chainjson)); renaming the field preserves trust.
+  the wait ([scope and risks](core/gate/reference.md#configuration-githubsupply-chainjson)); renaming the field preserves trust.
   This repository now also trusts the `actions` and `aws-actions` owners; this is
   repository policy, not a default for adopters.
   Run/report reason texts now say "trusted" instead of "own", including "trusted-package" and "configured

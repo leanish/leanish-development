@@ -11,24 +11,25 @@ import { InMemoryWorkspace } from "@leanish/agent-runtime/working-copy/in-memory
 import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import { runCompare } from "@leanish/gate/gate";
-import type { BumpCandidate } from "@leanish/gate/candidates";
+import type { BumpCandidate } from "@leanish/gate/bump-candidates";
 import { type NpmPeerPlanner, prepareNpmPeers } from "@leanish/gate/npm-peers";
 import { versionKey } from "@leanish/gate/package-version";
 import { Snapshot } from "@leanish/gate/snapshot";
 import type { Tree } from "@leanish/gate/tree";
-import { assertAgentWorkspace, type ToolRunContext } from "@leanish/tool-runtime/command";
+import { assertAgentWorkspace } from "@leanish/tool-runtime/agent-workspace";
+import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { retargetRepository } from "@leanish/tool-runtime/test/retarget-repository";
 import { parseToolConfig } from "@leanish/tool-runtime/config";
 import { branchFor, stateOf, withMarker } from "@leanish/tool-runtime/own-pr";
 import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, OWN_BRANCH, ownPr, PUSHED_SHA, RED, signedRecord, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
 import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
 import { bumpIt, type BumpItDeps, RULES } from "../src/bump-it.ts";
 
 const SIGNED = signedRecord(RULES);
 /** A bump-it body, signed for the fake PR branch; `ownPr` signs it again for the branch the PR names. */
 const marked = (body: string, state: Parameters<typeof withMarker>[2]) => withMarker(SIGNED, body, state, OWN_BRANCH);
 import { changesBetween, type NpmResult } from "../src/npm-compute.ts";
-import { NpmGraph } from "../src/npm-graph.ts";
 import { type BumpPlan, planFor, planOf, planSection } from "../src/plan.ts";
 import { majorUnits, routineUnit, type Unit } from "../src/units.ts";
 import { WRAPPER_FILES, WRAPPER_JAR, WRAPPER_PROPERTIES, WRAPPER_PACKAGE, type WrapperCandidates, type WrapperTarget } from "../src/gradle-wrapper.ts";
@@ -1117,28 +1118,25 @@ describe("bump-it review", () => {
     expect(h.github.calls.filter((call) => call.startsWith("headChecks "))).toHaveLength(1);
     expect(stateOf(h.github.prs.get(7)!.body)?.adaptations).toBe(1);
   });
-  it("rewrites a major's table from its lockfiles when it adapts, so a re-hoist keeps showing as a move", async () => {
+  it("shows a re-hoist by path when a major adapts, keeping the recorded plan", async () => {
     const lockfiles = JSON.parse(readFileSync(new URL("./fixtures/rehoisted-lockfiles.json", import.meta.url), "utf8"));
-    const [before, after] = [JSON.stringify(lockfiles.before), JSON.stringify(lockfiles.after)];
-    const manifest = JSON.stringify({ dependencies: { lib: "^1.0.0" } });
     const changes = changesBetween("package-lock.json", new NpmGraph(lockfiles.before), new NpmGraph(lockfiles.after));
     const unit = major();
-    const plan = await planFor(unit, { files: new Map([["package-lock.json", after], ["package.json", manifest]]), changes, notes: [] }, async () => "1".repeat(40));
+    const files = { "package-lock.json": JSON.stringify(lockfiles.after), "package.json": JSON.stringify({ dependencies: { lib: "^1.0.0" } }) };
+    const plan = await planFor(unit, { files: new Map(Object.entries(files)), changes, notes: [] }, async () => "1".repeat(40));
     const body = marked(`Body.\n\n${planSection(plan)}`, { head: HEAD_SHA, base: BASE_SHA, adaptations: 0 });
-    expect(body).not.toContain("| moved |");
-    const adaptOn = async (baseLockfile: string) => {
-      const h = harness({ prs: [ownPr({ headRef: branchFor(RULES, new Date("2026-10-05T00:00:00Z"), unit.topic), labels: [RULES.label], body })] });
-      h.github.checks = RED;
-      const trees = { commit: async (_wc: WorkingCopy, sha: string) => tree(sha, { "package-lock.json": baseLockfile }), working: () => tree("worktree", { "package-lock.json": after, "package.json": manifest }) };
-      expect(await bumpIt({ ...h.deps, trees }).review(h.context)).toMatchObject({ reviewed: [{ outcome: "adapted" }] });
-      return h.github.prs.get(7)!.body;
-    };
-    const adapted = await adaptOn(before);
-    expect(adapted).toContain("| `ajv` | `8.20.0` | moved |");
+    const h = harness({ prs: [ownPr({ headRef: branchFor(RULES, new Date("2026-10-05T00:00:00Z"), unit.topic), labels: [RULES.label], body })] });
+    h.github.checks = RED;
+    const trees = { commit: async (_wc: WorkingCopy, sha: string) => tree(sha, { "package-lock.json": JSON.stringify(lockfiles.before) }), working: () => tree("worktree", files) };
+    expect(await bumpIt({ ...h.deps, trees }).review(h.context)).toMatchObject({ reviewed: [{ outcome: "adapted" }] });
+    const adapted = h.github.prs.get(7)!.body;
+    expect(adapted.split("\n").filter((line) => line.startsWith("| `ajv` |"))).toEqual([
+      "| `ajv` | new | `8.20.0` | `package-lock.json:core/agent-runtime/node_modules/ajv` |",
+      "| `ajv` | new | `8.20.0` | `package-lock.json:core/gate/node_modules/ajv` |",
+      "| `ajv` | `8.20.0` | `6.15.0` | `package-lock.json:node_modules/ajv` |",
+      "| `ajv` | `6.15.0` | removed | `package-lock.json:node_modules/eslint/node_modules/ajv` |",
+    ]);
     expect(planOf(adapted)).toEqual(plan);
-    // A base that doesn't yield the recorded changes (here, one more) proves nothing about them.
-    const moved = JSON.stringify({ packages: { ...lockfiles.before.packages, "node_modules/other": { version: "1.0.0" } } });
-    expect(await adaptOn(moved)).not.toContain("| moved |");
   });
   it.each([
     ["four spaces, CRLF and a final newline", "    ", "\r\n", true],

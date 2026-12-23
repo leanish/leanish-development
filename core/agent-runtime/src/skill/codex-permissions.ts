@@ -1,8 +1,9 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-permissions.ts at c6282df; see PROVENANCE.md.
 // Local changes: `Access` from `types/access.ts`; the working copies' .git pointer files stay read-only too.
-import { isAbsolute, join, relative, sep } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 import type { Access } from "../types/access.ts";
+import { isInsidePath } from "./runner-isolation.ts";
 
 /**
  * The Codex permission profile a run gets, passed with `-c` so nothing comes
@@ -71,27 +72,6 @@ export function codexPermissionArgs(request: CodexPermissionRequest): string[] {
 }
 
 /**
- * Fails when a path the agent works in sits inside a denied path. Codex's
- * macOS sandbox denies metadata reads on a denied directory too, and tools
- * that resolve real paths through every ancestor break under one — a JVM
- * crashes or can't load its jars, Node can't run scripts — even where the path
- * itself is readable or writable. So working copies, build caches and
- * toolchains belong outside a denied root (Codex also shows the denied paths
- * to the model, which is why a root is denied whole rather than entry by
- * entry).
- */
-export function assertOutsideDenied(paths: ReadonlyArray<string>, readDenied: ReadonlyArray<string>, what: string): void {
-  for (const path of paths) {
-    const denied = readDenied.find((root) => root === path || isInsidePath(path, root));
-    if (denied !== undefined) {
-      throw new Error(
-        `CodexRunner: ${what} ${path} is inside the read-denied ${denied}; tools can't resolve paths under a denied directory — move it outside`,
-      );
-    }
-  }
-}
-
-/**
  * Fails at construction on rules that can't mean what they say: relative
  * paths, a path both denied and allowed, or an exception outside every denied
  * path (it would already be readable).
@@ -108,18 +88,6 @@ export function validateReadRules(readDenied: ReadonlyArray<string>, readAllowed
       throw new Error(`CodexRunner: readAllowed entry '${path}' isn't inside any readDenied path`);
     }
   }
-}
-
-export function assertAbsolute(paths: ReadonlyArray<string>, option: string): void {
-  for (const path of paths) {
-    if (!isAbsolute(path)) throw new Error(`CodexRunner: ${option} entry '${path}' must be absolute`);
-  }
-}
-
-/** True when `path` is strictly below `parent` (both absolute). */
-export function isInsidePath(path: string, parent: string): boolean {
-  const rel = relative(parent, path);
-  return rel !== "" && !rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel);
 }
 
 /** TOML inline table; JSON string syntax is valid TOML basic-string syntax. */

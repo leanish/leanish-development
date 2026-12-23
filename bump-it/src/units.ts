@@ -1,5 +1,5 @@
 /** Group minor/patch moves in one routine unit and each major separately, most-depended-on first. */
-import type { BumpCandidate, NpmDeclaration } from "@leanish/gate/candidates";
+import type { BumpCandidate, NpmDeclaration } from "@leanish/gate/bump-candidates";
 import type { Ecosystem } from "@leanish/gate/versions";
 
 import type { WrapperCandidates, WrapperTarget } from "./gradle-wrapper.ts";

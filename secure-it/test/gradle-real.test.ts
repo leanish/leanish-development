@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { SecurityFix } from "@leanish/gate/candidates";
+import type { SecurityFix } from "@leanish/gate/security-candidates";
 import { parseConfig } from "@leanish/gate/config";
 import type { GateEnvironment } from "@leanish/gate/gate";
 import { gradleLocation, gradleResolutionProblems, type GradleInventory, runGradleInventory } from "@leanish/gate/gradle";

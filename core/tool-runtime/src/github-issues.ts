@@ -56,8 +56,6 @@ export interface GitHubIssueEvent {
 
 /** An issue's latest closing, as GitHub's timeline records it. */
 export interface LatestClosing {
-  /** GitHub's node id of that closing: a later closing, even within the same second, has another. */
-  readonly id: string;
   /**
    * A person made it: GitHub records a user account as the actor and no closer. The actor alone proves nothing, since a
    * merged PR's closing shows whoever merged it. A PR, a commit, a bot or a closing with no actor is no person's.
@@ -90,8 +88,10 @@ export interface GitHubIssues {
   createComment(args: { readonly repo: string; readonly number: number; readonly body: string }): Promise<GitHubIssueComment>;
   listEvents(args: { readonly repo: string; readonly number: number }): Promise<ReadonlyArray<GitHubIssueEvent>>;
   /**
-   * The latest closing of each of the closed issues `numbers`. Every number must be a closed issue: one with no closing to
-   * read throws, since that can't establish how it was closed.
+   * The latest closing of each of the closed issues `numbers`, without those converted to a discussion (GitHub keeps
+   * listing such an issue as closed, but nothing closed it) or that GitHub no longer finds (deleted or transferred since
+   * they were listed). Every other number must be a closed issue: one with no closing to read throws, since that can't
+   * establish how it was closed.
    */
   latestClosings(args: { readonly repo: string; readonly numbers: ReadonlyArray<number> }): Promise<ReadonlyMap<number, LatestClosing>>;
   /** Resolves when the label is gone, including when it already was. */
@@ -240,14 +240,18 @@ export function createGitHubIssues(options: CreateGitHubIssuesOptions): GitHubIs
         const answer = record(operation, await ok(operation, "/graphql", { method: "POST", body: JSON.stringify({ query: closingsQuery(batch), variables: { owner, name } }) }));
         // GraphQL answers a partial failure with HTTP 200, the failed part null and the reason here: read before any data.
         const aliases = new Set(batch.map((number) => `issue${number}`));
-        const refused = answer["errors"] === undefined ? new Set<string>() : refusedClosers(answer["errors"], aliases);
-        if (refused === undefined) throw new GitHubApiError(operation, graphQLReason(answer["errors"]));
+        const failures = answer["errors"] === undefined ? { refusedClosers: new Set<string>(), gone: new Set<string>() } : issueFailures(answer["errors"], aliases);
+        if (failures === undefined) throw new GitHubApiError(operation, graphQLReason(answer["errors"]));
         const repository = record(operation, record(operation, answer["data"])["repository"]);
         for (const number of batch) {
           const alias = `issue${number}`;
+          if (failures.gone.has(alias)) {
+            if (repository[alias] !== null) throw new GitHubApiError(operation, "an issue both answered and not found");
+            continue;
+          }
           // Read whole either way; a refused closer comes back null, exactly as a person's closing would.
           const closing = latestClosing(operation, repository[alias]);
-          closings.set(number, refused.has(alias) ? { ...closing, byPerson: false } : closing);
+          if (closing !== undefined) closings.set(number, failures.refusedClosers.has(alias) ? { byPerson: false } : closing);
         }
       }
       return closings;
@@ -394,7 +398,7 @@ function toEvent(operation: string, value: unknown): GitHubIssueEvent {
 function closingsQuery(numbers: ReadonlyArray<number>): string {
   const issues = numbers.map((number) => `issue${number}: issue(number: ${number}) { ...latestClosing }`).join(" ");
   return `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${issues} } }
-fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { id actor { __typename } closer { __typename } } } } }`;
+fragment latestClosing on Issue { timelineItems(itemTypes: [CLOSED_EVENT, CONVERTED_TO_DISCUSSION_EVENT], last: 1) { nodes { __typename ... on ClosedEvent { actor { __typename } closer { __typename } } } } }`;
 }
 
 /**
@@ -411,41 +415,49 @@ function graphQLReason(errors: unknown): string {
 }
 
 /**
- * An issue's latest closing: its id, and whether a person made it (no closer, of any type: GitHub's union has more than
- * PRs and commits, and a user account as its actor). Every field is checked whatever the others say: a missing issue,
- * closing, field or type says nothing, so it throws rather than read as an answer. The id ends up in a hidden comment
- * marker, so it must be the plain token GitHub's node ids are.
+ * An issue's latest closing: whether a person made it (no closer, of any type: GitHub's union has more than
+ * PRs and commits, and a user account as its actor); undefined when the issue was converted to a discussion after any
+ * closing, which GitHub records as a conversion and no closing. Every field is checked whatever the others say: a missing
+ * issue, closing, field or type says nothing, so it throws rather than read as an answer.
  */
-function latestClosing(operation: string, issue: unknown): LatestClosing {
+function latestClosing(operation: string, issue: unknown): LatestClosing | undefined {
   const nodes = record(operation, record(operation, issue)["timelineItems"])["nodes"];
   if (!Array.isArray(nodes) || nodes.length !== 1) throw new GitHubApiError(operation, "malformed closing history");
   const closing = record(operation, nodes[0]);
-  const id = closing["id"];
-  // Today's ids are base64url (`CE_lADO...`); `+` and `/` keep an id in GitHub's legacy base64 form readable too.
-  if (typeof id !== "string" || !/^[A-Za-z0-9_=+/-]{1,200}$/.test(id)) throw new GitHubApiError(operation, "malformed closing id");
+  if (closing["__typename"] === "ConvertedToDiscussionEvent") return undefined;
+  if (closing["__typename"] !== "ClosedEvent") throw new GitHubApiError(operation, "malformed closing history");
   const closer = typeOf(operation, closing["closer"], "malformed closer");
   const actor = typeOf(operation, closing["actor"], "malformed actor");
-  return { id, byPerson: closer === null && actor === "User" };
+  return { byPerson: closer === null && actor === "User" };
 }
 
-/**
- * The issues, by alias, whose closer GitHub refused to show the token (a PR or commit in a private repository it doesn't
- * cover), when every error is exactly that; undefined when any isn't, so the read fails. As measured with a token limited
- * to Issues, GitHub refused only a closer that exists, so such a closing is taken for no person's: a PR or commit was
- * behind it. Even if that ever stops holding, a refusal only keeps a closing from dismissing.
- */
-function refusedClosers(errors: unknown, aliases: ReadonlySet<string>): ReadonlySet<string> | undefined {
+/** The failures a closings answer may carry and still be read, by the alias of the issue each is about. */
+interface IssueFailures {
+  /**
+   * Issues whose closer GitHub refused to show the token (a PR or commit in a private repository it doesn't cover). As
+   * measured with a token limited to Issues, GitHub refused only a closer that exists, so such a closing is taken for no
+   * person's: a PR or commit was behind it. Even if that ever stops holding, a refusal only keeps a closing from dismissing.
+   */
+  readonly refusedClosers: ReadonlySet<string>;
+  /** Issues GitHub doesn't find: deleted or transferred since they were listed. */
+  readonly gone: ReadonlySet<string>;
+}
+
+/** What `errors` say, when each is exactly one of those failures; undefined when any isn't, so the read fails. */
+function issueFailures(errors: unknown, aliases: ReadonlySet<string>): IssueFailures | undefined {
   if (!Array.isArray(errors) || errors.length === 0) return undefined;
-  const refused = new Set<string>();
+  const refusedClosers = new Set<string>();
+  const gone = new Set<string>();
   for (const error of errors) {
     const entry = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : {};
     const path = entry["path"];
-    const closerPath = Array.isArray(path) && path.length === 6 && path[0] === "repository" && path[2] === "timelineItems"
-      && path[3] === "nodes" && path[4] === 0 && path[5] === "closer";
-    if (entry["type"] !== "FORBIDDEN" || !closerPath || typeof path[1] !== "string" || !aliases.has(path[1])) return undefined;
-    refused.add(path[1]);
+    if (!Array.isArray(path) || path[0] !== "repository" || typeof path[1] !== "string" || !aliases.has(path[1])) return undefined;
+    const closer = path.length === 6 && path[2] === "timelineItems" && path[3] === "nodes" && path[4] === 0 && path[5] === "closer";
+    if (entry["type"] === "FORBIDDEN" && closer) refusedClosers.add(path[1]);
+    else if (entry["type"] === "NOT_FOUND" && path.length === 2) gone.add(path[1]);
+    else return undefined;
   }
-  return refused;
+  return { refusedClosers, gone };
 }
 
 /** A GraphQL object's type, or null where GitHub sent an explicit null. */

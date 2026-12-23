@@ -97,6 +97,26 @@ describe("action subpath advisories", () => {
     expect((await actions.advisories(dependency, "v6.4.0")).map(({ id }) => id)).toEqual([reviewed.ghsa_id, malware.ghsa_id]);
     expect((await actions.advisories(setup, "v6.4.0")).map(({ id }) => id)).toEqual([malware.ghsa_id]);
   });
+
+  it.each([
+    ["the repository's own capitals", { body: { full_name: "Acme/Tool" } }, ["acme/tool", "acme/tool/sub", "Acme/Tool", "Acme/Tool/sub"]],
+    ["lower case alone when it's renamed", { body: { full_name: "Other/Tool" } }, ["acme/tool", "acme/tool/sub"]],
+    ["lower case alone when it's gone", { status: 404 }, ["acme/tool", "acme/tool/sub"]],
+  ])("asks for global advisories with %s, reading the spelling once", async (_case, repository, names) => {
+    const requests: Array<{ url: string; headers: Record<string, string> }> = [];
+    const actions = new ActionsGitHub(fakeFetch({ [`${API}/repos/acme/tool`]: repository }, requests), undefined);
+    await actions.advisories("Acme/Tool/sub", "v1.0.0");
+    await actions.advisories("Acme/Tool/sub", "v1.1.0");
+    const asked = requests.filter(({ url }) => url.startsWith(`${API}/advisories?`)).map(({ url }) => new URL(url).searchParams.getAll("affects[]"));
+    expect(asked[0]).toEqual(names.map((name) => `${name}@v1.0.0`));
+    expect(requests.filter(({ url }) => url === `${API}/repos/acme/tool`)).toHaveLength(1);
+  });
+
+  it("fails when the repository's spelling can't be read", async () => {
+    const actions = (repository: FakeResponse) => new ActionsGitHub(fakeFetch({ [`${API}/repos/acme/tool`]: repository }), undefined);
+    await expect(actions({ body: {} }).advisories("acme/tool", "v1.0.0")).rejects.toThrow("GitHub repository acme/tool came back malformed");
+    await expect(actions({ status: 500 }).advisories("acme/tool", "v1.0.0")).rejects.toThrow("HTTP 500");
+  });
 });
 
 describe("reading workflows", () => {
@@ -519,6 +539,18 @@ describe("GitHub's advisory database", () => {
     const paging = (link: string) => new ActionsGitHub(fakeFetch({ [affects("reviewed")]: { body: [], headers: { link } }, [affects("malware")]: { body: [] } }), undefined);
     await expect(paging(`<${API}/advisories?page=2<${API}/x>; rel="next"`).advisories("a/b", "v1.0.0")).rejects.toThrow("GitHub's Link header names a next page that can't be read");
     await expect(paging('<https://evil.example/page2>; rel="next"').advisories("a/b", "v1.0.0")).rejects.toThrow("a next page off GitHub's API host");
+  });
+
+  it.each([["reviewed"], ["malware"], ["page=2"]])("refuses a 404 for the list, which GitHub gives even when it's empty (%s)", async (missing) => {
+    const affects = (type: string) => `${API}/advisories?ecosystem=actions&affects=${encodeURIComponent("a/b@v1.0.0")}&type=${type}&per_page=100`;
+    const answers = {
+      [affects("reviewed")]: { body: [], headers: { link: `<${API}/advisories?page=2>; rel="next"` } },
+      [`${API}/advisories?page=2`]: { body: [] },
+      [affects("malware")]: { body: [] },
+    };
+    expect(await new ActionsGitHub(fakeFetch(answers), undefined).advisories("a/b", "v1.0.0")).toEqual([]);
+    const gone = Object.fromEntries(Object.entries(answers).map(([url, answer]) => [url, url.includes(missing) ? { status: 404 } : answer]));
+    await expect(new ActionsGitHub(fakeFetch(gone), undefined).advisories("a/b", "v1.0.0")).rejects.toThrow("GitHub's advisories for a/b@v1.0.0 couldn't be listed (HTTP 404)");
   });
 
   it("refuses a record the reviewed query returns that isn't reviewed: only reviewed ones may trigger a fix", async () => {

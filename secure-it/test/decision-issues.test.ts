@@ -7,13 +7,12 @@ import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 import { decisionIssue, EarlyPrs, grantStanding, scopeOf, takenEarlyOf, trackedIssueOf } from "../src/decision-issues.ts";
 import type { IssueRecord } from "../src/issue-model.ts";
 import { ISSUE_LABEL, TAKE_EARLY_LABEL } from "../src/issue-text.ts";
-import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
+import { TEST_TRUST, writerFor } from "./issue-seal.ts";
 import type { ChangePlan } from "../src/plan.ts";
-import { RULES } from "../src/secure-it.ts";
+import { RULES } from "../src/execution.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
 const ISSUE_WRITER = writerFor("acme/widget");
-const SEAL = sealFor("acme/widget");
 
 const REPO = "acme/widget";
 const moves = [{ ecosystem: "npm" as const, name: "lib", from: "1.0.0", to: "1.0.1" }];

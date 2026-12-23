@@ -5,9 +5,9 @@ import semver from "semver";
 
 import { nodeRuntime, nodeTypeProblem, nodeTypeVersions } from "@leanish/gate/node-runtime";
 import type { Tree } from "@leanish/gate/tree";
+import { rangeOf } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides, type RepositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
-import { rangeOf } from "./npm-graph.ts";
-import { repositoryOverrides, type RepositoryOverrides } from "./npm-overrides.ts";
 import type { DirectMove, Unit } from "./units.ts";
 
 export async function constrainedUnit(unit: Unit, base: Tree): Promise<{ unit: Unit; notes: string[] }> {
