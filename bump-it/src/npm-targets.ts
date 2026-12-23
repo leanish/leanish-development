@@ -7,9 +7,8 @@ import { type NodeRuntime, nodeTypeVersions } from "@leanish/gate/node-runtime";
 import type { PackageVersion } from "@leanish/gate/package-version";
 import type { Snapshot } from "@leanish/gate/snapshot";
 import { baselineEvidence, groupsOf, reviewedGroups } from "@leanish/gate/young-fixes";
-
-import { type Copy, type NpmGraph, rangeOf } from "./npm-graph.ts";
-import { isExactOverride, type RepositoryOverrides } from "./npm-overrides.ts";
+import { type Copy, type NpmGraph, rangeOf } from "@leanish/tool-runtime/npm-graph";
+import { isExactOverride, type RepositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
 /** What deciding reads from outside: the registry, the advisory snapshot and the identity check. */
 export interface TargetSources {

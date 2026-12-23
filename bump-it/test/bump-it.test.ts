@@ -22,13 +22,13 @@ import { parseToolConfig } from "@leanish/tool-runtime/config";
 import { branchFor, stateOf, withMarker } from "@leanish/tool-runtime/own-pr";
 import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, OWN_BRANCH, ownPr, PUSHED_SHA, RED, signedRecord, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
 import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
 import { bumpIt, type BumpItDeps, RULES } from "../src/bump-it.ts";
 
 const SIGNED = signedRecord(RULES);
 /** A bump-it body, signed for the fake PR branch; `ownPr` signs it again for the branch the PR names. */
 const marked = (body: string, state: Parameters<typeof withMarker>[2]) => withMarker(SIGNED, body, state, OWN_BRANCH);
 import { changesBetween, type NpmResult } from "../src/npm-compute.ts";
-import { NpmGraph } from "../src/npm-graph.ts";
 import { type BumpPlan, planFor, planOf, planSection } from "../src/plan.ts";
 import { majorUnits, routineUnit, type Unit } from "../src/units.ts";
 import { WRAPPER_FILES, WRAPPER_JAR, WRAPPER_PROPERTIES, WRAPPER_PACKAGE, type WrapperCandidates, type WrapperTarget } from "../src/gradle-wrapper.ts";

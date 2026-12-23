@@ -10,8 +10,8 @@ import { defaultDeps } from "../src/deps.ts";
 import { WRAPPER_JAR } from "../src/gradle-wrapper.ts";
 import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
+import { assertLocalFile, writeLocalFile } from "@leanish/tool-runtime/local-files";
 import { filePriority } from "../src/priority.ts";
-import { assertLocalFile, writeLocalFile } from "../src/files.ts";
 
 const dirs: string[] = [];
 // Under the temp dir, not the package: a sandbox may refuse the `.git/hooks` a test's `git init` writes inside the repository.

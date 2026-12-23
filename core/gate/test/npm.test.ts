@@ -9,7 +9,7 @@ import type { Fetch } from "../src/http.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
 import { IdentityCheck } from "../src/candidates.ts";
 import { npmChanges } from "../src/npm-changes.ts";
-import { isYoung, releaseAgeProblems } from "../src/release-age.ts";
+import { isYoung, reviewReleaseAge } from "../src/release-age.ts";
 import { gatherCandidates } from "../src/young-fixes.ts";
 import { bundleProblems, changedPackages, lockedPackages, replacedArtifacts, sourceProblems } from "../src/npm-lock.ts";
 import { identityBaseline, NpmRegistry } from "../src/npm-registry.ts";
@@ -147,7 +147,7 @@ async function changes(
   const catalogs = { npm: new NpmCatalog(registry), Maven: new NpmCatalog(registry), "GitHub Actions": new NpmCatalog(registry) };
   const candidates = await gatherCandidates(young, catalogs, config);
   const snap = snapshot(options.affecting ?? {}, [...base, ...head, ...candidates.versions]);
-  const age = await releaseAgeProblems(young, { snapshot: snap, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange });
+  const age = (await reviewReleaseAge(young, { snapshot: snap, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange })).problems;
   return [...npm.problems, ...age];
 }
 

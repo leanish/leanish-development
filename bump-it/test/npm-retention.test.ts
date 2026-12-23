@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { NpmGraph } from "../src/npm-graph.ts";
-import { repositoryOverrides } from "../src/npm-overrides.ts";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
+
 import { retentionManifests } from "../src/npm-pins.ts";
 
 describe("retention under shared overrides", () => {

@@ -1,8 +1,8 @@
 /** The display-only re-hoist verdict of a plan read back from a PR: never trusted from its body, recomputed from the lockfiles. */
 import type { Tree } from "@leanish/gate/tree";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
 
 import { changesBetween, type CopyChange } from "./npm-compute.ts";
-import { NpmGraph } from "./npm-graph.ts";
 import type { BumpPlan } from "./plan.ts";
 import { provenRehoists } from "./rehoists.ts";
 

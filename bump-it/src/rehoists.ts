@@ -1,5 +1,5 @@
 /** Which packages' lockfile copy changes are only npm moving copies between paths, as far as the lockfile graphs show. */
-import type { Copy, NpmGraph } from "./npm-graph.ts";
+import type { Copy, NpmGraph } from "@leanish/tool-runtime/npm-graph";
 
 /** The key a package is known by in a plan's presentation: its name within one lockfile. */
 export const rehoistKey = (lockfile: string, name: string) => `${lockfile}\0${name}`;

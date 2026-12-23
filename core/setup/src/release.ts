@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { gte } from "semver";
@@ -7,18 +7,12 @@ import { gte } from "semver";
 import { gitArgs } from "@leanish/gate/git";
 
 import { Commands } from "./commands.ts";
+import { fileEntry } from "./configuration.ts";
 import { result, type SetupResult } from "./contracts.ts";
 import { candidateRelease, isReleaseTag, latestRelease, RELEASE_REPOSITORY, type VerifiedRelease } from "./github-release.ts";
 
-async function entry(path: string) {
-  try { return await lstat(path); } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
-}
-
 async function directory(path: string): Promise<void> {
-  const found = await entry(path);
+  const found = await fileEntry(path);
   if (found?.isDirectory() !== true) throw new Error("Release paths must be real directories, not symlinks or files");
 }
 
@@ -53,10 +47,10 @@ async function cleanStaleStaging(root: string): Promise<void> {
   for (const name of await readdir(root)) {
     if (!/^\.install-[A-Za-z0-9]{6}$/.test(name)) continue;
     const path = join(root, name);
-    const found = await entry(path);
+    const found = await fileEntry(path);
     if (!found?.isDirectory() || found.uid !== uid) continue;
     const marker = join(path, STAGING_MARKER);
-    const ownership = await entry(marker);
+    const ownership = await fileEntry(marker);
     if (!ownership?.isFile() || ownership.uid !== uid || ownership.size !== Buffer.byteLength(STAGING_OWNER)) continue;
     if (await readFile(marker, "utf8") !== STAGING_OWNER) continue;
     await rm(path, { recursive: true, force: true });
@@ -64,7 +58,7 @@ async function cleanStaleStaging(root: string): Promise<void> {
 }
 
 async function installed(path: string, release: VerifiedRelease): Promise<boolean> {
-  const receipt = await entry(receiptPath(path));
+  const receipt = await fileEntry(receiptPath(path));
   if (receipt === undefined) return false;
   if (!receipt.isFile()) throw new Error("Release installation receipt must be a regular file");
   let saved: unknown;
@@ -73,10 +67,10 @@ async function installed(path: string, release: VerifiedRelease): Promise<boolea
   if (expected?.schemaVersion !== 1 || expected.tag !== release.tag || expected.sha !== release.sha) {
     throw new Error("Release installation receipt does not match the verified release");
   }
-  const modules = await entry(join(path, "node_modules"));
+  const modules = await fileEntry(join(path, "node_modules"));
   if (modules === undefined) return false;
   if (!modules.isDirectory()) throw new Error("Release node_modules must be a real directory");
-  return (await entry(join(path, "node_modules", ".package-lock.json")))?.isFile() === true;
+  return (await fileEntry(join(path, "node_modules", ".package-lock.json")))?.isFile() === true;
 }
 
 export interface InstalledRelease extends VerifiedRelease { readonly path: string }
@@ -85,7 +79,7 @@ export const GUIDED_SETUP_REQUIREMENT = "Guided setup needs a release that ships
 
 /** Candidates of 0.7.0 count: they are how guided setup is accepted before its release. */
 export async function hasGuidedSetup(release: InstalledRelease): Promise<boolean> {
-  return gte(release.tag.slice(1), "0.7.0-rc.0") && (await entry(join(release.path, "core", "setup", "run.sh")))?.isFile() === true;
+  return gte(release.tag.slice(1), "0.7.0-rc.0") && (await fileEntry(join(release.path, "core", "setup", "run.sh")))?.isFile() === true;
 }
 
 async function releaseResult(release: InstalledRelease, status: "changed" | "already-done", message: string): Promise<SetupResult> {
@@ -99,7 +93,7 @@ export async function readInstalledRelease(tag: string, commands = new Commands(
   const path = join(home, ".local", "share", "leanish", "releases", tag);
   await directory(path);
   await directory(join(path, ".git"));
-  if (!(await entry(receiptPath(path)))?.isFile()) throw new Error("Installed release receipt is missing");
+  if (!(await fileEntry(receiptPath(path)))?.isFile()) throw new Error("Installed release receipt is missing");
   let receipt: { schemaVersion?: unknown; tag?: unknown; sha?: unknown };
   try { receipt = JSON.parse(await readFile(receiptPath(path), "utf8")); } catch { throw new Error("Installed release receipt is unreadable"); }
   if (receipt?.schemaVersion !== 1 || receipt.tag !== tag || typeof receipt.sha !== "string" || !/^[a-f0-9]{40}$/.test(receipt.sha)) throw new Error("Installed release receipt is invalid");
@@ -110,7 +104,7 @@ export async function readInstalledRelease(tag: string, commands = new Commands(
 }
 
 async function installDependencies(commands: Commands, path: string, release: VerifiedRelease): Promise<void> {
-  const modules = await entry(join(path, "node_modules"));
+  const modules = await fileEntry(join(path, "node_modules"));
   if (modules !== undefined && !modules.isDirectory()) throw new Error("Release node_modules must be a real directory");
   await rm(receiptPath(path), { force: true });
   await commands.checked("npm", ["ci", "--ignore-scripts", "--no-audit", "--no-fund"], "Release npm ci failed; no installation marked complete", path);
@@ -145,7 +139,7 @@ export async function installRelease(options: ReleaseOptions = {}, commands: Com
   try {
     await cleanStaleStaging(root);
     const path = join(root, release.tag);
-    if (await entry(path) !== undefined) {
+    if (await fileEntry(path) !== undefined) {
       await verifyCheckout(commands, path, release);
       if (await installed(path, release)) return await releaseResult({ ...release, path }, "already-done", "Verified installed release");
       await installDependencies(commands, path, release);

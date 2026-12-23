@@ -15,7 +15,7 @@ import { machineRoots } from "@leanish/tool-runtime/publication-text";
 import { reviewOpenPullRequests, type ReviewSteps } from "@leanish/tool-runtime/review";
 import { assertNoUndecidedMoves, byPackage } from "@leanish/tool-runtime/undecided-moves";
 
-import { WRAPPER_FILES, type WrapperCandidates } from "./gradle-wrapper.ts";
+import { WRAPPER_FILES, WRAPPER_PACKAGE, type WrapperCandidates } from "./gradle-wrapper.ts";
 import { type BumpItDeps, defaultDeps } from "./deps.ts";
 import { type Computed, compute, edit, type Execution, RULES, VerificationRejected, verify, writeNpm, writeWrapper } from "./operations.ts";
 import { type BumpPlan, planDigest, planOf, withPlanSection } from "./plan.ts";
@@ -349,7 +349,7 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
         throw new Error(`publisher identity can't be decided on the new base; keeping the PR: ${undecided.join("; ")}`);
       }
       const wrapper = await execution.wrapper.candidates(base);
-      if (previous.package === "Gradle Wrapper|gradle/gradle" && wrapper.unavailable === true) {
+      if (previous.package === WRAPPER_PACKAGE && wrapper.unavailable === true) {
         throw new Error(`recomputation is blocked; keeping the PR: ${wrapper.notes!.join("; ")}`);
       }
       const unit = unitFor(previous, found.bumps, wrapper);

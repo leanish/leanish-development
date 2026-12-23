@@ -10,7 +10,7 @@ import { gradleLocated, gradleResolutionProblems, parseGradleInventory, runGradl
 import { MavenCatalog } from "../src/catalogs.ts";
 import { type Config } from "../src/config.ts";
 import { MavenDates, mavenChanges } from "../src/maven-changes.ts";
-import { isYoung, releaseAgeProblems } from "../src/release-age.ts";
+import { isYoung, reviewReleaseAge } from "../src/release-age.ts";
 import { gatherCandidates } from "../src/young-fixes.ts";
 import { type Exceptions, parseExceptions, NO_EXCEPTIONS } from "../src/exceptions.ts";
 import type { Located } from "../src/findings.ts";
@@ -511,7 +511,7 @@ describe("Maven release age", () => {
     const map = new Map<string, Advisory[]>([...base, ...head, ...candidates.versions].map((pkg) => [`Maven|${pkg.name}|${pkg.version}`, []]));
     for (const [key, advisories] of Object.entries(options.affecting ?? {})) map.set(key, advisories);
     const snapshot = new Snapshot(map, [], NOW);
-    return [...found.problems, ...(await releaseAgeProblems(young, { snapshot, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange }))];
+    return [...found.problems, ...(await reviewReleaseAge(young, { snapshot, exceptions, config, now: NOW, catalogs, candidates: candidates.byChange })).problems];
   }
 
   it("checks versions head adds by their POM's Last-Modified in Central, then the Plugin Portal", async () => {
