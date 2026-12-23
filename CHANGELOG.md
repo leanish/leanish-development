@@ -11,12 +11,14 @@
   early attempt whose PR a person moved to another base branch ends instead of following that PR.
   Upgrade: secure-it can't tell which branch an issue opened by 0.12.1 or earlier belongs to, so it no longer goes by
   it. In this order:
-  1. Install this release on every machine that runs secure-it on the repository, scheduled runs included. An earlier
-     release can't read the new records, and opens no issue while one is open.
-  2. Then close secure-it's open issues, and any draft PR it took early for one of them, even if you already closed the
-     older ones for 0.12.0: the issues opened since don't name their branch either. Closed before step 1, they'd dismiss
-     their findings for the earlier release, which would open no issue for them.
-  3. Run secure-it: it opens new issues. Dismissals and authorizations have to be given again.
+  1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
+  2. Install this release on all of them. An earlier release can't read the new records, and opens no issue while one is
+     open.
+  3. Close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
+     don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
+     release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
+     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
+  4. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one; with signed records, one without a valid signature still
   keeps new issues from opening until it's closed. An ordinary PR whose plan doesn't change can keep naming its old
