@@ -30,8 +30,8 @@ Packages you list as trusted don't wait the seven days. That trust doesn't pass 
 ## After it opens a pull request
 
 Each review recomputes the update if the base moved, and marks the pull request ready when CI is green. If CI fails on a
-major, the agent gets up to two tries. If it keeps failing, routine or major, bump-it closes it. If the only failure is a
-version still under the wait, it waits too.
+major, the agent gets up to two tries. If it keeps failing, routine or major, bump-it closes it. If the gate
+passes and only its cooldown holds the pull request, bump-it waits.
 
 ## Run it
 
