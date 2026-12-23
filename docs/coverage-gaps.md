@@ -269,10 +269,11 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **Failed advisory lookups while choosing direct versions and npm peers (bump-it)**: when a reviewed lookup fails, the
   repository's own finding is judged as if no reviewed source reported it. A version that adds that finding is passed
   over. One whose finding the current version already has can still be chosen, even if a reviewed source would report it
-  only for the newer version; verification and the PR's gate ask again and refuse it once the lookup answers. The run's
-  coverage gaps name the failed lookup. Transitive npm versions are held instead.
-- **Branch names Git refuses (secure-it, bump-it)**: a topic with two periods in a row, or one ending in `.lock`, gives a
-  name Git doesn't accept, so that unit fails visibly and opens no PR. No known package name does this.
+  only for the newer version; verification and the PR's gate ask again, and refuse it if the answer confirms a finding
+  the base doesn't have and no exception covers. The run's coverage gaps name the failed lookup. For a transitive npm
+  version that depends on the answer, bump-it stays on an admissible base version instead, or fails visibly without one.
+- **Branch names Git refuses (secure-it, bump-it)**: when the name made from an update's topic has two periods in a
+  row or ends in `.lock`, Git doesn't accept it, so that unit fails visibly and opens no PR.
 - **Publisher identity before the change exists (secure-it, bump-it)**: verification judges a version's publisher
   against every copy of the package the change replaces in that lockfile. secure-it's security fixes are planned the
   same way, since a package's copies move in one unit. Other planners don't know yet which copies npm will replace
@@ -319,10 +320,9 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   any other error fails the check.
 - **A routine with nothing to stay on (bump-it)**: candidates are tried newest first, and a reviewed advisory lookup that
   fails for one leaves the copy at an admissible base version: its own, or another copy's of the same package in that
-  lockfile. With none (a package npm adds, say), the whole routine fails visibly, other packages' moves included. Other units go on, and a later run tries again; it fails each time if what stopped the lookup is an advisory
-  with more ids than the 16 it covers. New in 0.12.1.
-- **Some long update topics (secure-it, bump-it)** can produce an invalid branch name. The affected update fails visibly
-  and the run continues.
+  lockfile. With none (a package npm adds, say), the whole routine fails visibly, other packages' moves included. Other
+  units go on, and a later run tries again; it fails each time if what stopped the lookup is an advisory with more ids
+  than the 16 it covers. New in 0.12.1.
 - **Scheduled runs are best effort**: GitHub may delay or skip them, and disables them after 60 days without activity in a public repository. Nothing else watches that the scheduled scan still runs.
 
 ## Checks that fail rather than leave a gap

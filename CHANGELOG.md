@@ -6,8 +6,9 @@
 
 - When a major adapts after a failed check, bump-it's table lists each copy npm moved between folders by its path, as
   separate rows, instead of grouping them.
-- Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed, Claude Code or Codex.
-- secure-it fails with a clear error on a `package-lock.json` without a `packages` map, instead of reading it as one
+- Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
+  `ClaudeCodeRunner` or `CodexRunner`.
+- secure-it fails with a clear error on an npm lockfile without a `packages` map, instead of reading it as one
   without dependencies.
 
 ### Removed
