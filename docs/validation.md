@@ -1202,8 +1202,8 @@ rc.9 (1422749), installed from its prerelease:
 - **Codex with Terra medium**: 21/21 PRs green, 18 skill runs, none failed ($0.53, 949 s).
 - In both passes bump-it refused a routine whose minimatch target has a known advisory, as it should.
 - **Unattended run of the app's scheduled task**: created in the Claude app, its readback matched the generated task, and
-  one run of secure-it on the six fixture repositories finished without a prompt: 12 commands, none failed. The passes'
-  PRs were still open, so it had none to propose. 29 advisory sources couldn't be checked, and it said so.
+  one run of secure-it on the six fixture repositories finished without a prompt: 12 commands, none failed. It opened no
+  new PR: it found the seven the Codex pass had left open. 29 advisory sources couldn't be checked, and it said so.
 
 What each reviewer added:
 
