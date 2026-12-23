@@ -61,7 +61,9 @@ first, then closes the old one as superseded by it. Once a complete scan sees no
 as resolved; while its subject still has some, the issue stays open and records as absent those the scan no longer
 sees. A vulnerability exception only lets the gate pass a version: secure-it tracks and fixes the finding like any
 other. So a fix covers every reviewed advisory of its package some version fixes, excepted ones included, and can
-take a larger move (a major) than the others alone would need, or none, when no version fixes them all. An advisory only
+take a larger move (a major) than the others alone would need, or none, when no version fixes them all. When every
+fix brings an advisory of its own, an exception for that version lets secure-it take it, and the PR says so
+([the rule](../core/gate/reference.md#picking-a-fix-candidates)). An advisory only
 the package's own repository publishes doesn't start a fix, malware aside: the version picked can still have one the current version has,
 while a new one rules a version out. To keep
 secure-it off an excepted finding, close its issue (a dismissal keeps a subject out only when every finding in it is
