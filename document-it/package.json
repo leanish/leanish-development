@@ -1,0 +1,28 @@
+{
+  "name": "@leanish/document-it",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Compares a repository's documentation with its code and reports what is stale, wrong or missing, with a proposed correction for each. Read-only.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "document-it": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@leanish/agent-runtime": "0.0.0"
+  },
+  "exports": {}
+}
