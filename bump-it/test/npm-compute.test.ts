@@ -498,12 +498,13 @@ describe("exact npm computation", () => {
     const long = "a".repeat(2_000);
     const copies = {
       ...dependents(long),
-      "node_modules/b": { version: "1.1.0", dependencies: { frozen: "1.1.0" } },
-      "node_modules/b/node_modules/frozen": { version: "1.1.0", dependencies: { parent: "1.1.0" } },
+      "node_modules/frozen": { version: "1.1.0" },
+      "node_modules/b": { version: "1.1.0", dependencies: { frozen: "1.0.0" } },
+      "node_modules/b/node_modules/frozen": { version: "1.0.0" },
     };
-    expect(splitNotesOf(await movedParent(copies, {}, "routine", [{ name: "frozen", to: "1.0.0" }]))).toEqual([
+    expect(splitNotesOf(await movedParent(copies, {}, "routine", [{ name: "frozen", to: "1.1.0" }]))).toEqual([
       "notes of packages that went from one copy to several versions, left out for length: 1",
-      "package-lock.json: frozen went from one copy to 2: 1.0.0 at node_modules/frozen, 1.1.0 at node_modules/b/node_modules/frozen",
+      "package-lock.json: frozen went from one copy to 2: 1.0.0 at node_modules/b/node_modules/frozen, 1.1.0 at node_modules/frozen",
     ]);
   });
 
