@@ -1,11 +1,22 @@
-# supply-chain CLI
+# The gate: reference
 
-The CI gate. It reads what a repository installs (npm lockfiles, what Gradle builds really resolve, and the actions its workflows use), looks every package version up against **one advisory snapshot**, and:
+Every rule of the CI gate, in full. New here? Start with the [README](README.md).
+
+| You want to know | Read |
+| --- | --- |
+| Why a pull request fails or passes | [What a finding is](#what-a-finding-is), [how each source counts](#how-each-source-counts) |
+| What it reads | [Advisories](#where-advisories-come-from), [Gradle](#gradle-builds), [GitHub Actions](#github-actions) |
+| Why a version is too new | [npm](#release-age-source-and-identity-npm), [Maven](#release-age-maven), [the cooldown](#the-cooldown-young-versions-are-held-however-justified) |
+| When a young version may pass | [A security fix](#a-young-security-fix-any-ecosystem), [a carrier](#a-young-carrier-with-a-bundled-fix-npm), [what a fix requires](#npm-dependencies-required-by-a-security-fix) |
+| How to set it up | [Configuration](#configuration-githubsupply-chainjson), [exceptions](#exceptions-githubsupply-chain-exceptionsjson), [floors](#floors-githubdependency-floorsjson), [the workflow](#how-the-workflow-runs) |
+| How the tools pick versions | [Candidates](#picking-a-fix-candidates) |
+
+The gate reads what a repository installs (npm lockfiles, what Gradle builds really resolve, and the actions its workflows use), looks every package version up against **one advisory snapshot**, and:
 
 - on a **pull request** (`compare`), fails only on what the PR makes worse: a finding head has and base doesn't, malware anywhere in head (see [how each source counts](#how-each-source-counts) for what only its own repository reports), or an added or changed version that fails the release-age, source or identity checks;
 - on the **default branch** (`scan`), fails on every finding without a valid exception, so a dependency flagged after it merged turns `main` red; a finding only the package's own repository reports warns instead.
 
-It runs with Node 24 (type stripping) and four runtime dependencies: `yaml` (keeps the comments where actions name their versions), `semver` (npm ranges), `fast-xml-parser` (POMs and Maven metadata) and `smol-toml` (Gradle version catalogs). It reads files from git objects or the working tree. Only `gradle-inventory` runs code from the checked repository (its Gradle build, to learn what it resolves); in CI that's a job of its own, and the comparison only reads the JSON it wrote.
+It runs with Node 24 (type stripping) and four runtime dependencies: `yaml` (keeps the comments where actions name their versions), `semver` (npm ranges), `fast-xml-parser` (POMs and Maven metadata) and `smol-toml` (Gradle version catalogs). It reads files from git objects or the working tree. Only the Gradle inventory runs code from the checked repository (its Gradle build, to learn what it resolves): `gradle-inventory`, or `scan` and `candidates` with `--head worktree`, which make it inline when no `--head-gradle` file is given. In CI that's a job of its own, and the comparison only reads the JSON it wrote.
 
 ```bash
 node core/gate/src/cli.ts compare --base HEAD^1 --head HEAD --report report.json
@@ -288,7 +299,7 @@ Optional; read from head. Unknown fields fail, so a typo can't turn a check off.
 }
 ```
 
-- Without `npm.lockfiles`, the gate reads `package-lock.json` if the tree has one; without `gradle.builds`, the root build if the tree has a `settings.gradle(.kts)` or `build.gradle(.kts)`. So an ecosystem in the repository is never skipped for lack of configuration; `"builds": []` turns Gradle off explicitly. Workflows are always read. A tree with none of these fails.
+- Without `npm.lockfiles`, the gate reads `package-lock.json` if the tree has one; without `gradle.builds`, the root build if the tree has a `settings.gradle(.kts)` or `build.gradle(.kts)`. Only those root files are found without configuration: list a nested lockfile or build, or the gate won't read it. `"builds": []` turns Gradle off explicitly. Workflows are always read. A tree with none of these fails.
 - Every listed lockfile must exist in head; one base doesn't have yet reads as empty there.
 - A selected `package-lock.json` with an adjacent `npm-shrinkwrap.json` is refused: npm would install from the
   shrinkwrap. Select that `npm-shrinkwrap.json` explicitly in `npm.lockfiles`; selection never switches automatically.
@@ -315,35 +326,11 @@ Malware ids can't be excepted. A vulnerability exception only lets the gate pass
 
 `--report <file>` writes JSON: `schemaVersion`, `mode`, the gate's commit and OSV-Scanner version, a digest of the config, `baseSha`, `headSha`, `startedAt` (the snapshot's time), `completedAt`, `completed`, `verdict`, the failures, warnings, notes and gaps, the `error` that stopped an incomplete run, and, for a comparison, the `cooldown`.
 
-## Adopting the gate
+## How the workflow runs
 
-The reusable workflow [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml) runs all of it, every job on GitHub-hosted `ubuntu-26.04`. Call it from a workflow of your own, pinned to a full commit SHA of this repository (the gate is checked out from the same commit, so that's the only pin):
+The reusable workflow [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml) runs all of it, every job on GitHub-hosted `ubuntu-26.04`. [Adopting the gate](README.md#adopting-the-gate) has the workflow to copy. Pin it to a full commit SHA of v0.4.0 or later (earlier gates also need `pull-requests: read` and `statuses: write`); the gate is checked out from the same commit, so that's the only pin.
 
-```yaml
-# .github/workflows/supply-chain.yml
-name: supply-chain
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-  push:
-    branches: [main]
-  schedule:
-    - cron: "17 5 * * *" # an odd minute: GitHub delays or drops scheduled runs on the hour
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-jobs:
-  supply-chain:
-    # A full commit SHA of v0.4.0 or later (earlier gates also need `pull-requests: read` and `statuses: write`).
-    uses: leanish/leanish-development/.github/workflows/supply-chain.yml@<full commit SHA> # v0.6.0
-    with:
-      java-version: "25" # for Gradle builds; several lines for several JDKs, the last one runs Gradle
-```
-
-Other inputs: `java-distribution` (default `temurin`) and `node-version` (default `24`). Outputs: `comparison-passed` and `cooldown-held`.
+`java-version` is for Gradle builds: several lines for several JDKs, and the last one runs Gradle. Other inputs: `java-distribution` (default `temurin`) and `node-version` (default `24`). Outputs: `comparison-passed` and `cooldown-held`.
 
 What runs where:
 

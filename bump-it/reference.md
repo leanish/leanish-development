@@ -1,4 +1,6 @@
-# bump-it
+# bump-it: reference
+
+Every rule bump-it follows, in full. New here? Start with the [README](README.md).
 
 Keeps dependencies fresh with the supply-chain gate's version rule: the highest eligible version at least seven days
 old (or the repository's `releaseAgeDays`), adding no advisory group or malware. Packages configured in `trustedPackages` skip the wait (their dependencies don't).
@@ -15,9 +17,10 @@ core/tool-runtime/run.sh bump-it review leanish/widget   # every few hours
 
 ## Run
 
-- Inventory the default branch, with Gradle builds in the sandbox. An incomplete inventory stops the run.
+- Inventory the base branch (the configured `branch`, or the repository's default one), with Gradle builds in the sandbox.
+  An incomplete inventory stops the run.
 - One routine PR contains all selected direct minor/patch moves and the npm transitive refresh. Each major gets its own
-  PR, including every declaration of that package with a selected major move. Each unit starts from the default branch,
+  PR, including every declaration of that package with a selected major move. Each unit starts from the base branch,
   and a unit's failure does not stop others. Gradle transitives are never explicitly moved; induced changes are judged
   by `compare`. Recorded security and compatibility floors stay untouched.
 - Deprecated npm releases are excluded from selected direct and transitive targets, accidental majors included. A
@@ -117,7 +120,7 @@ core/tool-runtime/run.sh bump-it review leanish/widget   # every few hours
   - PR text that gives `from → to`, each major's adaptation verdict and the checks run. The published text keeps local
     paths out (see [tool-runtime](../core/tool-runtime)).
 - Before verifying, bump-it removes the exceptions the PR leaves unused
-  ([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson)), even in a routine with no agent.
+  ([which ones](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson)), even in a routine with no agent.
 - Verification fences off policy changes first (that removal is the only change to the exceptions file it admits), then requires exact planned lockfiles and dependency fields, exact
   planned Gradle declarations, unchanged unplanned declarations and floors (a routine may change only a raised override's
   value, as computed: same top-level selector, exact versions, upward within its line, floor record unchanged), interpreted strict declarations and strict
@@ -125,7 +128,7 @@ core/tool-runtime/run.sh bump-it review leanish/widget   # every few hours
   checksums. The gate skips resolution failures in the configurations its `gradle.ignoreConfigurations` lists; like
   secure-it, bump-it accepts an edit that fails to resolve there the same way as the plan's reference. Only after every
   local check passes does it run `compare`, which must also pass. A report of local problems means `compare` has not
-  run. Floor declarations are checked as in [secure-it's verification](../secure-it/README.md#what-a-run-does) (step 6).
+  run. Floor declarations are checked as in [secure-it's verification](../secure-it/reference.md#what-a-run-does) (step 6).
 - Open PRs count only when the head matches their body state, and are matched by the plan their body records. Same plan: leave it to
   review. Changed plan: redo on a clean base checkout, apply the new plan, verify and append a normal commit to the
   existing PR history. Earlier major adaptations are redone for the new target.

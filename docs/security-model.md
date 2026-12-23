@@ -18,7 +18,7 @@ No job writes anything to the repository or its PRs: the gate needs only `conten
 - **Event and ref validation** is the unconditional first step of both `inventory` and `supply-chain`: PRs compare; pushes, schedules and manual runs scan only the default branch; unsupported events fail. The verdict runs after every inventory outcome and rejects an unsuccessful inventory job. The PR cooldown likewise runs after every verdict outcome and rejects an unsuccessful comparison.
 - **Inventory state is shared within one job.** Head is the PR merge commit; base is its first parent in a separate checkout. Base is inventoried first; a base failure skips head. Separate checkouts keep ordinary project-local build output apart, and inventory commands disable daemon reuse and the configuration cache. The VM, Gradle home and other user-level state are shared: a base build can leave configuration or local publications that affect head resolution.
 - **What a build can still do:** Gradle runs the build's own code, so a malicious build script or plugin can alter both inventories (hide a dependency or change the baseline). Writing base first does not protect its file from head code. The job split keeps build code from touching the comparison and the publishing credentials, not from lying in the inventories; review build changes.
-- **Fork PRs** run the workflow from the fork's own files, with a read-only token and no secrets: their check is only as trustworthy as the PR, and nothing re-runs it from the default branch's files; see the adoption guide in [`core/gate/README.md`](../core/gate/README.md).
+- **Fork PRs** run the workflow from the fork's own files, with a read-only token and no secrets: their check is only as trustworthy as the PR, and nothing re-runs it from the default branch's files; see the adoption guide in [the gate's reference](../core/gate/reference.md#how-the-workflow-runs).
 
 ### npm signature verification
 
@@ -49,10 +49,10 @@ controls an action could otherwise move an old release's tag to new code, which 
 young version comes in; it doesn't make that version safe, and the build, tests and CI run it either way.
 
 Selection proofs do not establish merge readiness; the gate owns the
-[cooldown policy](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified) and the
-[scope and risks of trust](../core/gate/README.md#configuration-githubsupply-chainjson).
+[cooldown policy](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) and the
+[scope and risks of trust](../core/gate/reference.md#configuration-githubsupply-chainjson).
 Review human policy changes in `.github/supply-chain.json`; the gate highlights them with a
-[plain note](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified).
+[plain note](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified).
 The tools' policy fence prevents their proposals from editing that file.
 
 The gate also reads a dependency's own repository advisories, which name a fix days before GitHub reviews them into
@@ -61,9 +61,9 @@ its database and OSV imports them. Whoever controls that repository and the pack
 versions out, but never trigger a fix (malware-tagged ones aside) nor justify a young version; one can still steer the choice by ruling a
 version out, which the plan records, and whatever comes early stays held. Nor do they fail what didn't change, so
 publishing one can't turn a repository's default branch or its unrelated PRs red. The rules:
-[how each source counts](../core/gate/README.md#how-each-source-counts). Details:
-[the gate's cooldown](../core/gate/README.md#the-cooldown-young-versions-are-held-however-justified) and
-[secure-it's warning](../secure-it/README.md#the-cooldown-warning).
+[how each source counts](../core/gate/reference.md#how-each-source-counts). Details:
+[the gate's cooldown](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) and
+[secure-it's warning](../secure-it/reference.md#the-cooldown-warning).
 
 ## The gate itself
 
@@ -109,11 +109,11 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
   dismisses its findings: secure-it opens no new issue for a subject whose findings are all dismissed, until a
   complete assessment records them gone. It doesn't take dismissed findings out of another subject (one that also has
   a finding not dismissed opens an issue showing them all, and a decision's PR fixes them all), and it doesn't close
-  an open ordinary PR for the closed issue: close that too ([details](../secure-it/README.md#dismissing-findings)). So
+  an open ordinary PR for the closed issue: close that too ([details](../secure-it/reference.md#dismissing-findings)). So
   closing one is a decision, not housekeeping. And the
   `take-early` label, which counts only when someone with write, maintain or admin access added it after their own
   `take-early: <reason>` comment, unedited since; it covers the exact young versions the decision took then, and one
-  label runs one attempt ([details](../secure-it/README.md#taking-a-fix-early-take-early)). The issues client runs
+  label runs one attempt ([details](../secure-it/reference.md#taking-a-fix-early-take-early)). The issues client runs
   only in the tool's process, with the write PAT, never in the agent's. The record is read back from the issue's
   description, which anyone who can edit issues can change, GitHub's Triage role included. With signed records (the
   default) it carries the tool's signature, which the tool writes after cleaning the text and checks on every read: an
@@ -137,7 +137,7 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
 - **Gradle wrapper generation stays in the tool's sandbox.** bump-it runs the wrapper task twice under
   `runSandboxed` with `--no-daemon`, in an exported base commit; the model never generates or edits wrapper files.
   Generated scripts are protected against later agent edits, not compared with official scripts. The selection,
-  generation, verification and failure rules are in [bump-it](../bump-it/README.md#gradle-wrapper).
+  generation, verification and failure rules are in [bump-it](../bump-it/reference.md#gradle-wrapper).
 - **Either coding agent runs in its CLI's sandbox, with the same denials.** `codex` runs under the write profile
   above. `claude-code` gets the equivalent through Claude Code's own settings, passed inline with no user, project
   or local settings loaded:
@@ -170,7 +170,7 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
   [tool-runtime](../core/tool-runtime/README.md) ([`publication-text.ts`](../core/tool-runtime/src/publication-text.ts)).
 - **Floor history stays intact.** secure-it compares recorded floors and their declarations before `compare`:
   compatibility floors never change, and security floors change only at exact planned targets, or in a dedicated
-  floor-removal plan ([verification](../secure-it/README.md#what-a-run-does), step 6).
+  floor-removal plan ([verification](../secure-it/reference.md#what-a-run-does), step 6).
 - **Strict pins stay the owner's.** Gradle interprets the build and catalogs. Its inventory records each resolved
   configuration's external module declarations and constraints, including their full rich versions. Project dependencies
   are excluded. Constraints without a group or name (including ungrouped projects) are skipped; grouped project
@@ -189,7 +189,7 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
   A pin Gradle doesn't resolve isn't checked, by the owner's choice ([coverage gaps](coverage-gaps.md#limits)). The
   existing limits on which files routine plans may edit still apply.
 - **Floor removal requires a joint proof** (npm on the base's lockfile and without it, Gradle unlocked), computed in sandboxed scratch copies of base
-  ([how](../secure-it/README.md#removing-redundant-security-floors)); incomplete data keeps the floors.
+  ([how](../secure-it/reference.md#removing-redundant-security-floors)); incomplete data keeps the floors.
   The tool writes exact npm/floor bytes; the agent only removes named Gradle declarations. Gradle still runs
   repository code and can misrepresent its own inventory, as noted above: this proof is not an independent Gradle
   resolver.
@@ -200,18 +200,18 @@ Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump
 Covered elsewhere, with the points that matter here:
 
 - **npm resolution** (temporary exact pins, narrowed overrides, retention pins) is in the
-  [secure-it](../secure-it/README.md) and [bump-it](../bump-it/README.md#run) READMEs. It runs
+  [secure-it](../secure-it/reference.md) and [bump-it](../bump-it/reference.md#run) references. It runs
   sandboxed and scriptless; exempting a name from npm's window never authorizes a different explicit target, and final
   verification protects lock bytes and manifest dependency fields.
 - **The npm required-dependency age exception** is the gate's own proof: it rebuilds the closure from lockfile
   placements, baseline overrides and registry manifests instead of trusting secure-it's plan or notes, and a limit hit
-  grants nothing ([details](../core/gate/README.md#npm-dependencies-required-by-a-security-fix)). Ordinary bumps and
+  grants nothing ([details](../core/gate/reference.md#npm-dependencies-required-by-a-security-fix)). Ordinary bumps and
   other ecosystems get no such exemption.
 - **Scheduled desktop-app tasks** run one exact launcher command that the app lets out of its sandbox without checking
   the code the command runs. So the task's folder is its own (`~/.local/share/leanish/tasks/<task>`), never the release
   checkout: the automation can write its project folder (plus temp folders, where the runtime only creates files under
   random, exclusively created names), and must not be able to change the launcher, its modules or installation state.
   A Claude task must also not run in a permission mode that approves edits outside its folder. How setup enforces
-  this is in the [setup commands](../core/setup/README.md#local-app-schedules).
-- **The skill answer schemas** the copied runtime accepts are in [`core/agent-runtime`](../core/agent-runtime/README.md);
+  this is in the [setup commands](../core/setup/commands.md#local-app-schedules).
+- **The skill answer schemas** the copied runtime accepts are in [`core/agent-runtime`](../core/agent-runtime/reference.md);
   unknown fields and malformed objects still fail.

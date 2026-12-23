@@ -1,4 +1,6 @@
-# @leanish/agent-runtime
+# @leanish/agent-runtime: reference
+
+New here? Start with the [README](README.md).
 
 What secure-it and bump-it need to run a coding agent, without leanish-development-incubator's agent framework:
 
@@ -93,10 +95,10 @@ The incubator's host adapters compose it as follows ([provenance](PROVENANCE.md#
   as `readDeny`, `AGENT_RUNTIME_COMMAND_PATH` as `commandPath`, the developer's git identity as `commitIdentity`, its
   release age (7 days), and its `XDG_CACHE_HOME`-based cache as `buildCacheRoot`; then
   `new CodexRunner(codexRunnerOptions(policy))`.
-- **Local Claude Code:** the same policy with `claudeCodeRunnerOptions(policy, "restricted")`, preserving read-only
-  operation without requiring a working sandbox.
+- **Local Claude Code:** `ClaudeCodeRunner` with the default options, always `restricted`: read-only operation, without
+  this policy and without requiring a working sandbox.
 - **Lambda:** `{ buildCacheRoot: LAMBDA_BUILD_CACHE_ROOT, readDenied: [], env: {} }`, with no login: Codex gets its
-  cache under `/tmp`, and Claude Code runs `restricted` (it gets the cache's env too, but runs no commands).
+  cache under `/tmp`, and Claude Code runs `restricted`, so it runs no commands.
 
 Write access still needs the `sandbox` confinement: a `restricted` runner refuses a write run before staging
 anything, and a `sandbox` run fails when Claude Code's sandbox is unavailable (`failIfUnavailable`).
@@ -135,8 +137,9 @@ The incubator's hosts use the report API as follows ([provenance](PROVENANCE.md#
   "start" }, extra: () => counts })`, with its dispatch, delayed-message and self-publish counts as `extra`;
   `identified({ agent })` identifies the agent, and `end(...)` runs from its `finally` block. The marker file
   holds `reported`; a wrapper only checks that it isn't empty.
-- **Lambda:** no `startRunReport`, whose signal handlers belong to a process, not to an invocation. Each invocation
-  creates its own `RunReport`, passes its `usageRecorder` to the skills it runs, and logs the line
+- **Lambda:** no `startRunReport`, whose signal handlers belong to a process, not to an invocation. The
+  incubator doesn't summarize its invocations yet: only each skill run's usage reaches its logs. A host that wants a
+  line per invocation creates a `RunReport` for each, passes its `usageRecorder` to the skills it runs, and logs the line
   `finish({ ..., extra })` returns (`finishRecord` also gives the record). `writeFinalLine` writes it to a stream when
   that's where it goes, with the same handling of a failed write: it resolves either way, saying nothing (a stream that
   throws doesn't reject it either), so a host that must know the line went out writes it itself;

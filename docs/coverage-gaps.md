@@ -70,7 +70,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A dismissal holds back only what it fully covers (secure-it)**: a subject that also has a finding not dismissed
   opens an issue showing them all, and a decision's PR fixes the dismissed ones too. Closing an issue leaves an open
   ordinary PR for it to review, which may adapt it or mark it ready; close that PR by hand
-  ([dismissing findings](../secure-it/README.md#dismissing-findings)).
+  ([dismissing findings](../secure-it/reference.md#dismissing-findings)).
 - **A person's token reads as a person (secure-it)**: only a closing GitHub records with a user account as its actor and
   no closer is a dismissal. Checked on private repositories: a PR merged by squash, merge commit or rebase, a commit
   reaching the default branch (rebased in or pushed directly) and a PR from another private repository of the same owner
@@ -196,7 +196,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   and GitHub still shows the old head, the run reports an error for a PR that was in fact updated; the next one goes on.
 - **An action with no immutable release, newly used (gate)**: a new or additional occurrence fails unless its
   owner is listed in `trustedPackages["GitHub Actions"].owners`. Existing uses do not authorize more copies.
-  The gate documents the [scope and risks of trusting an owner](../core/gate/README.md#configuration-githubsupply-chainjson).
+  The gate documents the [scope and risks of trusting an owner](../core/gate/reference.md#configuration-githubsupply-chainjson).
   This repository trusts `actions` and `aws-actions`; adopters choose their own policy.
 - **Publishing waits for the release's CI only so long**: `publish-agent-runtime.yml` requires the tag's commit to have
   its `check` and `gate / supply-chain` checks green, watching main's `ci` runs still in progress on it for up to 20 minutes.
@@ -279,11 +279,11 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **Held work that only plans together fails until it ages (secure-it)**: held groups that cannot be planned or
   resolved separately fail visibly until their versions age into the aged batch or a person moves them. An aged
   batch planning failure can also block young npm work; existing affected PRs are kept. References run only in final
-  verification after authorization. The coupling and failure-propagation rules are in [secure-it](../secure-it/README.md#what-a-run-does), step 3. Narrowed in 0.9.0.
+  verification after authorization. The coupling and failure-propagation rules are in [secure-it](../secure-it/reference.md#what-a-run-does), step 3. Narrowed in 0.9.0.
 - **Ignored Gradle configurations' failures compared as text (secure-it, bump-it)**: when an ignored configuration
   resolves nothing, its failure text, declarations and constraints are all the reference can compare. A resolution
   rule that leaves those unchanged is unseen. Variable paths the inventory cannot normalize can also make equivalent
-  failures differ and refuse a valid edit. See the [gate's normalization rules](../core/gate/README.md#gradle-builds).
+  failures differ and refuse a valid edit. See the [gate's normalization rules](../core/gate/reference.md#gradle-builds).
   New in 0.9.0 (bump-it in 0.9.1); narrowed in 0.9.1.
 - **Some listing failures stay quiet notes (secure-it, bump-it)**: an action with more releases than the gate reads
   has an incomplete version listing, which neither tool reports under `errors`: secure-it blocks that action's fix

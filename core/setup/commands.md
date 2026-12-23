@@ -1,7 +1,9 @@
-# Local setup commands
+# Setup commands
+
+Every command, flag and result. New here? Start with the [README](README.md).
 
 `@leanish/setup` supplies deterministic setup steps for bump-it and secure-it.
-Skills will hold the conversation; these commands do not ask questions. Gate
+The [guided workflow](install.md) holds the conversation; these commands do not ask questions. Gate
 adoption writes a PR and, only with `--confirm-settings`, repository settings.
 Run with Node 24+, after `npm ci --ignore-scripts` in the
 repository root:
@@ -135,7 +137,8 @@ node core/setup/src/cli.ts release --candidate v0.7.0-rc.1
   An existing branch without an open PR is reused only with complete compare
   evidence: every ahead commit belongs to the operator login, has a single
   parent and touches only adoption files (including rename sources). Recovery
-  refuses incomplete/truncated evidence (over 100 commits or 300 files in a diff).
+  refuses incomplete/truncated evidence (over 100 commits, or 300 or more
+  files in a diff).
   It never merges. `gh` uses the operator's authentication, separate from tool
   PATs. Before writes, a present `X-OAuth-Scopes` header must include `repo` and
   `workflow`; otherwise the command blocks and gives

@@ -1,4 +1,14 @@
-# secure-it
+# secure-it: reference
+
+Every rule secure-it follows, in full. New here? Start with the [README](README.md).
+
+| You want to know | Read |
+| --- | --- |
+| What its issues mean, and what you can do with them | [Issues](#issues-decide-what-runs), [dismissing](#dismissing-findings), [taking a fix early](#taking-a-fix-early-take-early) |
+| How it plans, edits and checks a fix | [What a run does](#what-a-run-does) |
+| What happens to an open pull request | [What a review does](#what-a-review-does), [the cooldown warning](#the-cooldown-warning) |
+| When it removes a floor | [Removing redundant security floors](#removing-redundant-security-floors) |
+| How it's isolated and set up | [Isolation](#isolation), [setup](#setup) |
 
 Fixes what the [supply-chain gate](../core/gate)'s full scan finds (what an exception lets it pass included), at any
 depth, with the smallest change the version rule picks, batching non-major fixes and opening each major separately.
@@ -190,7 +200,7 @@ finding can open one again after a complete assessment records it absent and it 
    | Gradle | otherwise, or when no such version is proved | a floor: an explicit dependency with `because(...)`, plus its entry in `.github/dependency-floors.json` (the PR notes why no parent could move) |
    | Actions | any | pin to the tag's commit |
 
-   A young npm carrier passes as a `bundle-fix` only under [the gate's proof](../core/gate/README.md#a-young-carrier-with-a-bundled-fix-npm).
+   A young npm carrier passes as a `bundle-fix` only under [the gate's proof](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm).
    Verification refuses a carrier choice that neither that proof nor an exception justifies.
 
    - **Young fixes go apart, each group its own decision.** Fixes whose target is younger than the release-age wait,
@@ -279,7 +289,7 @@ finding can open one again after a complete assessment records it absent and it 
    - **The agent** never changes npm dependency fields or lockfiles; only a major may adapt manifest scripts or
      config, and it changes code only for a major move. Direct dependencies outside the plan stay unchanged. In
      Gradle, the edit must resolve and declare exactly what the plan's reference does (the base with the plan applied
-     by Gradle, so a planned plugin fix's own fallout is in it; [`core/gate/README.md`](../core/gate/README.md)); a
+     by Gradle, so a planned plugin fix's own fallout is in it; [the gate's reference](../core/gate/reference.md#picking-a-fix-candidates)); a
      configuration the gate's `gradle.ignoreConfigurations` lists may fail to resolve, as in the gate, but the same
      way as in the plan's reference. A parent's proof and a floor removal's probe don't accept an incomplete
      resolution there: they keep the floor instead. Every apply, resolve and adapt path verifies the tool-written
@@ -300,7 +310,7 @@ finding can open one again after a complete assessment records it absent and it 
      a planned plugin move alone does not authorize extra declarations;
    - the gate's own policy (its config, its exceptions, workflows and actions outside planned pins) is untouched,
      major or not, except the exceptions the PR leaves unused, which secure-it removes itself before verifying
-     ([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson); a PR that
+     ([which ones](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson); a PR that
      only removes floors removes none);
    - interpreted declarations and constraints match the plan's Gradle reference, including strict pins and floor
      removals; the [security model](../docs/security-model.md#secure-it-and-bump-it) explains the comparison and its
@@ -324,7 +334,7 @@ finding can open one again after a complete assessment records it absent and it 
    waits for a reviewed source; when a reviewed fix moves the package anyway, they're a note on that fix instead.
    They still rule candidates out, and the plan notes the candidates ruled out that way ("ruled out by …, not
    corroborated by the sources this decision used"); the sampling and the required-npm-dependency case are in
-   [how each source counts](../core/gate/README.md#how-each-source-counts).
+   [how each source counts](../core/gate/reference.md#how-each-source-counts).
 
    Before that reduction, a first refusal gets the agent asked once more for the same plan, from the base, with the
    refusal (`rejected`): an agent that moved a parent instead of the planned floor, say. The reduction then works
@@ -454,7 +464,7 @@ GitHub's reviewed database) backs some advisory as read now (withdrawn since, ra
 couldn't be read), a line opens the warning and those rows are marked ⚠. A fix whose evidence couldn't be read, wasn't
 recorded, or covers only some of its targets is listed with its reason. The comparison's verdict stands either way. A fix's targets are reviewed advisories by the time it's proposed, except the one a release-age
 exception names, which the owner's call lets in whichever source lists it; how each source counts is in
-[the gate's rules](../core/gate/README.md#how-each-source-counts).
+[the gate's rules](../core/gate/reference.md#how-each-source-counts).
 
 The table lists its ⚠ rows first. Composition uses raw UTF-16 length budgets: 61,440 for fresh text (including a fresh
 agent description updating an existing PR), or 65,280 for text carrying a publication state marker, already published
