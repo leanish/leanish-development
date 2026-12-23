@@ -14,11 +14,11 @@ import { type GradleInventories, sandboxedGradleInventories } from "@leanish/too
 import { ensureOsvScanner, verifyingRun } from "@leanish/tool-runtime/osv-scanner";
 import { sandboxWritable } from "@leanish/tool-runtime/sandboxed";
 import { publicationParent, revertToBase } from "@leanish/tool-runtime/reconcile";
+import { removeLocalFile, writeLocalFile } from "@leanish/tool-runtime/local-files";
 
 import { generateWrapper, readWrapperFiles, writeWrapperFiles, type WrapperArtifact } from "./wrapper-generation.ts";
 import type { DirectMove } from "./units.ts";
 import { gradleWrapperPlanner, type WrapperPlanner, WRAPPER_JAR, WRAPPER_FILES } from "./gradle-wrapper.ts";
-import { removeLocalFile, writeLocalFile } from "./files.ts";
 import type { NpmResult } from "./npm-compute.ts";
 import { computeOnBase } from "./npm-runtime.ts";
 import { filePriority, type MajorPriority } from "./priority.ts";

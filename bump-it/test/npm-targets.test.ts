@@ -4,8 +4,8 @@ import { NpmCatalog } from "@leanish/gate/catalogs";
 import { NpmRegistry } from "@leanish/gate/npm-registry";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
-import { NpmGraph } from "../src/npm-graph.ts";
-import { repositoryOverrides } from "../src/npm-overrides.ts";
+import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { decideTargets, type TargetInputs, type TargetSources } from "../src/npm-targets.ts";
 
 const NOW = new Date("2026-10-07T06:00:00Z");

@@ -34,13 +34,13 @@ import { earlyDecisions, reviewDisposition, reviewExecution } from "../src/issue
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
 import { archive, manifest, serving } from "@leanish/gate/test/tarballs";
 import { parseToolConfig } from "@leanish/tool-runtime/config";
-import { branchFor, stateOf, verifiedStateOf, withMarker } from "@leanish/tool-runtime/own-pr";
+import { branchFor, stateOf, verifiedStateOf } from "@leanish/tool-runtime/own-pr";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
 import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, ownPr, PUSHED_SHA, marked, RED, SIGNED, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
 import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 import { cooldownWarning, planOf, planSection, withPlanSection } from "../src/plan-block.ts";
 import { EVIDENCE_DIFFERS, EVIDENCE_LEFT_OUT } from "../src/advisory-notice.ts";
-import { type ChangePlan, planFor } from "../src/plan.ts";
+import { planFor } from "../src/plan.ts";
 import { referencePlan, verifyPlan, type VerifyInputs } from "../src/verify.ts";
 import { referenceProblems } from "@leanish/tool-runtime/gradle-reference";
 import { computedNpmProblems } from "@leanish/tool-runtime/npm-file-checks";

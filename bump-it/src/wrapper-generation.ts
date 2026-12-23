@@ -8,8 +8,8 @@ import { type RunProcess, runProcess } from "@leanish/gate/process";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { exportCommit, git } from "@leanish/tool-runtime/git-copies";
 import { runSandboxed } from "@leanish/tool-runtime/sandboxed";
+import { assertLocalFile } from "@leanish/tool-runtime/local-files";
 
-import { assertLocalFile } from "./files.ts";
 import { WRAPPER_FILES } from "./gradle-wrapper.ts";
 import type { DirectMove } from "./units.ts";
 

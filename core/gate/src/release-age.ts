@@ -89,6 +89,7 @@ export interface HeldVersion {
 }
 
 export interface ReleaseAgeReview {
+  /** What fails the `supply-chain` verdict. */
   readonly problems: ReadonlyArray<string>;
   /** Every young version, justified or not. */
   readonly held: ReadonlyArray<HeldVersion>;
@@ -114,11 +115,6 @@ export async function reviewReleaseAge(changes: ReadonlyArray<ChangedVersion>, c
     });
   }
   return { problems, held };
-}
-
-/** Just the problems: what fails the `supply-chain` verdict. */
-export async function releaseAgeProblems(changes: ReadonlyArray<ChangedVersion>, context: AgeContext): Promise<string[]> {
-  return [...(await reviewReleaseAge(changes, context)).problems];
 }
 
 interface Judged {

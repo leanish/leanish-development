@@ -5,7 +5,7 @@
  * Any exclusions require npm >= 11.17.0.
  * Routine and major-induced Node types must fit the base tree's lowest supported runtime.
  */
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import semver from "semver";
@@ -16,11 +16,11 @@ import { NPM_REGISTRY } from "@leanish/gate/npm-lock";
 import { manifestPath, resolveExact } from "@leanish/tool-runtime/npm-exact";
 import { workingTree } from "@leanish/gate/tree";
 
-import { assertLocalFile } from "./files.ts";
 import { withSpec } from "@leanish/tool-runtime/manifest-spec";
-import { type Copy, NpmGraph, rangeOf, rewriteSpec } from "./npm-graph.ts";
+import { assertLocalFile } from "@leanish/tool-runtime/local-files";
+import { type Copy, NpmGraph, rangeOf, rewriteSpec } from "@leanish/tool-runtime/npm-graph";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { type OverrideFloors, type OverrideRaise, raiseOverrides } from "./npm-override-raise.ts";
-import { repositoryOverrides } from "./npm-overrides.ts";
 import { retentionManifests } from "./npm-pins.ts";
 import { type Decision, decideTargets, meetsReleaseAge, type TargetSources } from "./npm-targets.ts";
 import { npmWindowFor, requireNpmExcludes } from "./npm-window.ts";
@@ -425,7 +425,6 @@ function plannedManifests(texts: ReadonlyMap<string, string>, moves: ReadonlyArr
   }
   return result;
 }
-
 
 /**
  * Copy path → the version each declared dependency's copy must be at: the

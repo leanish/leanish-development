@@ -20,6 +20,7 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,

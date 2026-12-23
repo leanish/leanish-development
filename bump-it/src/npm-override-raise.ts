@@ -8,9 +8,9 @@ import type { Floor } from "@leanish/gate/floors";
 import { isObject } from "@leanish/gate/json";
 import { baselineEvidence } from "@leanish/gate/young-fixes";
 import { withOverride } from "@leanish/tool-runtime/manifest-spec";
+import type { NpmGraph } from "@leanish/tool-runtime/npm-graph";
+import { splitKey } from "@leanish/tool-runtime/npm-overrides";
 
-import type { NpmGraph } from "./npm-graph.ts";
-import { splitKey } from "./npm-overrides.ts";
 import { eligible, meetsReleaseAge, type TargetSources } from "./npm-targets.ts";
 
 /** The floors that may move their overrides, and the repository's compatible-line rule. */

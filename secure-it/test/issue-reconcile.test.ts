@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { type Assessment, type DecisionMove, type IssueRecord, type ObservedFinding, parseRecord, type SubjectAssessment, subjectId } from "../src/issue-model.ts";
 import { type IssueOperation, reconcile, recordShows, type TrackedIssue } from "../src/issue-reconcile.ts";
 import { type IssueWriter, recordOf } from "../src/issue-text.ts";
-import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
+import { sealFor, writerFor } from "./issue-seal.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
 const ISSUE_WRITER = writerFor("acme/widget");

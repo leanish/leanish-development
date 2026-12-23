@@ -636,7 +636,6 @@ async function runUnit(
   own: ReadonlyArray<GitHubPullRequest>,
   undecided: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Promise<Readonly<Record<string, unknown>>> {
-  const { publication } = execution;
   const plan = await planUnit(execution, unit, base);
   const owned = await recognisedPlans(execution, own, { unit, plan });
   const already = owned.find((candidate) => samePlan(candidate, planDigest(plan), digestOf));

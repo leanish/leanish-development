@@ -4,7 +4,7 @@ import { parseConfig } from "../src/config.ts";
 import { NpmRegistry } from "../src/npm-registry.ts";
 import { requiredClosure, type RequiredInputs, requiredPath } from "../src/npm-required.ts";
 import { verifiedRequiredProofs, verifiedSecurityRoots } from "../src/npm-required-gate.ts";
-import { releaseAgeProblems } from "../src/release-age.ts";
+import { reviewReleaseAge } from "../src/release-age.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
 import { parseExceptions } from "../src/exceptions.ts";
 import { type Advisory, Snapshot } from "../src/snapshot.ts";
@@ -178,13 +178,13 @@ describe("npm security-required release age", () => {
     expect(ordinary.versions.size).toBe(0);
     const context = { snapshot: snapshot(true), catalogs, config, now: NOW, exceptions: parseExceptions({}), candidates: candidates.byChange, required: good.versions };
     const child = (version: string) => ({ pkg: { ecosystem: "npm" as const, name: "postcss", version }, published: new Date(young), replaced: [] });
-    expect(await releaseAgeProblems([change, child("8.5.29")], context)).toEqual([]);
-    expect(await releaseAgeProblems([child("8.5.30")], context)).toHaveLength(1);
-    expect(await releaseAgeProblems([child("8.5.29")], { ...context, required: ordinary.versions })).toHaveLength(1);
+    expect((await reviewReleaseAge([change, child("8.5.29")], context)).problems).toEqual([]);
+    expect((await reviewReleaseAge([child("8.5.30")], context)).problems).toHaveLength(1);
+    expect((await reviewReleaseAge([child("8.5.29")], { ...context, required: ordinary.versions })).problems).toHaveLength(1);
     const otherEcosystems = (["Maven", "GitHub Actions"] as const).map((ecosystem) => ({
       ...child("8.5.29"), pkg: { ecosystem, name: "postcss", version: "8.5.29" },
     }));
-    expect(await releaseAgeProblems(otherEcosystems, context)).toHaveLength(2);
+    expect((await reviewReleaseAge(otherEcosystems, context)).problems).toHaveLength(2);
     expect(versionKey(change.pkg)).toBe("npm|vite|8.3.3");
   });
 

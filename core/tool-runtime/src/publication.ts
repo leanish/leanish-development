@@ -171,7 +171,7 @@ export async function publishUpdate(
   const { github, repo } = context;
   const content = cleanContent(agentContent, rootsOf(context));
   const remoteHead = existingHead(context, prepared);
-  const { pr: current, state: recorded } = await reReadRecorded(context, number, remoteHead);
+  const { pr: current, state: recorded } = await reReadOwn(context, number, [remoteHead]);
   const attempts = adaptations ?? recorded.adaptations;
   const bodyAt = (head: string) => checkedText(content.title, withMarker(context, content.body, { head, base: prepared.baseSha, adaptations: attempts }, current.headRef, agentContent.body));
   // Also before drafting a ready PR, or a no-push update (which has no beforePush callback).
@@ -261,7 +261,7 @@ function reasonOf(err: unknown): string {
  * tool's at `expectedHead`: to count an adaptation before the agent starts.
  */
 export async function recordState(context: PublicationContext, number: number, expectedHead: string, state: PullRequestState): Promise<GitHubPullRequest> {
-  const { pr: current } = await reReadRecorded(context, number, expectedHead);
+  const { pr: current } = await reReadOwn(context, number, [expectedHead]);
   const updated = await context.github.updatePullRequest({ repo: context.repo, number, title: current.title, body: checkedText(current.title, withMarker(context, current.body, state, current.headRef)) });
   await ensureLabel(context, updated);
   return updated;
@@ -272,7 +272,7 @@ export async function recordState(context: PublicationContext, number: number, e
  * says without changing what it does (its notes), so an open PR never shows an outdated reason.
  */
 export async function rewriteText(context: PublicationContext, number: number, expectedHead: string, rewrite: (body: string) => string): Promise<GitHubPullRequest> {
-  const { pr: current, state } = await reReadRecorded(context, number, expectedHead);
+  const { pr: current, state } = await reReadOwn(context, number, [expectedHead]);
   // From the body as it is now, so an edit made since the caller read it (an owner's note, say) is kept. Its plan and
   // machine lines are the ones verified with the state: only `rewrite`, the tool's own code, may change them.
   const rewritten = rewrite(current.body);
@@ -371,17 +371,10 @@ function existingHead(context: PublicationContext, prepared: PreparedBranch): st
 }
 
 /**
- * `reReadOwn` at exactly `expectedHead`, with the state the tool recorded for it: what gets carried forward and signed
- * again (the state, and with it the body's plan and machine lines) is what the tool wrote.
- */
-function reReadRecorded(context: PublicationContext, number: number, expectedHead: string): Promise<{ readonly pr: GitHubPullRequest; readonly state: PullRequestState }> {
-  return reReadOwn(context, number, [expectedHead]);
-}
-
-/**
  * The PR again, with its recorded state, refused unless it is still an open PR of the tool at one of `expectedHeads`
  * whose body carries a state the tool recorded (signed, with signed records) for one of `recordedHeads`: by default the
- * same heads; `"any"` when the body may still name an earlier one. Every write on an existing PR goes through this, so
+ * same heads, so what gets carried forward and signed again (the state, and the body's plan and machine lines) is what the
+ * tool wrote; `"any"` when the body may still name an earlier one. Every write on an existing PR goes through this, so
  * one someone took over since the tool last looked is left alone.
  */
 async function reReadOwn(

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { lockedPackages } from "../src/npm-lock.ts";
 import { archive, manifest, serving, tar, type TarEntry } from "./tarballs.ts";
-import { BUNDLE_LIMITS, type BundleContents, BundleReader, bundleMismatches, type FetchArchive, tarballUrl } from "../src/npm-bundles.ts";
+import { BUNDLE_LIMITS, type BundleContents, BundleReader, bundleMismatches, tarballUrl } from "../src/npm-bundles.ts";
 
 const CARRIER: TarEntry[] = [
   { path: "package/", type: "5" },

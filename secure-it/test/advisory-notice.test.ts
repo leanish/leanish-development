@@ -7,13 +7,11 @@ import type { AdvisoryEvidence, EvidenceRecord, SourceEvidence } from "@leanish/
 import { advisoryNotice, EVIDENCE_DIFFERS, EVIDENCE_LEFT_OUT, INCOMPLETE, NOT_RECORDED, tableCut } from "../src/advisory-notice.ts";
 import type { ChangePlan, PlannedHold } from "../src/plan.ts";
 import { FRESH_HELD_BODY_TARGET, PUBLISHED_HELD_BODY_TARGET, cooldownWarning, planDigest, planOf, planSection, withPlanSection } from "../src/plan-block.ts";
-import { ownPullRequests, withMarker } from "@leanish/tool-runtime/own-pr";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
-import { marked, SIGNED } from "@leanish/tool-runtime/test/fake-github";
+import { marked } from "@leanish/tool-runtime/test/fake-github";
 import { cleanBody } from "@leanish/tool-runtime/publication-text";
 
 const PKG = "tools.jackson.core:jackson-databind";
-const RULES = ownPullRequests("secure-it");
 /** Roots for publication's cleaning: `/t/x` (4 characters) becomes `<local path>` (12). */
 const CLEANING = { workingCopy: ["/synthetic/wc"], other: ["/t"] };
 const record = (overrides: Partial<EvidenceRecord> = {}): EvidenceRecord => ({
