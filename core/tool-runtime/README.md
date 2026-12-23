@@ -9,7 +9,7 @@ them. To use them, start with [Adopting the tools](../../docs/adopting-tools.md)
 
 | Rule | How | Where |
 | --- | --- | --- |
-| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before each change to it: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
+| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before the tool updates it, closes it or marks it ready: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
 | **Trust only what the tool wrote** | The hidden state in the pull request is signed by default, with a key only the tool's process holds. The signature covers the state, the branches, the plan and lines such as `Tracks`, never the prose. With `records: trusted-editors`, nothing is signed | `record-signature.ts` |
 | **Publish only what was verified** | The working tree must be exactly the one verification read. A changed plan starts again from a clean base, and joins the pull request as a new commit, never a force push | `reconcile.ts`, `publication.ts` |
 | **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work | `agent-workspace.ts` |
@@ -56,6 +56,6 @@ core/tool-runtime/run.sh <tool> run|review <owner/repo> [--config <file>]
 - One run at a time per tool and repository: a second one exits with `75`.
 - It reads two tokens from the Keychain and refuses them if they're equal. The agent only gets the read-only one.
 - Its configuration is strict: an unknown field fails. [Every field](../../docs/tool-configuration.md).
-- It always ends with one `run finished` line of JSON on stderr.
+- It ends with a `run finished` line of JSON on stderr. If the tool can't confirm it wrote one, `run.sh` writes its own.
 
 Some of this code comes from another project: [PROVENANCE.md](PROVENANCE.md).

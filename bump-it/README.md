@@ -9,7 +9,7 @@ malware. Then it checks the result and opens a draft pull request. You decide ev
 
 | Pull request | What's inside |
 | --- | --- |
-| **The routine** | The minor and patch updates it picked, npm's transitive dependencies and the Gradle wrapper, together |
+| **The routine** | The minor and patch updates it picked, the Gradle wrapper's included, and a refresh of npm's transitive dependencies, together |
 | **One per major** | That upgrade and what it requires, with your code adapted, if it needs it, by a coding agent (Codex or Claude Code). Three new ones per run at most, by default |
 
 It covers npm, Gradle and GitHub Actions.
@@ -30,8 +30,8 @@ Packages you list as trusted don't wait the seven days. That trust doesn't pass 
 ## After it opens a pull request
 
 Each review recomputes the update if the base moved, and marks the pull request ready when CI is green. If CI fails on a
-major, the agent gets up to two tries. If it keeps failing, routine or major, bump-it closes it. If only the gate's cooldown is
-red, it waits.
+major, the agent gets up to two tries. If it keeps failing, routine or major, bump-it closes it. If the only failure is a version still
+under the wait, it waits too.
 
 ## Run it
 
