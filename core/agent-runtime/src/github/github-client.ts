@@ -189,20 +189,25 @@ export function createGitHubClient(options: CreateGitHubClientOptions): GitHubCl
     }
   }
 
+  /** Every page of a pull request listing, which GitHub answers as a plain array; `path` already has a query. */
+  async function pullRequests(operation: string, path: string): Promise<GitHubPullRequest[]> {
+    const pulls: GitHubPullRequest[] = [];
+    for (let page = 1; ; page++) {
+      guardPage(operation, page);
+      const body = await request(operation, `${path}&per_page=${PAGE_SIZE}&page=${page}`);
+      if (!Array.isArray(body)) throw new GitHubApiError(operation, "malformed response");
+      pulls.push(...body.map((item) => toPullRequest(operation, item)));
+      if (body.length < PAGE_SIZE) return pulls;
+    }
+  }
+
   return {
     async findPullRequests({ repo, branch }) {
       const operation = "findPullRequests";
       const [owner] = splitRepo(operation, repo);
       if (branch.length === 0) throw new GitHubApiError(operation, "empty branch");
       const head = encodeURIComponent(`${owner}:${branch}`);
-      const pulls: GitHubPullRequest[] = [];
-      for (let page = 1; ; page++) {
-        guardPage(operation, page);
-        const body = await request(operation, `/repos/${repo}/pulls?head=${head}&state=all&per_page=${PAGE_SIZE}&page=${page}`);
-        if (!Array.isArray(body)) throw new GitHubApiError(operation, "malformed response");
-        pulls.push(...body.map((item) => toPullRequest(operation, item)));
-        if (body.length < PAGE_SIZE) return pulls;
-      }
+      return pullRequests(operation, `/repos/${repo}/pulls?head=${head}&state=all`);
     },
 
     async headChecks({ repo, sha }) {
@@ -254,14 +259,7 @@ export function createGitHubClient(options: CreateGitHubClientOptions): GitHubCl
     async listOpenPullRequests({ repo }) {
       const operation = "listOpenPullRequests";
       splitRepo(operation, repo);
-      const pulls: GitHubPullRequest[] = [];
-      for (let page = 1; ; page++) {
-        guardPage(operation, page);
-        const body = await request(operation, `/repos/${repo}/pulls?state=open&per_page=${PAGE_SIZE}&page=${page}`);
-        if (!Array.isArray(body)) throw new GitHubApiError(operation, "malformed response");
-        pulls.push(...body.map((item) => toPullRequest(operation, item)));
-        if (body.length < PAGE_SIZE) return pulls;
-      }
+      return pullRequests(operation, `/repos/${repo}/pulls?state=open`);
     },
 
     async getPullRequest({ repo, number }) {
