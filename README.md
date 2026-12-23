@@ -1,81 +1,76 @@
-# supply-chain
+# leanish-development
 
-Dependency security and freshness for npm, Gradle and GitHub Actions, with one
-version/advisory policy shared by CI and the update tools.
+**Tools that take the upkeep out of your repositories. You decide every merge.**
 
-[What it handles and where it stops](docs/what-it-handles.md): a plain-language guide.
+The first job is your supply chain, and more will follow.
 
-- **The CI gate** compares base and head against one advisory snapshot. A PR fails
-  on what it makes worse; malware fails, unless only its own repository reports it
-  and the code didn't change. A daily scan checks the default
-  branch; a PR is judged whenever it changes.
-- **secure-it** batches actionable non-major security fixes, keeps malware fixes
-  together, and opens a separate PR per major. It can remove redundant security
-  floors only after a joint resolution without lockfiles proves them unnecessary.
-- **bump-it** chooses the highest eligible versions under the release-age policy:
-  one routine PR for minors, patches, npm transitives and Gradle wrappers, and one
-  per major. The tool computes npm files and generates wrappers; a coding agent
-  (Codex or Claude Code) handles other edits and major adaptations. Every proposed
-  change is verified.
+## Dependency security that blames the right pull request
 
-The gate runs in GitHub Actions. The tools run on macOS and propose PRs; they do
-not merge them. Node 24 is required; npm 11.17+ is needed for release-age exclusions.
-Adoption uses a reviewed Git commit; only `@leanish/agent-runtime` may also be published to npm, for other
-repositories that share it ([releasing](docs/releasing.md#publishing-leanishagent-runtime)).
-The current release is **v0.12.1**; the [CHANGELOG](CHANGELOG.md) lists its changes
-and what's unreleased. Licensed under Apache-2.0.
+For repositories that use npm, Gradle or GitHub Actions. Three tools share one set of rules:
 
-## Adoption and operation
+| Tool | What it does for you | Runs on |
+| --- | --- | --- |
+| **The gate** | Fails a pull request for the problems *it* adds; the ones you already had only warn. Known malware fails either way, with [one narrow exception](docs/what-it-handles.md#what-a-passing-gate-means). Scans your default branch every day | GitHub Actions |
+| **secure-it** | Finds the smallest change your rules allow to fix a known vulnerability, however deep the dependency is. Opens the PR once the fix is verified | Your Mac |
+| **bump-it** | Keeps versions fresh: routine updates in one PR, each major in its own, with the code adapted | Your Mac |
 
-In Claude Code or Codex desktop, ask "install bump-it", "install secure-it", or "add a repository"; see the [guided workflow](core/setup/install.md).
+## Why not just Dependabot?
 
-- [Requirements and scenario behavior](docs/requirements.md)
-- [Why this adds value alongside dependency alerts](docs/why.md)
-- [Adopting the gate](core/gate/README.md#adopting-the-gate), including
-  [repository policy, exceptions and floors](core/gate/README.md)
-- [Adopting secure-it and bump-it](docs/adopting-tools.md): prerequisites, PATs and
-  Keychain, candidate preview, launchd, logs, costs and troubleshooting
-- [Tool configuration](docs/tool-configuration.md): every agent.yaml field, including
-  the coding agent, model and effort
-- [Security model](docs/security-model.md) and [coverage gaps](docs/coverage-gaps.md)
-- [Recorded simplification decisions](docs/simplification-candidates.md): what was removed or kept and why;
-  no open candidates
-- [Validation evidence](docs/validation.md): real runs on fixture repositories and
-  what each behaviour's evidence is
-- [Release procedure](docs/releasing.md) and [CHANGELOG](CHANGELOG.md)
+Keep its alerts on: they're good. This adds what they don't do:
 
-## Packages
+- **Earlier warnings.** The gate also reads the advisories each project publishes in its own repository. When it
+  first reported snappy-java's CVE-2026-90559, neither GitHub's reviewed database nor OSV [had it](docs/why.md).
+- **Time to catch a bad release.** New versions normally wait seven days. The few exceptions follow
+  [explicit rules](docs/what-it-handles.md).
+- **What Gradle really resolves.** It checks the external modules your build really resolves, plugins and test tools
+  included.
+- **Code decides, AI adapts.** Code picks each version and verifies each change. A coding agent (Codex or Claude Code) edits
+  what needs judgment, such as a major upgrade.
 
-- [`@leanish/gate`](core/gate): inventories, advisory/version rules, candidate selection and
-  the reusable gate with daily default-branch scans
-- [`secure-it`](secure-it): security batches, separate majors and verified
-  removal of security floors; compatibility floors stay
-- [`bump-it`](bump-it): routine/major plans, tool-computed npm changes and
-  checksummed Gradle wrapper generation
-- [`@leanish/setup`](core/setup/README.md): [guided installation](core/setup/install.md), gate adoption and
-  local app schedules; its README is the command reference
-- [`@leanish/tool-runtime`](core/tool-runtime): shared config, sandboxed inventories,
-  publication (PR text cleanup, race checks), review ticks and `run.sh`
-- [`@leanish/agent-runtime`](core/agent-runtime): the Codex and Claude Code runners and their
-  support; also consumed by the incubator's runtime, as recorded in
-  [provenance](core/agent-runtime/PROVENANCE.md), and the one package that may be published to npm
+[The full comparison](docs/why.md), including what the alternatives do better.
 
-## Development
+## Start
+
+Clone this repository and open it in the Claude Code or Codex desktop app. Then ask:
+
+> install secure-it
+
+"install bump-it" and "add a repository" work too. The [guided setup](core/setup/install.md) asks before it changes your
+repository's settings.
+
+Only want the gate? [Add it to a repository](core/gate/README.md#adopting-the-gate).
+
+**You need:** GitHub Actions for the gate. For the tools, a Mac with Apple silicon, Node 24, Git 2.42 (or newer), `gh`, and
+the Codex CLI for its sandbox, even if Claude Code is your agent. Start with npm 11.17 or newer: some fixes need it.
+[All the prerequisites](docs/adopting-tools.md#prerequisites).
+
+## Know the limits
+
+- It finds *known* vulnerabilities and malware. It doesn't analyze what's inside a package.
+- A passing PR can still have [coverage gaps](docs/coverage-gaps.md). The report names those it detects, and the list has the
+  rest.
+- The tools open PRs, and can mark their own ready or close them. They never merge.
+
+## Go deeper
+
+| You want to | Read |
+| --- | --- |
+| Understand it in plain language | [What it handles, and where it stops](docs/what-it-handles.md) |
+| Know the exact rules | [Requirements and behavior](docs/requirements.md) |
+| Set policy, exceptions and floors | [The gate](core/gate/README.md) |
+| Run the tools yourself | [Adopting the tools](docs/adopting-tools.md) and [configuration](docs/tool-configuration.md) |
+| Judge the risk | [Security model](docs/security-model.md) and [validation evidence](docs/validation.md) |
+| Release it | [Releasing](docs/releasing.md) and [recorded decisions](docs/simplification-candidates.md) |
+
+## Work on the code
 
 ```bash
 npm ci --ignore-scripts
 npm run check
 ```
 
-`npm run check` checks the workspace layout, tests the lint's TypeScript parser, lints regular expressions
-(`npm run lint`, see `eslint.config.js`) and runs each workspace's typecheck and tests. The lint reads TypeScript
-through `eslint-typescript-parser.js`, which strips the types with Node and parses the rest with espree, so it relies
-on erasable syntax only (`erasableSyntaxOnly` in every tsconfig).
+- Some tests skip locally, and a skip isn't a pass: [which ones, and why](docs/validation.md#automated-checks-and-skips).
+- Use only TypeScript syntax that Node can strip (`erasableSyntaxOnly`): the lint depends on it.
+- `npm run clean` removes test caches and coverage. `npm run clean:deps` also removes every `node_modules`.
 
-`npm run clean` removes Vitest's caches (`node_modules/.vite`, `node_modules/.vite-temp`) and `coverage/` from the root
-and each workspace; `npm run clean:deps` also removes every `node_modules`, which `npm ci --ignore-scripts` restores.
-Both run `rm -rf` through `npm exec --workspaces`, so they need no installed dependencies.
-
-Some integration tests skip locally (real Gradle unless `SUPPLY_CHAIN_GRADLE_TESTS=1`,
-as CI sets; the Seatbelt probe without a usable `codex sandbox`). A skip isn't a
-pass: see [automated checks and skips](docs/validation.md#automated-checks-and-skips).
+The current release is **v0.12.1** ([changelog](CHANGELOG.md)). [Apache-2.0](LICENSE).

@@ -61,7 +61,10 @@ of `package-lock.json`, and keep every `private: true` and workspace version int
 CI exercises the real Gradle inventory acceptance tests, and
 [validation](validation.md#automated-checks-and-skips) lists the checks and what
 can skip. The docs that name the current release are the README's "current release"
-line.
+line: it names the latest published version until the release PR moves it, together
+with the CHANGELOG heading, to the one about to be published
+(`test/documented-version.test.mjs`, part of `npm run check`, fails while they
+differ).
 
 ## After the release
 
