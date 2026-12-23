@@ -270,7 +270,7 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   repository's own finding is judged as if no reviewed source reported it. A version that adds that finding is passed
   over. One whose finding the current version already has can still be chosen, even if a reviewed source would report it
   only for the newer version; verification and the PR's gate ask again, and refuse it if the answer confirms a finding
-  the base doesn't have and no exception covers. The run's coverage gaps name the failed lookup. For a transitive npm
+  the gate treats as new and no exception covers. The run's coverage gaps name the failed lookup. For a transitive npm
   version that depends on the answer, bump-it stays on an admissible base version instead, or fails visibly without one.
 - **Branch names Git refuses (secure-it, bump-it)**: when the name made from an update's topic has two periods in a
   row or ends in `.lock`, Git doesn't accept it, so that unit fails visibly and opens no PR.
