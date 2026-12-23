@@ -1,9 +1,10 @@
 name: publish agent-runtime
 
-# Publishes @leanish/agent-runtime to npm from a stable release, with npm's trusted publishing (OIDC): no npm token is
+# Stages @leanish/agent-runtime on npm from a stable release, with npm's trusted publishing (OIDC): no npm token is
 # stored anywhere. `prepare` checks the release and packs and smoke-tests the tarball without any publishing
-# permission; `publish` sends exactly that tarball, inside the `npm` environment, whose required reviewer (the owner)
-# approves it. One-time setup and the manual fallback: docs/releasing.md#publishing-leanishagent-runtime.
+# permission; `publish` stages exactly that tarball, inside the `npm` environment. It's public only once the owner
+# approves it on npm, with their second factor. One-time setup and the manual fallback:
+# docs/releasing.md#publishing-leanishagent-runtime.
 
 on:
   release:
@@ -12,7 +13,7 @@ on:
 permissions:
   contents: read
 
-# A release publishes once; a second run for the same release waits instead of racing it.
+# A release is staged once; a second run for the same release waits instead of racing it.
 concurrency:
   group: publish-agent-runtime-${{ github.event.release.tag_name }}
   cancel-in-progress: false
@@ -30,7 +31,7 @@ jobs:
     permissions:
       contents: read
       checks: read
-      # GitHub lists reading an environment (the npm check below) under Actions read.
+      # To watch main's ci runs on the release commit.
       actions: read
     outputs:
       version: ${{ steps.release.outputs.version }}
@@ -53,25 +54,6 @@ jobs:
             echo "::error::$TAG isn't a stable v<major>.<minor>.<patch> tag"; exit 1
           fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
-
-      # Without required reviewers, GitHub would run `publish` with no approval (it even creates a missing environment
-      # unprotected), so this is checked before anything is packed. It guards against a misconfiguration, not against
-      # an edited workflow: that defense is the environment's own deployment rules.
-      - name: Require an approval for the npm environment
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          if ! environment=$(gh api "repos/$REPO/environments/npm" 2> "$RUNNER_TEMP/environment.err"); then
-            if grep -q "HTTP 404" "$RUNNER_TEMP/environment.err"; then
-              echo "::error::the npm environment doesn't exist; create it with a required reviewer first"
-            else
-              echo "::error::can't read the npm environment: $(cat "$RUNNER_TEMP/environment.err")"
-            fi
-            exit 1
-          fi
-          reviewers=$(jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length' <<<"$environment")
-          if [ "$reviewers" -lt 1 ]; then echo "::error::the npm environment has no required reviewer"; exit 1; fi
 
       # Plain git rather than actions/checkout: no actions/checkout release is immutable, so the supply-chain gate can't
       # trust its age in a new workflow. The repository is public, so no credentials; main is fetched in full to check
@@ -122,11 +104,11 @@ jobs:
           # No cache: a publish job installs from the lockfile only.
           package-manager-cache: false
 
-      # Checked here, before the owner's approval: `publish` uses the same Node.
-      - name: Require npm 11.5.1 or later (trusted publishing)
+      # Checked here, before anything is packed: `publish` uses the same Node.
+      - name: Require npm 11.15.0 or later (staged publishing)
         run: |
-          node -e 'const [a, b, c] = process.argv[1].split(".").map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)' "$(npm --version)" \
-            || { echo "::error::npm $(npm --version) can't use trusted publishing (needs 11.5.1+)"; exit 1; }
+          node -e 'const [major, minor] = process.argv[1].split(".").map(Number); process.exit(major > 11 || (major === 11 && minor >= 15) ? 0 : 1)' "$(npm --version)" \
+            || { echo "::error::npm $(npm --version) can't stage a package (needs 11.15.0+)"; exit 1; }
 
       - run: npm ci --ignore-scripts
 
@@ -211,7 +193,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - name: Publish the approved tarball
+      - name: Stage the tarball prepare checked
         env:
           TARBALL: ${{ runner.temp }}/tarball/${{ needs.prepare.outputs.tarball }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -230,5 +212,5 @@ jobs:
           elif ! grep -q "E404" "$RUNNER_TEMP/view.err"; then
             echo "::error::can't read the registry: $(cat "$RUNNER_TEMP/view.err")"; exit 1
           fi
-          npm publish "$TARBALL" --access public
-          echo "Published @leanish/agent-runtime@$VERSION ($INTEGRITY)" >> "$GITHUB_STEP_SUMMARY"
+          npm stage publish "$TARBALL" --access public
+          echo "Staged @leanish/agent-runtime@$VERSION ($INTEGRITY): the owner approves it on npm" >> "$GITHUB_STEP_SUMMARY"

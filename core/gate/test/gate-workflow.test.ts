@@ -95,7 +95,7 @@ describe("the gate's jobs", () => {
     expect(Object.keys(outputs)).toEqual(["comparison-passed", "cooldown-held"]);
     expect(outputs["comparison-passed"]!.value).toBe("${{ jobs.supply-chain.outputs.passed }}");
     expect(outputs["cooldown-held"]!.value).toBe("${{ jobs.cooldown.outputs.held }}");
-    expect(workflow.jobs["supply-chain"]!.outputs).toEqual({ passed: "${{ steps.passed.outputs.passed }}" });
+    expect(workflow.jobs["supply-chain"]!.outputs).toEqual({ passed: "${{ steps.passed.outputs.passed }}", report: "${{ steps.report.outputs.artifact-id }}" });
     expect(workflow.jobs["cooldown"]!.outputs).toEqual({ held: "${{ steps.evaluate.outputs.held }}" });
   });
 });
@@ -124,14 +124,17 @@ describe("the reusable workflow's fail-closed guards", () => {
     expect(inventoryGuard.name).toBe("Require the inventories");
     expect(inventoryGuard.env).toEqual({ INVENTORY: "${{ needs.inventory.result }}" });
     expect(comparisonGuard.name).toBe("Require a passing comparison");
-    expect(comparisonGuard.env).toEqual({ COMPARISON: "${{ needs.supply-chain.result }}" });
+    expect(comparisonGuard.env).toEqual({ COMPARISON: "${{ needs.supply-chain.result }}", REPORT: "${{ needs.supply-chain.outputs.report }}" });
     expect(evaluate.name).toBe("Evaluate the cooldown");
     expect(evaluate.env).toEqual({ HEAD_SHA: "${{ github.sha }}" });
     for (const step of [inventoryGuard, comparisonGuard, evaluate]) {
       expect(step.if).toBeUndefined();
       expect(step["continue-on-error"]).toBeUndefined();
     }
-    const download = cooldown.steps.find((step) => step.with?.["name"] === "supply-chain-report")!;
+    // By the id this comparison's upload got: after a partial rerun, the name alone matches the earlier attempt's too.
+    const upload = comparison.steps.find((step) => step.with?.["name"] === "supply-chain-report")!;
+    expect(upload.id).toBe("report");
+    const download = cooldown.steps.find((step) => step.with?.["artifact-ids"] === "${{ needs.supply-chain.outputs.report }}")!;
     expect(download.with?.["path"]).toBe("${{ runner.temp }}/report");
     expect(download.if).toBeUndefined();
     expect(download["continue-on-error"]).toBeUndefined();
@@ -147,11 +150,15 @@ describe("the reusable workflow's fail-closed guards", () => {
   });
 
   it.each(["failure", "cancelled", "skipped", "unknown", ""])("fails cooldown when comparison is '%s'", (comparison) => {
-    expect(run(comparisonGuard, { COMPARISON: comparison }).status).toBe(1);
+    expect(run(comparisonGuard, { COMPARISON: comparison, REPORT: "123" }).status).toBe(1);
+  });
+
+  it("fails cooldown when the comparison uploaded no report", () => {
+    expect(run(comparisonGuard, { COMPARISON: "success", REPORT: "" }).status).toBe(1);
   });
 
   it("accepts a passing comparison", () => {
-    expect(run(comparisonGuard, { COMPARISON: "success" }).status).toBe(0);
+    expect(run(comparisonGuard, { COMPARISON: "success", REPORT: "123" }).status).toBe(0);
   });
 
   it.each(["missing", "another head", "failed", "passing"])("evaluates the actual cooldown command with a %s report", (kind) => {

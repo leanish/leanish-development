@@ -87,7 +87,10 @@ export async function verifyTokens(
   if (config.records === "signed") {
     try {
       signingKeyFrom(await machine.secrets.get(config.secrets.signing), config.secrets.signing);
-    } catch { return invalidTokens("signing-key", "The signing key is missing or malformed; enroll it in your own Terminal"); }
+    } catch {
+      // The tokens weren't probed: nothing to say about their permissions.
+      return result("verify-tokens", "signing-key", "blocked", "The signing key is missing or malformed; enroll it in your own Terminal", { permissions: [], unverified: [] });
+    }
   }
   const permissions: PermissionResult[] = [];
   for (const role of ["write", "read"] as const) {

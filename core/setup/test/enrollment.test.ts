@@ -79,7 +79,7 @@ describe("human-only secret enrollment", () => {
     const tokens = fake.secrets.get.getMockImplementation()!;
     fake.secrets.get.mockImplementation(async (name) => name.endsWith("-signing") ? key : tokens(name));
     const value = await verifyTokens(options, home, fake);
-    expect(value).toMatchObject({ step: "signing-key", status: "blocked" });
+    expect(value).toMatchObject({ step: "signing-key", status: "blocked", data: { permissions: [], unverified: [] } });
     expect(fake.fetch).not.toHaveBeenCalled();
     if (key !== "") expect(JSON.stringify(value)).not.toContain(key);
   });

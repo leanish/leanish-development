@@ -9,11 +9,23 @@ import { parse } from "yaml";
 interface PublishWorkflow {
   readonly jobs: {
     readonly prepare: { readonly steps: ReadonlyArray<{ readonly id?: string; readonly run?: string }> };
+    readonly publish: { readonly environment: string; readonly steps: ReadonlyArray<{ readonly name?: string; readonly run?: string }> };
   };
 }
 
 const workflow = parse(readFileSync(new URL("../../../.github/workflows/publish-agent-runtime.yml", import.meta.url), "utf8")) as PublishWorkflow;
 const commit = workflow.jobs.prepare.steps.find((step) => step.id === "commit")!;
+
+describe("the publisher's staging", () => {
+  const { environment, steps } = workflow.jobs.publish;
+
+  it("stages the checked tarball and never publishes it: the owner approves it on npm", () => {
+    expect(environment).toBe("npm");
+    const stage = steps.find((step) => step.name === "Stage the tarball prepare checked")!;
+    expect(stage.run).toContain('npm stage publish "$TARBALL" --access public');
+    expect(steps.some((step) => step.run?.includes("npm publish"))).toBe(false);
+  });
+});
 
 describe("the publisher's release-commit check selection", () => {
   it("requests check and gate / supply-chain as encoded query fields", () => {

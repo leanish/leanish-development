@@ -76,7 +76,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
       for (const id of advisory.ids) entry.ids.add(id);
       entry.malicious ||= advisory.malicious;
       entry.reviewed ||= advisory.source !== "repository";
-      entry.unchecked ||= advisory.reviewUnchecked === true;
+      entry.unchecked ||= advisory.reviewGap !== undefined;
       entry.summary ??= advisory.summary;
       entry.severity ??= advisory.severity;
       byGroup.set(group, entry);
