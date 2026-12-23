@@ -14,8 +14,8 @@
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
   [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
   early attempt whose PR a person moved to another base branch ends instead of following that PR.
-  Upgrade: secure-it can't tell which branch an issue opened by 0.12.1 or earlier belongs to, so it no longer goes by
-  it. In this order:
+  Upgrade: secure-it can't tell which branch the issues opened by earlier versions belong to, so it no longer goes by
+  them. In this order:
   1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
   2. Install this release on all of them. An earlier release can't read the new records, and opens no issue while one is
      open.
@@ -25,8 +25,8 @@
      `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
   4. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
-  An old issue left open stays as it was, beside the new one; with signed records, one without a valid signature still
-  keeps new issues from opening until it's closed. An ordinary PR whose plan doesn't change can keep naming its old
+  An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
+  where records are signed, still keeps new issues from opening until it's closed or its record is restored. An ordinary PR whose plan doesn't change can keep naming its old
   issue.
 - When a major adapts after a failed check, bump-it's table shows the copies npm moved between folders by path, as
   separate rows, instead of grouping them.

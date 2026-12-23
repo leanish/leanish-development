@@ -157,7 +157,7 @@ kind and topic alone, keeping it, refreshing only its plan notes, when the plan 
 a `Tracks` line, when the plan changed. Before upgrading from 0.10.x, close secure-it's open version-fix PRs by hand,
 keeping any human changes you need: the first run assesses the findings and opens the corresponding issues. Don't close secure-it's issues to
 start over: closing an issue dismisses its tracked findings. The exception is an issue that doesn't name its base
-branch, which only releases up to 0.12.1 go by; the [changelog](../CHANGELOG.md) says when to close those. A new advisory finding can open a new issue; a dismissed
+branch, opened by an earlier version; the [changelog](../CHANGELOG.md) says when to close those. A new advisory finding can open a new issue; a dismissed
 finding can open one again after a complete assessment records it absent and it later returns.
 
 ## What a run does
