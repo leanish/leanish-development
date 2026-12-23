@@ -1214,10 +1214,43 @@ What each reviewer added:
 - **Sol**, unprimed: the blockers of rc.4 to rc.8 and the floor removal before rc.9, plus gaps in the first version of
   that fix. One blocker raised on rc.9's commit was withdrawn after discussion.
 - **Astra**, last, on rc.9's commit: no blocker; the branch-name limit in [coverage gaps](coverage-gaps.md#limits) and two wording points for the next patch.
-- **Usage**: 97 Haiku reviews, about 4.1M tokens. Sol and Astra, 38 calls together, about 15M new input tokens, 455M
-  cached and 1M of output; their logs don't name the model, so they aren't split or priced here.
+- **Usage**: 97 Haiku reviews, about 4.1M tokens. Sol and Astra, 38 calls together, about 5M new input tokens, 153M
+  cached and 0.35M of output; their logs don't name the model, so they aren't split or priced here. (Corrected with
+  0.12.1's record: each call's log gives its whole thread's total, and the first figures added those up.)
 
 Released as v0.12.0 (0a0a561), rc.9 plus its release metadata (#527). `publish-agent-runtime.yml` stopped at the missing
 `npm` environment, so `@leanish/agent-runtime` 0.12.0 wasn't
 published to npm at release time. The six fixtures and the adopters moved to
 v0.12.0 with their checks green, this repository's `released-supply-chain.yml` included (#528).
+
+## Release reviews and candidates of 0.12.1 — 2026-12-23
+
+Two candidates. rc.1 (72e0dfd, #531) had the fixes; rc.2 (9e937a1, #532) only corrected two CHANGELOG entries, one of
+which claimed more than bump-it's change does. rc.1's runs therefore count for rc.2.
+
+- **Gate**: pinned to each candidate on TEST_gradle, it passed the PR. Both kinds of partial rerun
+  passed on rc.1. rc.2's scan of the fixture's main failed only for the vulnerable snakeyaml kept
+  there on purpose, as 0.12.0's did.
+- **Live lookup**: rc.1's code finds GHSA-q5pw-pp6j-mvfc for `samsung/credsweeper` v1.12.0, which 0.12.0 missed because GitHub
+  files it under `Samsung/CredSweeper`; neither reports v1.17.0.
+- **Claude Code with Haiku medium** (rc.1): all 21 PRs it published were green and none of its 18 skill runs failed ($0.23, 972 s
+  of wall time).
+- **Codex with Terra medium** (rc.1): 19 of its 20 PRs were green and none of its 17 skill runs failed ($0.45, 1,204 s). The
+  network explains the rest: the red PR's gate run got HTTP 429 from Maven Central and passed when repeated, and bump-it on
+  TEST_strict stopped before any agent ran because DNS couldn't find Maven Central; repeated, it opened its PR, also green.
+- In both passes bump-it refused the same routine as in 0.12.0's, whose minimatch target has a known advisory.
+- **Not repeated**: the guided setup's acceptance; only one error's detail changed there, covered by its test.
+
+What each reviewer added:
+
+- **Haiku**, three reviews of the fixes and three of rc.1: minor findings, no blocker.
+- **Sol**: narrowed the claim about bump-it, which is why there is an rc.2. It withdrew a second blocker, about the
+  extra request per Action repository, after discussion.
+- **Astra**, last, on rc.2: no blocker; the CHANGELOG says the check fails when the request for an Action's
+  repository does, which isn't so for a 404 ([coverage gaps](coverage-gaps.md#limits)).
+- **Usage**: 6 Haiku reviews, about 184,000 tokens. Sol, 4 calls, and Astra, 1: about 0.6M new input tokens, 9.7M cached and
+  33,000 of output.
+
+Released as v0.12.1 (086dce5), rc.2 plus its release metadata (#533). `publish-agent-runtime.yml` staged
+`@leanish/agent-runtime` on npm for the first time; once the owner approved it there, the registry's integrity was the one
+the run had staged. The six fixtures and the adopters moved to v0.12.1 with their checks green, this repository's `released-supply-chain.yml` included (#535).
