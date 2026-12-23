@@ -107,7 +107,7 @@ The tools preserve this policy and its exceptions, except that a PR moving
 versions removes the exceptions it leaves unused
 ([which ones](../core/gate/README.md#exceptions-githubsupply-chain-exceptionsjson));
 secure-it's floor-removal PRs don't.
-bump-it never raises floors;
+bump-it never raises floor records;
 secure-it removes only the exact security floors in a jointly verified
 [floor-removal plan](../secure-it/README.md#removing-redundant-security-floors).
 Compatibility floors stay.

@@ -50,7 +50,9 @@ export function ownPullRequests(tool: ToolName): OwnPullRequests {
 
 /** The branch a run opens a PR from: `<tool>/<UTC date>-<topic>`, the topic made branch-safe. */
 export function branchFor(rules: OwnPullRequests, now: Date, topic: string): string {
-  const slug = trimSeparators(topic.toLowerCase().replace(/[^a-z0-9._-]+/g, "-")).slice(0, 60);
+  const safe = trimSeparators(topic.toLowerCase().replace(/[^a-z0-9._-]+/g, "-"));
+  // Again after the cut: a branch name ending in a period is invalid.
+  const slug = trimSeparators(safe.slice(0, 60));
   if (slug === "") throw new Error(`a ${rules.tool} branch needs a topic with letters or digits; got '${topic}'`);
   return `${rules.tool}/${now.toISOString().slice(0, 10)}-${slug}`;
 }

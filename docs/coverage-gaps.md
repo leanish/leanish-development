@@ -192,7 +192,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A push that lands without the tool knowing (secure-it, bump-it)**: if the process dies right after a push, or
   `git push` reports a failure GitHub didn't have, the PR's body still names the previous head. Runs read that as
   someone else's push and leave the PR alone. Review reports it and says to close the PR if nobody took it over, after
-  which a later run recomputes it. Until then a new PR may open beside it.
+  which a later run recomputes it. Until then a new PR may open beside it. When both answers to the body update are lost
+  and GitHub still shows the old head, the run reports an error for a PR that was in fact updated; the next one goes on.
 - **An action with no immutable release, newly used (gate)**: a new or additional occurrence fails unless its
   owner is listed in `trustedPackages["GitHub Actions"].owners`. Existing uses do not authorize more copies.
   The gate documents the [scope and risks of trusting an owner](../core/gate/README.md#configuration-githubsupply-chainjson).
@@ -225,11 +226,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   A numeric port in a URL (`https://github.com:443/acme/lib`) can be read as the owner (`443/acme`). These limits
   only add or miss repository advisories; OSV still covers the package.
 - **A GitHub Actions advisory filed under a URL**: the gate asks GitHub for `owner/repo` and `owner/repo/path`. An advisory
-  GitHub's database files under another form of the name, such as the action's full URL, isn't found. Neither is one
-  filed under a name with capitals (`Owner/Repo`): the gate asks in lower case, and GitHub's filter distinguishes case.
-- **An exception by an alias only the reviewed record has**: when the scan misses a version that the advisory's
-  reviewed record says is affected, the finding keeps the ids its repository record had. An exception that names
-  another id of the same advisory, found only in the reviewed record, may not match; name the id the gate reports.
+  GitHub's database files under another form of the name, such as the action's full URL, isn't found. GitHub's filter
+  distinguishes case: the gate asks in lower case and with the repository's own capitals, not with any other.
 - **An override whose copies are all nested**: bump-it can raise a security floor's exact override when every copy it
   governs is nested, but secure-it's next raise of it, starting from the raised version, is refused unless the plan also
   covers a copy at `node_modules/<package>`. The refusal is visible; until a person moves the override and its floor, the

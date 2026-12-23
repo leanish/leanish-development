@@ -92,18 +92,18 @@ Gradle builds during it, and move to a later release afterwards.
 
 `@leanish/agent-runtime` is published to npm as compiled JavaScript with
 declarations, so other repositories can run a coding agent the same way. Its
-first version, 0.9.0, was published by hand; from then on, publishing a stable
-GitHub release runs [publish-agent-runtime.yml](../.github/workflows/publish-agent-runtime.yml),
-with npm's trusted publishing (OIDC): no npm token is stored anywhere, and npm
-adds provenance (it does for a public repository like this one).
+first version, 0.9.0, was published by hand. Publishing a stable GitHub release
+runs [publish-agent-runtime.yml](../.github/workflows/publish-agent-runtime.yml),
+which stages the package with npm's trusted publishing (OIDC): no npm token is
+stored anywhere, and npm adds provenance (it does for a public repository like
+this one). A staged version isn't public until the owner approves it on npm.
 
 1. `prepare` skips prereleases (candidates never publish) and accepts only a
-   stable `v<major>.<minor>.<patch>` release. It requires the `npm`
-   environment to have a required reviewer, the tag's commit on main with its
+   stable `v<major>.<minor>.<patch>` release. It requires the tag's commit on main with its
    `check` and `gate / supply-chain` checks green (`cooldown` runs on pull requests
    only; main's `ci` runs still in progress on that commit are watched to the
    end first, for up to 20 minutes; otherwise it fails before packing, and the
-   run's failed jobs can be re-run), and npm 11.5.1 or later. It runs `npm ci`, packs the package
+   run's failed jobs can be re-run), and npm 11.15.0 or later. It runs `npm ci`, packs the package
    (`npm run pack -w @leanish/agent-runtime`), checks the tarball's name and
    version against the tag, installs it in an empty project and imports every
    export, and records its sha512 integrity. It has no publishing permission.
@@ -112,23 +112,28 @@ adds provenance (it does for a public repository like this one).
    workflow uses plain `git` and no artifact actions. This repository now trusts
    `actions`, so the gate permits them; the workflow still avoids the artifact
    actions because they have no immutable releases, using job outputs for the handoff.
-2. `publish` runs in the `npm` environment, so it waits for the owner's
-   approval; nothing else in the release flow waits for it. It publishes
+2. `publish` runs in the `npm` environment and stages (`npm stage publish`)
    exactly the tarball `prepare` checked (its integrity is compared first). A
-   rerun after a publish that went through only confirms the published
-   integrity: a version is never replaced. Rerun `publish` alone while GitHub
+   rerun once the version is public only confirms the published integrity; one
+   while it's still staged fails, since npm keeps one version of each number and
+   the workflow can't read staged ones. Rerun `publish` alone while GitHub
    still lets the run be rerun (up to 30 days); after that, no rerun is
    possible (the workflow only starts from a release being published), so
    publish by hand (below).
+3. The owner approves the staged version on npmjs.com, or with
+   `npm stage list @leanish/agent-runtime` and `npm stage approve <stage-id>`,
+   confirming with their second factor. `npm stage download <stage-id>` fetches
+   the tarball to check it first: its sha512 is in the run's summary. Nothing
+   else in the release flow waits for this.
 
 **One-time setup, by the owner:**
 
-- GitHub: an environment `npm` with the owner as required reviewer and
-  deployments limited to tags `v*`. Leave "Prevent self-review" off while the
-  owner is also the account that creates the release.
+- GitHub: an environment `npm` with deployments limited to tags `v*`. It needs
+  no required reviewer: the approval that counts is npm's.
 - npmjs.com, package settings: a trusted publisher for GitHub Actions with
   repository `leanish/leanish-development`, workflow `publish-agent-runtime.yml`
-  and environment `npm`, allowed to `npm publish` (not only `npm stage publish`).
+  and environment `npm`, allowed only to `npm stage publish`: with `npm publish`
+  allowed too, a workflow could skip the approval on npm.
   Set it up shortly before the first publish through the workflow: it expires
   if it isn't used. Once that publish works, set "require two-factor
   authentication and disallow tokens".

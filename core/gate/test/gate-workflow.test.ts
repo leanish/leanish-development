@@ -95,7 +95,7 @@ describe("the gate's jobs", () => {
     expect(Object.keys(outputs)).toEqual(["comparison-passed", "cooldown-held"]);
     expect(outputs["comparison-passed"]!.value).toBe("${{ jobs.supply-chain.outputs.passed }}");
     expect(outputs["cooldown-held"]!.value).toBe("${{ jobs.cooldown.outputs.held }}");
-    expect(workflow.jobs["supply-chain"]!.outputs).toEqual({ passed: "${{ steps.passed.outputs.passed }}" });
+    expect(workflow.jobs["supply-chain"]!.outputs).toMatchObject({ passed: "${{ steps.passed.outputs.passed }}" });
     expect(workflow.jobs["cooldown"]!.outputs).toEqual({ held: "${{ steps.evaluate.outputs.held }}" });
   });
 });
@@ -131,7 +131,11 @@ describe("the reusable workflow's fail-closed guards", () => {
       expect(step.if).toBeUndefined();
       expect(step["continue-on-error"]).toBeUndefined();
     }
-    const download = cooldown.steps.find((step) => step.with?.["name"] === "supply-chain-report")!;
+    // By the id this comparison's upload got: after a partial rerun, the name alone matches the earlier attempt's too.
+    const upload = comparison.steps.find((step) => step.with?.["name"] === "supply-chain-report")!;
+    expect(upload.id).toBe("report");
+    expect(comparison.outputs?.["report"]).toBe("${{ steps.report.outputs.artifact-id }}");
+    const download = cooldown.steps.find((step) => step.with?.["artifact-ids"] === "${{ needs.supply-chain.outputs.report }}")!;
     expect(download.with?.["path"]).toBe("${{ runner.temp }}/report");
     expect(download.if).toBeUndefined();
     expect(download["continue-on-error"]).toBeUndefined();

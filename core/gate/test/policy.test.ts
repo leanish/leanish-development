@@ -244,7 +244,7 @@ describe("inheritance by review status", () => {
     });
 
     it("fails as any other when whether a reviewed source reports it couldn't be determined, unless an exception covers it", () => {
-      const unchecked = (id: string, malicious = false) => ({ ...sourced(id, "repository", [], malicious), reviewUnchecked: true });
+      const unchecked = (id: string, malicious = false) => ({ ...sourced(id, "repository", [], malicious), reviewGap: "lookup-failed" as const });
       const why = "; whether a reviewed source reports it too couldn't be determined, so it fails like one that does";
       const snap = snapshot({ "lib@1.0.0": [unchecked("GHSA-m", true)], "plain@1.0.0": [unchecked("GHSA-p")] });
       const packages = [npm("lib", "1.0.0"), npm("plain", "1.0.0")];
@@ -260,7 +260,7 @@ describe("inheritance by review status", () => {
     });
 
     it("counts as reviewed, and nothing else, once another record of the group is", () => {
-      const snap = snapshot({ "lib@1.0.0": [{ ...sourced("GHSA-x", "repository"), reviewUnchecked: true }, sourced("CVE-1", "osv", ["GHSA-x"])] });
+      const snap = snapshot({ "lib@1.0.0": [{ ...sourced("GHSA-x", "repository"), reviewGap: "lookup-failed" as const }, sourced("CVE-1", "osv", ["GHSA-x"])] });
       expect(findingsOf([npm("lib", "1.0.0")], snap)).toMatchObject([{ reviewed: true, repositoryOnly: false }]);
       expect(scanVerdict(findingsOf([npm("lib", "1.0.0")], snap), NO_EXCEPTIONS, snap, TODAY).failures).toEqual([expect.stringMatching(/has no exception$/)]);
     });

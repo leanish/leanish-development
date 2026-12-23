@@ -2,13 +2,31 @@
 
 ## Unreleased
 
+### Changed
+
+- `@leanish/agent-runtime` is now staged on npm (`npm stage publish`) by the release workflow, and public only once the
+  owner approves it there with their second factor. The `npm` environment no longer needs a required reviewer.
+- bump-it no longer takes a version when that depends on a reviewed advisory lookup that failed: the package stays where
+  it was, with the reason, until a later run can ask.
+
+### Fixed
+
+- The gate finds advisories GitHub files under an Action's name with capitals (`Owner/Repo`): it asks with the
+  repository's own spelling too, one more GitHub request per Action repository.
+- A partial rerun of the gate could leave `cooldown` red after the comparison passed, by reading the earlier attempt's
+  report. It now reads the one its comparison uploaded.
+- A finding a reviewed record confirms keeps every id of that record, so an exception naming any of them matches. Its
+  note no longer says the scan didn't report an advisory it did report.
+- A long PR topic cut right after a period no longer gives an invalid branch name.
+- `verify-tokens` no longer reports every token permission as failed when only the signing key is missing or malformed.
+
 ## 0.12.0 - 2026-12-23
 
 ### Added
 
 - A bump-it routine raises an exact top-level npm override that a security floor records (`"minimatch": "11.0.1"`)
   within its compatible line, to the newest version a routine target could take (aged, not deprecated, no prerelease
-  from a stable pin, no added advisory or malware, same publisher), and every copy of the package moves with it. The PR
+  from a stable pin, no added advisory or malware, passing the gate's publisher identity checks), and every copy of the package moves with it. The PR
   notes the move; the floor record stays a minimum, and adding, raising or removing it stays secure-it's job. Before,
   such an override stayed at its version until an advisory moved it. It still does, with a note, in a manifest npm didn't
   format where the text to change can't be told apart. When a lookup the choice depends on fails (the

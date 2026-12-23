@@ -527,6 +527,31 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(snapshot.gaps).toEqual([]);
   });
 
+  it("keeps every id of the record that confirms a repository finding", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [nettyAdvisory()], {
+      [OSV_RECORD]: { body: { ...nettyReviewed(), aliases: ["CVE-2026-11111"] } },
+    }));
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, ids: [NETTY_GHSA, "CVE-2026-11111"], source: "osv" }]);
+    expect(snapshot.group("CVE-2026-11111")).toBe(NETTY_GHSA);
+  });
+
+  it("doesn't say the scan missed an advisory it reported beside the repository's malware record", async () => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
+      [OSV_RECORD]: { body: nettyReviewed() },
+    }, { [`${NETTY.name}@${NETTY_OLD.version}`]: [{ id: NETTY_GHSA }] }));
+    expect(snapshot.advisories(NETTY_OLD)).toHaveLength(2);
+    expect(snapshot.notes).toEqual([]);
+  });
+
+  it.each([
+    ["lookup-failed", { status: 500 }],
+    ["undecided", { body: { id: NETTY_GHSA, affected: [{ package: { ecosystem: "Maven", name: NETTY.name } }] } }],
+    [undefined, { status: 404 }],
+  ])("says why a repository finding's review is incomplete: %s", async (reviewGap, response) => {
+    const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [nettyAdvisory()], { [OSV_RECORD]: response }));
+    expect(snapshot.advisories(NETTY_OLD).map((advisory) => advisory.reviewGap)).toEqual([reviewGap]);
+  });
+
   it("makes a repository finding malware when the OSV record that confirms it says so", async () => {
     const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [nettyAdvisory()], {
       [OSV_RECORD]: { body: { ...nettyReviewed(), database_specific: { cwe_ids: ["CWE-506"] } } },
