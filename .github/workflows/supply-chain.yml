@@ -201,7 +201,7 @@ jobs:
           fi
           # Without an id, the download below would take any artifact of the run.
           if [ -z "$REPORT" ]; then
-            echo "::error title=supply-chain cooldown not evaluated::the comparison passed without uploading its report, so the cooldown can't be evaluated"
+            echo "::error title=supply-chain cooldown not evaluated::the comparison passed but no report id was available, so the cooldown can't be evaluated"
             exit 1
           fi
       - *tool-checkout
