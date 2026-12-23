@@ -8,11 +8,11 @@ It's the code both tools share: configuration, their pull requests, the review l
 
 | Rule | How | Where |
 | --- | --- | --- |
-| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before the tool updates it, closes it or marks it ready: if someone pushed to it, or changed what the tool recorded, the tool leaves it alone | `own-pr.ts`, `ownership.ts` |
+| **Touch only your own pull requests** | It must be open against the configured base, opened by the write token's login, from a `<tool>/<date>-<topic>` branch of the same repository, and carry the tool's marker or label. It's read again before the tool updates it, closes it or marks it ready: if someone pushed to it, the tool leaves it alone. With signed records, also if someone changed what the tool recorded | `own-pr.ts`, `ownership.ts` |
 | **Trust only what the tool wrote** | The hidden state in the pull request is signed by default, with a key only the tool's process holds. The signature covers the state, the branches, the plan and lines such as `Tracks`, never the prose. With `records: trusted-editors`, nothing is signed | `record-signature.ts` |
 | **Publish only what was verified** | The working tree must be exactly the one verification read. A changed plan starts again from a clean base, and joins the pull request as a new commit, never a force push | `reconcile.ts`, `publication.ts` |
-| **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work | `agent-workspace.ts` |
-| **Never run the repository's code loose** | When the tool runs Gradle or npm itself, it uses `codex sandbox`, whichever agent you use, and Gradle always with `--no-daemon` | `sandboxed.ts` |
+| **Give the agent a clean desk** | Before each call, any change the tool can't explain stops the work. It accepts the files it wrote, the dependency files it restored while they still match what it recorded and, when resolving a merge, the conflicted files and what Git merged cleanly (`AUTO_MERGE`) | `agent-workspace.ts` |
+| **Never run the repository's code loose** | When the tool runs Gradle or npm itself, it uses `codex sandbox`, whichever agent you use, with the agent's own policy: the same denied paths, environment and cache. Its Gradle commands pass `--no-daemon`; `runSandboxed` doesn't add it, so a new one has to | `sandboxed.ts` |
 | **Keep your machine out of the text** | In titles, descriptions and commit messages, a path in the working copy becomes relative, and one in your home, temp, state or cache folders becomes `<local path>`. Names and notes from registries are shown as code, so they can't become links or mentions | `publication-text.ts`, `pr-text.ts` |
 | **Respect the owner's pins** | The strict versions Gradle reports must match the planned reference | `gradle-reference.ts` |
 | **Use a scanner nobody swapped** | OSV-Scanner is pinned, kept where the sandbox can't write and checked by sha256 before each use | `osv-scanner.ts` |
@@ -35,7 +35,7 @@ Waiting and marking ready use no model. A problem with one pull request doesn't 
 
 ## When publishing goes wrong
 
-If the push works but updating the description fails, the tool tries once more. If that fails too, and it can't confirm the new description is there, it reports an error and tries to close the draft, so a later run can start again. It leaves the pull request alone if someone took it over meanwhile.
+If the push works but updating the description fails, the tool tries once more. If that fails too, and it can't confirm the new description is there, it reports an error and tries to close the pull request, so a later run can start again. It closes it only if it's still the tool's draft, at the commit it pushed.
 
 The length is checked before the push: at most 256 UTF-16 units for the title and 65,536 for the description.
 
