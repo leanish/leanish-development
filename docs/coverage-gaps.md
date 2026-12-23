@@ -309,6 +309,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
   full scan fails until the exception names the new version too (one only the package's own repository reports just
   warns there). Seen with vite 8.3.4 → 8.3.5 (#477, #479): the person reviewing the PR has to notice it.
 - **Induced versions from npm mirrors (bump-it)**: a major's induced-version deprecation check skips copies whose lockfile `resolved` URL is outside `https://registry.npmjs.org/`, including mirrors; the gate's source rules still apply. Pre-existing.
+- **Some long update topics (secure-it, bump-it)** can produce an invalid branch name. The affected update fails visibly
+  and the run continues.
 - **Scheduled runs are best effort**: GitHub may delay or skip them, and disables them after 60 days without activity in a public repository. Nothing else watches that the scheduled scan still runs.
 
 ## Checks that fail rather than leave a gap

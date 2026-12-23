@@ -1173,3 +1173,51 @@ One candidate, rc.1 (a2d3671), installed from its prerelease:
   `:buildscript.classpath` location as missing. Rerun alone from clean branches, it applied the same plan.
 
 The real runs on the owner's repositories come from the scheduled passes, which moved to v0.11.1 with the release.
+
+## Release reviews and candidates of 0.12.0 — 2026-12-22 to 2026-12-23
+
+Nine candidates. Each one but the last had a blocker, fixed on main before the next was cut:
+
+| Candidate | Why it wasn't released | Fix |
+|---|---|---|
+| rc.1 | the agent refused a Gradle fix whose declared version was older than the plan's `from` | #515 |
+| rc.2 | a finding only the package's own repository listed just warned, though a reviewed record confirmed it | #519 |
+| rc.3 | among others, a PR was closed when GitHub's answer was lost, and an npm floor was removed too early | #520 |
+| rc.4 | an issue converted to a discussion stopped the issue sync | #521 |
+| rc.5 | a repository's finding just warned when the reviewed sources couldn't settle it; a deleted issue deferred a repository's fixes | #522 |
+| rc.6 | work for an action in a subfolder was taken as done; a record another machine wrote could be overwritten | #523 |
+| rc.7 | earlier unsigned PRs for subfolder actions could be rewritten or closed | #524 |
+| rc.8 | automatic closing comments could give wrong advice; the upgrade notes were wrong | #525 |
+
+Before rc.9 was tagged, the review of main found that an npm floor could be removed although an install without the
+lockfile would bring another vulnerable version (#526). A run with the real npm and OSV-Scanner reproduced it on the
+earlier code and showed the floor kept on the fix.
+
+rc.9 (1422749), installed from its prerelease:
+
+- **Gate**: pinned on TEST_gradle, it passed the PR; its scan of main
+  failed only for the vulnerable snakeyaml kept there on purpose.
+- **Claude Code with Haiku medium**: all 20 PRs it published were green and none of its 17 skill runs failed
+  ($0.23 in skill runs, 953 s of wall time). One unit failed on a non-JSON response from the GitHub PR search; the Codex
+  pass published it.
+- **Codex with Terra medium**: all 21 PRs it published were green and none of its 18 skill runs failed ($0.53,
+  949 s).
+- In both passes bump-it refused a routine whose minimatch target has a known advisory, as it should.
+- **Unattended run of the app's scheduled task**: created in the Claude app, its saved prompt matched the generated one, and
+  one run of secure-it on the six fixture repositories finished without a prompt: 12 commands, none failed. It opened no
+  new PR: it found the seven the Codex pass had left open. It reported 29 advisory
+  coverage gaps.
+
+What each reviewer added:
+
+- **Haiku**, on every candidate and fix PR: from rc.4 on, minor findings, mostly wording and docs, and no blocker.
+- **Sol**, unprimed: the blockers of rc.4 to rc.8 and the floor removal before rc.9, plus gaps in the first version of
+  that fix. One blocker raised on rc.9's commit was withdrawn after discussion.
+- **Astra**, last, on rc.9's commit: no blocker; the branch-name limit in [coverage gaps](coverage-gaps.md#limits) and two wording points for the next patch.
+- **Usage**: 97 Haiku reviews, about 4.1M tokens. Sol and Astra, 38 calls together, about 15M new input tokens, 455M
+  cached and 1M of output; their logs don't name the model, so they aren't split or priced here.
+
+Released as v0.12.0 (0a0a561), rc.9 plus its release metadata (#527). `publish-agent-runtime.yml` stopped at the missing
+`npm` environment, so `@leanish/agent-runtime` 0.12.0 wasn't
+published to npm at release time. The six fixtures and the adopters moved to
+v0.12.0 with their checks green, this repository's `released-supply-chain.yml` included (#528).
