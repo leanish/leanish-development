@@ -146,8 +146,8 @@ left as it is); a row for copies gained or lost on the way follows. Every other 
 row, as does a package whose moved rows would be more numerous or longer. Grouped rows are used only when the whole
 section fits without dropping any lines, with either a plain or compressed plan block. If the section would be cut at
 all, every package keeps its per-path rows. This is display only, kept out of the plan block, its digest and
-verification; the table is recomputed from the lockfiles whenever bump-it rewrites a body (a fresh run, a rebase, an
-adaptation), and a body whose lockfiles can't be read, or no longer give the recorded changes, shows per-path rows.
+verification. A fresh run and a rebase compute it from the lockfiles; adapting a major to failing checks rewrites the
+body from the recorded plan, so its table shows per-path rows.
 A routine with only npm and wrapper moves needs no agent.
 
 ### Gradle wrapper
