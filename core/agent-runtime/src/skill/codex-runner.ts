@@ -1,6 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-runner.ts at c6282df; see PROVENANCE.md.
 // Local changes: the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in
-// runner-isolation.ts; the prompt carries the entrypoint's SKILL.md; only the staged skills are offered.
+// runner-isolation.ts; the prompt carries the entrypoint's SKILL.md; the developer's and Codex's own skills
+// are left out.
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 

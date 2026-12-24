@@ -50,7 +50,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/codex-prompt.ts` | — | new | replaces the source's `slash-command-prompt.ts`, whose `/<skill>` Codex reads as plain text |
 | `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | starts the server with `runInGroup` |
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
-| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin; only the staged skills are offered (an empty `HOME` for the CLI, no bundled ones) |
+| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin; the developer's skills (an empty `HOME` for the CLI) and Codex's bundled ones left out |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
 | `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
