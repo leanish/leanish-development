@@ -121,7 +121,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/spawn-capture-env.test.ts` | `core/runtime/test/unit/spawn-capture-env.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the per-line stdout callback and stdin covered; timeout tests synchronize startup and assert process state |
 | `test/stage-skills.test.ts` | `core/runtime/test/unit/stage-skills.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/synthesize-fixture.test.ts` | `core/runtime/test/unit/synthesize-fixture.test.ts` at `17883e3` | copied | imports this package's modules from `../src/` instead of `../../src/` |
-| `test/termination-signals.test.ts` | — | new | a signal around a spawn, before a timeout's kill, during a failed spawn, and a second one before the first's kill; listener cleanup |
+| `test/termination-signals.test.ts` | — | new | a signal around a spawn, before a timeout's kill, during a failed spawn, while waiting for a killed group, and a second one before the first's kill; listener cleanup |
 | `test/usage-totals.test.ts` | `core/runtime/test/unit/usage-totals.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/validate-compat.test.ts` | `core/runtime/test/unit/validate-compat.test.ts` at `17883e3` | adapted | imports this package's modules from `../src/` instead of `../../src/`; the skills as arguments instead of a descriptor, and the `buildRuntime` cases left in the incubator; support skills, schema and load failures, and every issue reported |
 | `test/wc-mount.test.ts` | `core/runtime/test/unit/wc-mount.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |

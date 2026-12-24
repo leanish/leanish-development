@@ -22,7 +22,7 @@ beforeAll(() => {
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Runs the fixture to its end: how it ended, and the pid of the CLI it started, if any. */
+/** Runs the fixture to its end: how it ended, the pid of the CLI it started, if any, and what else it wrote. */
 async function signalled(mode: string, bin: string, ...args: string[]) {
   const parent = spawn(process.execPath, [FIXTURE, mode, bin, ...args], { cwd: dir, stdio: ["ignore", "pipe", "ignore"], timeout: 15_000, killSignal: "SIGKILL" });
   let out = "";
@@ -30,7 +30,8 @@ async function signalled(mode: string, bin: string, ...args: string[]) {
   const ended = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((done) =>
     parent.on("close", (code, signal) => done({ code, signal })),
   );
-  return { ended, cliPid: out === "" ? undefined : Number(out) };
+  const [pid, ...rest] = out.split("\n");
+  return { ended, cliPid: pid === undefined || pid === "" ? undefined : Number(pid), rest: rest.join("") };
 }
 
 /** Whether `pid` ends by itself soon: a SIGKILL already sent can take a moment to show. One still running is killed. */
@@ -66,7 +67,18 @@ describe("a termination signal", () => {
     ["isn't found", "no-such-cli", []],
     ["can't be spawned at all", "sh", ["<NUL>"]],
   ])("during a spawn whose CLI %s still ends this process", async (_why, bin, args) => {
-    expect(await signalled("capture", bin, ...args)).toEqual({ ended: { code: null, signal: "SIGTERM" }, cliPid: undefined });
+    expect(await signalled("capture", bin, ...args)).toEqual({ ended: { code: null, signal: "SIGTERM" }, cliPid: undefined, rest: "" });
+  }, 20_000);
+
+  // The system can give the group's id to another group by then.
+  it.each([
+    ["a CLI that exited", "wait-capture", () => "true"],
+    ["a timed-out CLI", "wait-timeout", () => hangingCli],
+    ["a quota server that exited", "wait-quota-baseline", () => "true"],
+    ["a quota server that didn't exit", "wait-grace", () => hangingCli],
+  ])("while waiting for the killed group of %s ends this process without killing that group again", async (_what, mode, bin) => {
+    const { ended, rest } = await signalled(mode, bin());
+    expect({ ended, rest }).toEqual({ ended: { code: null, signal: "SIGTERM" }, rest: "" });
   }, 20_000);
 });
 

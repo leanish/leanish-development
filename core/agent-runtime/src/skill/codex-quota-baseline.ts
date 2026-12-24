@@ -42,7 +42,7 @@ const RATE_LIMITS_ID = 3;
 
 export async function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaBaseline> {
   const env = { ...withoutAmbientCredentials(scrubbedProcessEnv()), ...options.env };
-  return runInGroup(options.bin, ["app-server"], { cwd: options.cwd, env }, (child, group) => new Promise((resolve, reject) => {
+  return runInGroup(options.bin, ["app-server"], { cwd: options.cwd, env }, (child, group, forgetGroup) => new Promise((resolve, reject) => {
     let markExited: () => void = () => {};
     const exited = new Promise<void>((done) => {
       markExited = done;
@@ -62,10 +62,14 @@ export async function readQuotaBaseline(options: QuotaBaselineOptions): Promise<
       outcome = result;
       clearTimeout(timer);
       child.stdin.end();
-      const grace = setTimeout(() => void killGroup(group), EXIT_GRACE_MS);
+      const killServer = (): Promise<void> => {
+        forgetGroup();
+        return killGroup(group);
+      };
+      const grace = setTimeout(() => void killServer(), EXIT_GRACE_MS);
       void exited.then(async () => {
         clearTimeout(grace);
-        await killGroup(group);
+        await killServer();
         if ("value" in result) resolve(result.value);
         else reject(new Error(options.redactor.redact(result.error)));
       });

@@ -123,7 +123,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
     ...options.env,
   };
-  return runInGroup(options.bin, options.args, { cwd: options.cwd, env }, (child, group) => new Promise((resolve, reject) => {
+  return runInGroup(options.bin, options.args, { cwd: options.cwd, env }, (child, group, forgetGroup) => new Promise((resolve, reject) => {
     // A process that ends without reading it all breaks the pipe: its exit code says what happened, not this error.
     child.stdin.on("error", () => {});
     child.stdin.end(options.stdin ?? "");
@@ -193,6 +193,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       // Wait for the process itself, not its stdio: a grandchild may keep the
       // pipes open after the CLI is gone. Then for the rest of its group.
       const cliGone = exited ? Promise.resolve() : new Promise<void>((done) => child.once("exit", () => done()));
+      forgetGroup();
       signalGroup(group, "SIGKILL");
       void cliGone
         .then(() => killGroup(group))
@@ -215,6 +216,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) return;
+      forgetGroup();
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
@@ -264,22 +266,29 @@ export async function killGroup(group: number | undefined): Promise<void> {
 const FORWARDED_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /**
- * Starts `bin` in its own process group and settles as `run` does; `run` must leave the group dead. A detached group
- * doesn't get the terminal's Ctrl-C, so until then, a termination signal reaching this process kills the group, then is
- * raised again with the listener gone so this process reacts as it would have. One caught in the event loop's last turn
- * before this settles can still be lost: Node drops it with the last listener.
+ * Starts `bin` in its own process group and settles as `run` does. A detached group doesn't get the terminal's Ctrl-C,
+ * so a termination signal reaching this process kills the group, then is raised again with the listener gone so this
+ * process reacts as it would have. One caught in the event loop's last turn before this settles can still be lost: Node
+ * drops it with the last listener.
+ *
+ * `run` must kill the group before it settles, also when it fails. It calls `forgetGroup` right before that kill, with
+ * nothing asynchronous in between: a signal is still raised again after that, but no longer kills the group, whose id
+ * the system can reuse once its processes are gone.
  */
 export async function runInGroup<T>(
   bin: string,
   args: ReadonlyArray<string>,
   options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
-  run: (child: ChildProcessWithoutNullStreams, group: number | undefined) => Promise<T>,
+  run: (child: ChildProcessWithoutNullStreams, group: number | undefined, forgetGroup: () => void) => Promise<T>,
 ): Promise<T> {
   let group: number | undefined;
   const listener = (signal: NodeJS.Signals): void => {
     signalGroup(group, "SIGKILL");
     stop();
     process.kill(process.pid, signal);
+  };
+  const forgetGroup = (): void => {
+    group = undefined;
   };
   const stop = (): void => {
     for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, listener);
@@ -289,10 +298,9 @@ export async function runInGroup<T>(
   try {
     const child = spawn(bin, [...args], { ...options, stdio: ["pipe", "pipe", "pipe"], detached: true });
     group = child.pid;
-    return await run(child, group);
+    return await run(child, group, forgetGroup);
   } finally {
-    // The group is dead, and its id can be reused.
-    group = undefined;
+    forgetGroup();
     // Node drops a signal it caught if the last listener goes before the event loop polls again. Only between two
     // setImmediate callbacks is there always a poll.
     await setImmediate();
