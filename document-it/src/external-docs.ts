@@ -9,6 +9,8 @@ import { promisify } from "node:util";
 import { spawnCapture } from "@leanish/agent-runtime/skill/spawn-capture";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
+import type { DocsVersion } from "./report.ts";
+
 const run = promisify(execFile);
 
 /** What GitHub shows as a wiki page. */
@@ -16,7 +18,7 @@ const PAGE_EXTENSIONS = new Set([
   ".md", ".mkd", ".mkdn", ".mdown", ".markdown", ".adoc", ".asc", ".asciidoc", ".creole", ".mediawiki", ".wiki", ".org", ".pod", ".rdoc", ".rst", ".rest", ".textile", ".txt",
 ]);
 const AGENT_INSTRUCTIONS = /^(claude(\.local)?|agents(\.override)?)\.md$/i;
-const MAX_PAGES = 500;
+export const MAX_PAGES = 500;
 const MAX_PAGE_BYTES = 1024 * 1024;
 const CLONE_TIMEOUT_MS = 5 * 60 * 1000;
 const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -29,6 +31,9 @@ export interface ExternalDocs {
   readonly pages: ReadonlyArray<string>;
   /** The pages that weren't copied, each with why. */
   readonly skipped: ReadonlyArray<string>;
+  readonly version: DocsVersion;
+  /** Where each page is published, when its path doesn't say so. */
+  readonly addresses?: ReadonlyMap<string, string>;
 }
 
 /** Copies the pages of the wiki that `git clone <url>` gets, for as long as `use` runs. One that can't be read, or has no pages, fails. */
@@ -76,7 +81,7 @@ async function copyWiki(name: string, url: string, parent: string): Promise<Exte
     else skipped.push(`${path}: ${reason}`);
   }
   if (pages.length === 0) throw new Error(withoutCredentials(`${url} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.join("; ")})`}`));
-  return { name, workingCopy: { projectId: name, path: directory, branch: "HEAD", headSha: headSha.trim() }, pages, skipped };
+  return { name, workingCopy: { projectId: name, path: directory, branch: "HEAD", headSha: headSha.trim() }, pages, skipped, version: { commit: headSha.trim() } };
 }
 
 function isPage(path: string): boolean {
@@ -97,7 +102,7 @@ function whyNotCopied(path: string, mode: string, size: number): string | undefi
 }
 
 // Synchronous, so that no write is under way when a signal has the directory removed.
-function copyPage(content: Buffer, target: string): string | undefined {
+export function copyPage(content: Buffer, target: string): string | undefined {
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(content);
   } catch {
@@ -121,7 +126,7 @@ function withoutCredentials(text: string): string {
 }
 
 /** A private directory that's gone when `use` settles, and also when a signal ends the process. */
-async function withTempDir<T>(use: (directory: string) => Promise<T>): Promise<T> {
+export async function withTempDir<T>(use: (directory: string) => Promise<T>): Promise<T> {
   let directory: string | undefined;
   let handling = false;
   const stop = (): void => {

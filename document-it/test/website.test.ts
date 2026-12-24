@@ -1,0 +1,162 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { createServer, request as httpRequest, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join } from "node:path";
+
+import { describe, expect, it, onTestFinished } from "vitest";
+
+import type { ExternalDocs } from "../src/external-docs.ts";
+import { isPublic, type Limits, lookupPublic, readHtml, withWebsite } from "../src/website.ts";
+
+const SITE = "https://widget.example";
+const page = (body: string) => ({ headers: { "content-type": "text/html; charset=utf-8" }, body });
+const redirect = (location: string) => ({ status: 302, headers: { location }, body: "" });
+
+interface Answer { readonly status?: number; readonly headers: Record<string, string>; readonly body: string | Buffer; readonly delayMs?: number }
+
+/** Serves `answers` as if they were at SITE, and copies the site. */
+async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/docs/`, ...limits }: Partial<Limits> & { url?: string } = {}) {
+  const requests: Array<{ path: string; headers: object }> = [];
+  const listener: RequestListener = (req, res) => {
+    requests.push({ path: req.url!, headers: req.headers });
+    const { status = 200, headers, body, delayMs = 0 } = answers[req.url!] ?? { status: 404, headers: {}, body: "" };
+    setTimeout(() => res.writeHead(status, headers).end(body), delayMs);
+  };
+  const server = createServer(listener).listen(0, "127.0.0.1");
+  await new Promise((done) => server.once("listening", done));
+  onTestFinished(() => void server.close());
+  const request = ((to: URL, { headers, signal }: { headers: object; signal: AbortSignal }, answer: () => void) =>
+    httpRequest({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path: to.pathname + to.search, headers: { ...headers }, signal }, answer)) as unknown as Limits["request"];
+  const read = (docs: ExternalDocs) => Promise.resolve({
+    docs,
+    files: Object.fromEntries((readdirSync(docs.workingCopy.path, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => {
+      const path = join(file.parentPath, file.name);
+      return [path.slice(docs.workingCopy.path.length + 1), readFileSync(path, "utf8")];
+    })),
+  });
+  return { ...(await withWebsite("widget-docs", url, read, { request, ...limits })), requests };
+}
+
+describe("withWebsite", () => {
+  it("copies every page that links lead to under the url, each once", async () => {
+    const { docs, files, requests } = await copy({
+      "/docs/": page('<nav><a href="setup.html#a">Setup</a><a href="/docs/setup.html?theme=dark">Setup</a></nav><main><h1>Widget</h1></main><a href="api/">API</a>'),
+      "/docs/setup.html": page('<h1>Setup</h1><a href="index.html">Home</a>'),
+      "/docs/api/": page("<h1>API</h1>"),
+    });
+    expect(files).toEqual({ "index.txt": "# Widget", "setup.html.txt": "# Setup\n\n[Home](index.html)", "api/index.txt": "# API" });
+    expect(docs.pages).toEqual(["index.txt", "setup.html.txt", "api/index.txt"]);
+    expect(docs.addresses?.get("api/index.txt")).toBe(`${SITE}/docs/api/`);
+    expect(docs.version).toMatchObject({ url: `${SITE}/docs/` });
+    expect(docs.skipped).toEqual([]);
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/setup.html", "/docs/api/"]);
+  });
+
+  it("sends nothing about the user, and no cookies back", async () => {
+    const { requests } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a>'), headers: { "content-type": "text/html", "set-cookie": "id=1" } }, "/docs/a": page("A") });
+    expect(Object.keys(requests[1]!.headers).toSorted()).toEqual(["accept", "connection", "host", "user-agent"]);
+    expect(requests[1]!.headers).toMatchObject({ "user-agent": "document-it" });
+  });
+
+  it("doesn't follow links out of the url", async () => {
+    const { requests } = await copy({ "/docs/": page('Hi <a href="/blog/">b</a><a href="/docs-old/">o</a><a href="../x">x</a><a href="%2e%2e/x">x</a><a href="http://widget.example/docs/a">h</a><a href="https://other.example/docs/">e</a><a href="mailto:a@example.com">m</a>') });
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/"]);
+  });
+
+  it("follows a redirect only to somewhere under the url", async () => {
+    const { docs, requests } = await copy({
+      "/docs/": page('Hi <a href="old">old</a><a href="login">login</a><a href="away">away</a><a href="loop">loop</a>'),
+      "/docs/old": redirect("/docs/new"),
+      "/docs/new": page("New"),
+      "/docs/login": redirect("/login"),
+      "/docs/away": redirect("https://169.254.169.254/latest/"),
+      "/docs/loop": redirect("loop"),
+    });
+    expect(docs.pages).toEqual(["index.txt", "new.txt"]);
+    expect(docs.skipped).toEqual([
+      `${SITE}/docs/login: it redirects to /login, outside the site's url`,
+      `${SITE}/docs/away: it redirects to https://169.254.169.254/latest/, outside the site's url`,
+      `${SITE}/docs/loop: more than 5 redirects`,
+    ]);
+    expect(requests.map(({ path }) => path)).not.toContain("/login");
+  });
+
+  it("says why a page couldn't be read, and leaves out what isn't one", async () => {
+    const { docs } = await copy({
+      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a>'),
+      "/docs/app": page('<div id="app"></div><script>render()</script>'),
+      "/docs/big": page("a".repeat(5 * 1024 * 1024 + 1)),
+      "/docs/latin": { headers: { "content-type": "text/html" }, body: Buffer.from("caf\xe9", "latin1") },
+      "/docs/logo.png": { headers: { "content-type": "image/png" }, body: "x" },
+    });
+    expect(docs.pages).toEqual(["index.txt"]);
+    expect(docs.skipped).toEqual([
+      `${SITE}/docs/gone: HTTP 404`,
+      `${SITE}/docs/app: it has no text; it may need JavaScript to show it`,
+      `${SITE}/docs/big: larger than 5 MiB`,
+      expect.stringMatching(/^https:\/\/widget\.example\/docs\/latin: .*utf-8/),
+    ]);
+  });
+
+  it.each([
+    ["pages", { pages: 1 }, "beyond the first 1 pages"],
+    ["time", { siteTimeoutMs: 600 }, "not reached in 0.01 minutes"],
+  ])("says how many links it left when it runs out of %s", async (_, limits, reason) => {
+    const { docs } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a><a href="b">b</a>'), delayMs: 700 } }, limits);
+    expect(docs.skipped).toEqual([`2 more links under ${SITE}/docs/: ${reason}`]);
+  });
+
+  it.each([
+    ["isn't there", {}, "HTTP 404"],
+    ["is elsewhere", { "/docs/": redirect("https://www.widget.example/docs/") }, "it redirects to https://www.widget.example/docs/, outside the site's url"],
+    ["isn't HTML", { "/docs/": { headers: { "content-type": "application/pdf" }, body: "x" } }, "not an HTML page"],
+  ])("fails when the site %s", async (_, answers, error) => {
+    await expect(copy(answers)).rejects.toThrow(error);
+  });
+
+  it("doesn't connect to an address that isn't public", async () => {
+    await expect(withWebsite("widget-docs", "https://localhost/", () => Promise.resolve())).rejects.toThrow("localhost isn't at a public address");
+  });
+});
+
+it.each(["8.8.8.8", "172.15.0.1", "172.32.0.1", "2606:4700::1111"])("takes %s as public", (address) => {
+  expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(true);
+});
+
+it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1"])("doesn't take %s as public", (address) => {
+  expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(false);
+});
+
+it("refuses a private address whether it's asked for one or for all", async () => {
+  for (const all of [true, false]) {
+    const err = await new Promise((done) => lookupPublic("localhost", { all }, done));
+    expect(err).toMatchObject({ message: "localhost isn't at a public address" });
+  }
+});
+
+describe("readHtml", () => {
+  const read = (html: string) => readHtml(html, new URL(`${SITE}/docs/`));
+
+  it("keeps the words, headings, lists and tables as they are, without the page's menus", () => {
+    const html = "<body><nav>Menu</nav><main><h2>Options <button>Copy</button></h2><p>Set <code>MAX_SIZE</code> to *.log</p><ul><li>a_b</li></ul><table><tr><th>Name</th><th>Default</th></tr><tr><td><code>port</code></td><td>80\n80</td></tr></table><script>x()</script></main><footer>Bye</footer></body>";
+    const { text } = read(html);
+    expect(text).toContain("## Options");
+    expect(text).toContain("Set `MAX_SIZE` to *.log");
+    expect(text).toContain("a_b");
+    expect(text).toMatch(/^Name \| Default \|$/m);
+    expect(text).toMatch(/^`port` \| 80 80 \|$/m);
+    expect(text).not.toMatch(/Menu|Copy|x\(\)|Bye/);
+  });
+
+  it.each([
+    ["with highlighting", '<div class="highlight"><pre><span>if</span> a:\n    b()\n</pre></div>'],
+    ["with a line break per line", "<pre><code><span>if a:<br></span><span>    b()<br></span></code></pre>"],
+    ["with line numbers in a table", "<table><tr><td><pre>1\n2</pre></td><td><pre>if a:\n    b()</pre></td></tr></table>"],
+  ])("keeps a code block %s", (_, html) => {
+    expect(read(html).text).toContain("```text\nif a:\n    b()\n```");
+  });
+
+  it("resolves links from the page's base", () => {
+    expect(read('<base href="/docs/v2/"><a href="a">a</a><a href="http://[">bad</a>').links.map(String)).toEqual([`${SITE}/docs/v2/a`]);
+  });
+});

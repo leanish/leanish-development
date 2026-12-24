@@ -26,9 +26,12 @@ export interface Audit {
   readonly findings: ReadonlyArray<Finding>;
 }
 
+/** Which version of the pages was read: a wiki has commits, a website only a date. */
+export type DocsVersion = { readonly commit: string } | { readonly url: string; readonly readAt: string };
+
 /** The audit of pages published outside the `projects` they describe. */
 export interface ExternalAudit extends Audit {
-  readonly docs: { readonly name: string; readonly commit: string };
+  readonly docs: { readonly name: string } & DocsVersion;
   readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
 }
 
@@ -38,12 +41,16 @@ export function markdownReport(name: string, audit: Audit | ExternalAudit): stri
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
-    ...("projects" in audit ? [`**Pages from:** ${inert(audit.docs.name)} (${shortCommit(audit.docs.commit)})`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
+    ...("projects" in audit ? [`**Pages from:** ${inert(audit.docs.name)} (${docsVersion(audit.docs)})`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
     ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
   ].join("\n\n") + "\n";
+}
+
+function docsVersion(version: DocsVersion): string {
+  return "commit" in version ? shortCommit(version.commit) : `${version.url}, read on ${version.readAt.slice(0, 10)}`;
 }
 
 function projectVersion({ name, branch, commit }: ExternalAudit["projects"][number]): string {
@@ -82,7 +89,7 @@ function inert(text: string): string {
   return withoutControls(text).replace(/\s+/g, " ").replace(/(?<!\\)(\\*)(!\[|<(?=[a-z/!]))/gi, "$1$1\\$2");
 }
 
-function fenced(text: string): string {
+export function fenced(text: string): string {
   const longestRun = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
   const fence = "`".repeat(longestRun + 1);
   return `${fence}text\n${withoutControls(text)}\n${fence}`;

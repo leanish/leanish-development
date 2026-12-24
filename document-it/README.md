@@ -17,7 +17,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | Option | What it does |
 | --- | --- |
 | `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
-| `--external <name>` | Audits [a wiki](#check-a-github-wiki) instead of a directory (experimental) |
+| `--external <name>` | Audits [a wiki](#check-a-github-wiki) or [a website](#check-a-website) instead of a directory (experimental) |
 | `--config <agent.yaml>` | With `--external`, where its configuration is. By default, `~/.config/leanish/document-it/agent.yaml` |
 | `--json` | Prints JSON instead of Markdown |
 | `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
@@ -36,7 +36,7 @@ node document-it/src/cli.ts ../widget > audit.md
 
 In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out. A doc comment counts as checked only once compared with its own code.
 
-It reads files, so a published site isn't checked, only its sources. A GitHub wiki is, if you set it up.
+In a directory it reads files, so it checks a site's sources, not the published site. If your site is built from a project you have, that's all you need. For documentation kept elsewhere, set up [a GitHub wiki](#check-a-github-wiki) or [a website](#check-a-website).
 
 ## Check a GitHub wiki
 
@@ -65,12 +65,32 @@ All four fields are required. `covers` lists your local checkouts of the project
 - **Some files aren't copied:** hidden ones, instructions for coding agents, links, pages over 1 MiB or not in UTF-8, and those beyond the first 500. The report lists the pages among them.
 - **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the wiki can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
 
+## Check a website
+
+**Experimental,** like the wiki. In the same file, with the same `covers`:
+
+```yaml
+externalDocs:
+  - name: widget-site
+    type: website
+    url: https://widget.example.com/docs/
+    covers:
+      - ~/dev/widget-server
+```
+
+It reads the page at `url`, and those it links to at or under that address, up to 500 pages or 5 minutes. A narrower `url` costs less and leaves out what you don't need, such as a blog, old versions or translations. The report gives each page's address and the date it was read.
+
+- **Public pages only.** It uses HTTPS, sends no credentials or cookies, and doesn't connect to private addresses.
+- **It reads text, not images.** A page that needs JavaScript to show its text goes to "Not checked", like any other it can't read, with the reason.
+- **It finds pages by their links,** ignoring what follows a `?`. It doesn't see a page that nothing links to, and doesn't read `robots.txt`.
+- **A page can try to mislead the agent,** as in a wiki.
+
 ## Good to know
 
 - **What matters most comes first.** Each finding says what it does to a reader: `unsafe` (following the docs exposes something or loses data), `breaks` (it fails or does nothing), `misleads` or `detail`. Within each, the surest go first.
 - **It's a model's opinion,** the order included. Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **The agent can only read** the audited directory or, with `--external`, the wiki's pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
+- **The agent can only read** the audited directory or, with `--external`, the published pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An agent that takes over 30 minutes is stopped.**

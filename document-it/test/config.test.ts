@@ -9,6 +9,18 @@ it("is read from the user's configuration directory", () => {
   expect(defaultConfigPath("/home/me")).toBe("/home/me/.config/leanish/document-it/agent.yaml");
 });
 
+describe("a website", () => {
+  const site = (url: string) => parse({ externalDocs: [{ ...SOURCE, type: "website", url }] });
+
+  it.each(["https://widget.example", "https://widget.example/docs/", "https://widget.example:8443/docs"])("can be at %s", (url) => {
+    expect(site(url)).toEqual([{ ...SOURCE, type: "website", url }]);
+  });
+
+  it.each(["http://widget.example/", "https://me:token@widget.example/", "https://widget.example/?v=1", "https://widget.example/#a", "https://127.0.0.1/", "https://0x7f.1/", "https://[::1]/", "widget.example"])("can't be at %s", (url) => {
+    expect(() => site(url)).toThrow("url must be like https://docs.example.com/guide/");
+  });
+});
+
 describe("parseExternalDocs", () => {
   it("reads each source, with its checkouts as absolute paths", () => {
     const text = `
@@ -39,7 +51,7 @@ externalDocs:
   });
 
   it.each([
-    [{ type: "gitlab-wiki" }, 'type must be github-wiki; got "gitlab-wiki"'],
+    [{ type: "gitlab-wiki" }, 'type must be github-wiki or website; got "gitlab-wiki"'],
     [{ branch: "main" }, "unknown field(s): branch"],
     [{ name: undefined }, "name must be a non-empty string"],
     [{ name: " " }, "name must be a non-empty string"],

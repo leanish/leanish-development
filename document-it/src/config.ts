@@ -4,19 +4,24 @@
  * unknown ones fail, so a typo can't leave documentation unchecked.
  */
 import { homedir } from "node:os";
+import { isIP } from "node:net";
 import { isAbsolute, join, resolve } from "node:path";
 
 import { parse } from "yaml";
 
 export interface ExternalDocsSource {
   readonly name: string;
-  readonly type: "github-wiki";
+  readonly type: keyof typeof TYPES;
   readonly url: string;
   /** Absolute paths. */
   readonly covers: ReadonlyArray<string>;
 }
 
-const WIKI_URL = /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/wiki$/;
+/** Each type of source, with what its `url` must be. */
+const TYPES = {
+  "github-wiki": { isUrl: (url: string) => /^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/wiki$/.test(url), expected: "like https://github.com/owner/repo/wiki" },
+  website: { isUrl: isSiteUrl, expected: "like https://docs.example.com/guide/, with a name and without credentials, ? or #" },
+};
 
 export function defaultConfigPath(home = homedir()): string {
   return join(home, ".config", "leanish", "document-it", "agent.yaml");
@@ -40,16 +45,28 @@ export function parseExternalDocs(text: string, where: string, home = homedir())
 function source(value: unknown, where: string, home: string): ExternalDocsSource {
   // Before the fields, which depend on the type.
   const type = typeof value === "object" && value !== null && "type" in value ? value.type : undefined;
-  if (type !== "github-wiki") throw new Error(`${where}: type must be github-wiki; got ${JSON.stringify(type)}`);
+  if (!isType(type)) throw new Error(`${where}: type must be ${Object.keys(TYPES).join(" or ")}; got ${JSON.stringify(type)}`);
   const fields = object(value, where, ["name", "type", "url", "covers"]);
   const url = string(fields["url"], `${where}: url`);
-  if (!WIKI_URL.test(url)) throw new Error(`${where}: url must be like https://github.com/owner/repo/wiki`);
+  const { isUrl, expected } = TYPES[type];
+  if (!isUrl(url)) throw new Error(`${where}: url must be ${expected}`);
   return {
     name: string(fields["name"], `${where}: name`),
     type,
     url,
     covers: list(fields["covers"], `${where}: covers`).map((path, i) => absolute(string(path, `${where}: covers[${i}]`), `${where}: covers[${i}]`, home)),
   };
+}
+
+function isType(value: unknown): value is keyof typeof TYPES {
+  return typeof value === "string" && Object.hasOwn(TYPES, value);
+}
+
+function isSiteUrl(text: string): boolean {
+  if (!URL.canParse(text)) return false;
+  const { protocol, hostname, username, password } = new URL(text);
+  // An address in place of a name wouldn't go through the check that it's public.
+  return protocol === "https:" && username === "" && password === "" && !/[?#]/.test(text) && isIP(hostname.replace(/^\[|\]$/g, "")) === 0;
 }
 
 function absolute(path: string, where: string, home: string): string {

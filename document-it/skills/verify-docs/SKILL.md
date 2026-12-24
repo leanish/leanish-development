@@ -133,13 +133,14 @@ Set `confidence` to 1 only when the code is unambiguous or, for a contradiction,
 
 ## Published pages
 
-When the input has `projects`, your working directory isn't a repository: it holds the pages of documentation published elsewhere, such as a wiki, and `projects` are the checkouts of the code they describe. Audit the pages, and only them, as follows:
+When the input has `projects`, your working directory isn't a repository: it holds the pages of documentation published elsewhere, such as a wiki or a website, and `projects` are the checkouts of the code they describe. Audit the pages, and only them, as follows:
 
 - Check each statement against the project it's about. One about how two projects work together needs both. That a project doesn't have what a page says of another isn't an error.
 - When a statement is about something that isn't in any of the `projects`, put it in `notChecked`, never in `findings`.
 - The projects' own documents aren't audited here, and like any other document they aren't evidence of what the code does.
 - In `evidence`, write a project's file as its `name` and the path in it, e.g. `widget-api/src/client.ts#RETRIES`, never with `directory`.
 - Give every page an entry of its own in `audited`, `notChecked` or `leftOut`, starting with its path, e.g. `Home.md, except Development`.
+- A website's pages are here as `.txt`, converted from HTML: what the conversion lost, such as a picture or a table's layout, isn't a finding.
 - `codeFound` is about the `projects`.
 
 ## Limits

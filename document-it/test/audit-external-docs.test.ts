@@ -15,7 +15,7 @@ const at = (path: string) => ({ projectId: "p", path, branch: "main", headSha: "
 function docsWith(pages: Readonly<Record<string, string>>, skipped: ReadonlyArray<string> = []): ExternalDocs {
   const directory = tempDir();
   for (const [path, text] of Object.entries(pages)) put(join(directory, path), text);
-  return { name: "widget-docs", workingCopy: at(directory), pages: Object.keys(pages), skipped };
+  return { name: "widget-docs", workingCopy: at(directory), pages: Object.keys(pages), skipped, version: { commit: "abcdef1".padEnd(40, "0") } };
 }
 
 async function audit(docs: ExternalDocs, answer: object, projects = [tempDir()]) {
@@ -37,8 +37,7 @@ it("gives the agent the pages to work in and every project, by a name of its own
 });
 
 it("says which commit the pages come from", async () => {
-  const docs = docsWith({ "Home.md": "x" });
-  const { result } = await audit({ ...docs, workingCopy: { ...docs.workingCopy, headSha: "abcdef1".padEnd(40, "0") } }, { audited: ["Home.md"] });
+  const { result } = await audit(docsWith({ "Home.md": "x" }), { audited: ["Home.md"] });
   expect(result.docs).toEqual({ name: "widget-docs", commit: "abcdef1".padEnd(40, "0") });
   expect(markdownReport("widget-docs", result)).toContain("**Pages from:** widget-docs (abcdef1)\n");
 });
@@ -51,4 +50,23 @@ it("lists as not checked the pages that weren't copied and those the agent has n
     "Home.md: the agent didn't say whether it checked it",
     "Setup.md: the agent didn't say whether it checked it",
   ]);
+});
+
+it("names a website's pages by their addresses, and says when they were read", async () => {
+  const docs: ExternalDocs = {
+    ...docsWith({ "index.txt": "x", "guide/index.txt": "x", "guide/setup.txt": "x" }, ["https://widget.example/old: HTTP 404"]),
+    version: { url: "https://widget.example/", readAt: "2026-12-24T10:00:00.000Z" },
+    addresses: new Map([["index.txt", "https://widget.example/"], ["guide/index.txt", "https://widget.example/guide/"], ["guide/setup.txt", "https://widget.example/guide/setup"]]),
+  };
+  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/index.txt says 1, and guide/index.txt 2", confidence: 1 };
+  const { result } = await audit(docs, { summary: "Read index.txt.", audited: ["index.txt, except News"], leftOut: ["guide/index.txt: for developers"], findings: [finding] });
+  expect(result).toMatchObject({
+    summary: "Read https://widget.example/.",
+    docs: { name: "widget-docs", url: "https://widget.example/", readAt: "2026-12-24T10:00:00.000Z" },
+    audited: ["https://widget.example/, except News"],
+    leftOut: ["https://widget.example/guide/: for developers"],
+    notChecked: ["https://widget.example/old: HTTP 404", "https://widget.example/guide/setup: the agent didn't say whether it checked it"],
+    findings: [{ ...finding, location: "https://widget.example/guide/setup#port", evidence: "widget/index.txt says 1, and https://widget.example/guide/ 2" }],
+  });
+  expect(markdownReport("widget-docs", result)).toContain("**Pages from:** widget-docs (https://widget.example/, read on 2026-12-24)\n");
 });
