@@ -305,7 +305,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package.
+**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when no other version fixes](#--rule-security).
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 
@@ -347,7 +347,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ## Picking a fix: `candidates`
 
-`supply-chain candidates --rule security|bump [--head <rev> | --head worktree] [--head-gradle <file>] [--repo <dir>] [--out <file>]` prints, as JSON, where secure-it and bump-it move versions. It shares the gate's code, so what it picks is what the gate accepts.
+`supply-chain candidates --rule security|bump [--head <rev> | --head worktree] [--head-gradle <file>] [--repo <dir>] [--out <file>]` prints, as JSON, where secure-it and bump-it move versions. It shares the gate's rules; `compare` still judges the resulting change as a whole.
 
 ### `--rule security`
 
@@ -361,6 +361,10 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
+- **An excepted version is the last resort.** When no version gives a fix, the same choice runs again, accepting versions whose added advisories are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
+  - The exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths.
+  - It never excuses malware, or an advisory the move has to fix. An advisory of a carrier's own that only an excepted version fixes stays `unfixable`.
+  - The age rules ignore these exceptions: a young version chosen this way waits, and so do the young dependencies it requires. A `releaseAge` exception can take it early, except when it fixes only bundled copies.
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
 - **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
 - **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails.
