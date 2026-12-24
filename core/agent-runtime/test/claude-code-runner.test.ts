@@ -342,7 +342,11 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
       [init(), result("", { subtype: "error_during_execution", is_error: true, errors: ["You've hit your limit · resets 5pm"] })],
       { exitCode: 1 },
     );
-    await expect(new ClaudeCodeRunner({ confinement: "sandbox", bin: limited.bin }).run(call())).rejects.toThrowError(/exited with code 1.*the CLI reported: You've hit your limit · resets 5pm/s);
+    await expect(new ClaudeCodeRunner({ confinement: "sandbox", bin: limited.bin }).run(call())).rejects.toMatchObject({
+      name: "CodingAgentExitError",
+      reason: "You've hit your limit · resets 5pm",
+      message: expect.stringMatching(/^ClaudeCodeRunner: the CLI reported: You've hit your limit · resets 5pm; .*exited with code 1/s),
+    });
   });
 
   it("keeps the sandbox proxy's credentials out of the answer and of failures", async () => {

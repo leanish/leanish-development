@@ -7,6 +7,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { performance } from "node:perf_hooks";
 
+import { CodingAgentExitError } from "../errors.ts";
 import { deliverSkillUsage, type SkillUsage, ZERO_TOKENS } from "../usage/skill-usage.ts";
 import { ClaudeStreamCollector } from "./claude-code-stream.ts";
 import { githubToolsEnv } from "./codex-command-env.ts";
@@ -268,9 +269,11 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
         // The CLI reports why a run failed (a plan limit, an execution error) in its result event on stdout, which a
         // failed process's message (its stderr tail) doesn't carry.
         // Scrubbed before it's cut short: a cut could split a credential the scrub would no longer recognise.
-        const reason = scrubProxyCredentials(collector.answer?.text ?? "");
-        const detail = reason === "" ? "" : `; the CLI reported: ${reason.slice(-2000)}`;
-        throw new Error(`${scrubProxyCredentials((err as Error).message)}${detail}`);
+        const reported = scrubProxyCredentials(collector.answer?.text ?? "").slice(-2000);
+        const failure = scrubProxyCredentials((err as Error).message);
+        const message = reported === "" ? failure : `ClaudeCodeRunner: the CLI reported: ${reported}; ${failure}`;
+        if (err instanceof CodingAgentExitError) throw new CodingAgentExitError(message, reported === "" ? scrubProxyCredentials(err.reason) : reported);
+        throw new Error(message);
       }
       const answer = collector.answer;
       if (answer === undefined) throw new Error("ClaudeCodeRunner: the CLI ended without a result event");

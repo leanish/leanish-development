@@ -159,6 +159,7 @@ function harness(options: { prs?: GitHubPullRequest[]; fixes?: SecurityFix[]; ob
       agentCalls.push(call);
       return options.answer ?? APPLIED;
     }) as ToolRunContext["agent"],
+    agentFailure: () => undefined,
   };
   const deps: SecureItDeps = {
     publicationParent: async (_wc, prepared) => prepared,
@@ -987,6 +988,20 @@ describe("secure-it run", () => {
       const body = issuesOf(h).issues.get(1)!.body;
       expect(body).toContain("**Taken early.**");
       expect(body).not.toContain("Taking it early");
+    });
+
+    it("doesn't spend a take-early label once the agent has failed in the run", async () => {
+      const h = harness({ fixes: [young] });
+      await flow(h).run(h.context);
+      issuesOf(h).permissions.set("owner", "admin");
+      issuesOf(h).comment(1, "owner", "take-early: the dev server is exposed on our staging host");
+      issuesOf(h).label(1, "owner", "take-early");
+      expect(await flow(h).run({ ...h.context, agentFailure: () => "spend cap reached" })).toMatchObject({
+        outcome: "deferred", reason: "the coding agent already failed in this run (spend cap reached)",
+      });
+      expect(h.agentCalls).toEqual([]);
+      expect(recordOf(issuesOf(h).issues.get(1)!.body, SEAL)!.attempts).toEqual([]);
+      expect(await flow(h).run(h.context)).toMatchObject({ outcome: "published" });
     });
 
     it("takes a decision early only on the base branch whose issue has the label", async () => {
