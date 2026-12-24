@@ -59,6 +59,17 @@ def moduleCoordinates = { group, name, String where ->
     [group: group, name: name]
 }
 
+// Whether a repository refused the download for too many requests. Only a cause's message says it: Gradle's exception for
+// it isn't public API.
+def isRateLimited = { Throwable failure ->
+    def seen = []
+    for (def cause = failure; cause != null && !seen.any { it.is(cause) }; cause = cause.cause) {
+        if (cause.message?.contains("Received status code 429 ")) return true
+        seen << cause
+    }
+    false
+}
+
 def resolveEntry = { configuration, String id, String kind ->
     def entry = [id: id, kind: kind, resolved: [], unresolved: [], declared: [], constraints: [], strictConstraints: [], edges: [], error: null]
     try {
@@ -70,7 +81,8 @@ def resolveEntry = { configuration, String id, String kind ->
         }
         result.allDependencies.each { dependency ->
             if (dependency instanceof UnresolvedDependencyResult) {
-                entry.unresolved << [requested: dependency.requested.displayName, failure: dependency.failure.message]
+                entry.unresolved << [requested: dependency.requested.displayName, failure: dependency.failure.message] +
+                    (isRateLimited(dependency.failure) ? [rateLimited: true] : [:])
             } else if (dependency instanceof ResolvedDependencyResult) {
                 // Who brought what: secure-it looks for a declared dependency whose newer version brings a fix.
                 entry.edges << [from: componentKey(dependency.from.id), to: componentKey(dependency.selected.id), constraint: dependency.constraint]

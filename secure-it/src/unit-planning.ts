@@ -1,11 +1,15 @@
 /** From the gate's candidates to the units a run or a review works on, and each one's plan. */
+import { dirname, join } from "node:path";
+
 import { ActionsGitHub } from "@leanish/gate/actions-github";
 import { type SecurityCandidates, type SecurityFix, withProblem } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
 import { type GateEnvironment, readSettings } from "@leanish/gate/gate";
 import { type GradleInventory, gradleLocation, pinnedAmong, strictPinNote, strictPins } from "@leanish/gate/gradle";
 import { gradleSourceIndex } from "@leanish/gate/gradle-sources";
+import type { Tree } from "@leanish/gate/tree";
 import { type GradleInventories, lockfilesOf } from "@leanish/tool-runtime/inventories";
+import { type RepositoryOverrides, repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
 import { withGradleParents } from "./gradle-parents.ts";
 import { withParents } from "./npm-parents.ts";
@@ -36,13 +40,14 @@ export async function withParentsPlanned(found: SecurityCandidates, base: PlanBa
  */
 async function parentsFirst(fixes: ReadonlyArray<SecurityFix>, base: PlanBase, env: GateEnvironment, inventories: GradleInventories): Promise<FixWork[]> {
   const lockfiles = await lockfilesOf(base.tree);
+  const overrides = await overridesOf(base.tree, lockfiles);
   const { config, exceptions } = await readSettings(base.tree);
-  let work = await withParents(withStrictPinsBlocked(fixes, base.gradle), { lockfiles, env, config, exceptions });
+  let work = await withParents(withStrictPinsBlocked(fixes, base.gradle), { lockfiles, overrides, env, config, exceptions });
   if (base.gradle !== undefined) {
     const sources = await gradleSourceIndex(base.tree);
     work = await withGradleParents(work, { base: base.tree, gradle: base.gradle, named: sources.named, inventories, env, config });
   }
-  return withUnsupportedCarriers(work, lockfiles);
+  return withUnsupportedCarriers(work, lockfiles, overrides);
 }
 
 /**
@@ -133,10 +138,26 @@ export async function withRequiredYoung(execution: Execution, units: ReadonlyArr
   return { units: [...units.filter((unit) => unit !== aged && !held.includes(unit)), ...rest, ...joined], failures: new Map() };
 }
 
+/** The overrides of the `package.json` beside each lockfile. */
+async function overridesOf(tree: Tree, lockfiles: ReadonlyMap<string, unknown>): Promise<Map<string, RepositoryOverrides>> {
+  const overrides = new Map<string, RepositoryOverrides>();
+  for (const lockfile of lockfiles.keys()) {
+    const path = join(dirname(lockfile), "package.json");
+    const text = await tree.read(path);
+    if (text === undefined) continue;
+    try {
+      overrides.set(lockfile, repositoryOverrides(JSON.parse(text)));
+    } catch (err) {
+      throw new Error(`${path}: ${(err as Error).message}`);
+    }
+  }
+  return overrides;
+}
+
 export async function planUnit(execution: Execution, unit: SecurityUnit, base: PlanBase): Promise<ChangePlan> {
   const actions = new ActionsGitHub(execution.env.fetch, execution.env.githubToken);
   const sources = base.gradle === undefined ? undefined : await gradleSourceIndex(base.tree);
   const lockfiles = await lockfilesOf(base.tree);
-  const plan = await planFor(unit.work, { lockfiles, gradle: base.gradle, named: sources?.named, tagCommit: (action, tag) => actions.tagCommit(action, tag) }, unit);
+  const plan = await planFor(unit.work, { lockfiles, overrides: await overridesOf(base.tree, lockfiles), gradle: base.gradle, named: sources?.named, tagCommit: (action, tag) => actions.tagCommit(action, tag) }, unit);
   return execution.deps.requiredNpm(base.tree, plan, execution.env);
 }

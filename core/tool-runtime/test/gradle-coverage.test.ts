@@ -4,12 +4,14 @@
  * own distribution) over a build that puts dependencies everywhere they can
  * hide. Needs a JDK; runs when SUPPLY_CHAIN_GRADLE_TESTS=1.
  *
- * Then the reference init script on another build: a plan applied by Gradle moves declarations in place, keeping a
+ * Then a repository that limits requests, and the reference init script on another build: a plan applied by Gradle moves declarations in place, keeping a
  * strict version strict, reaches the buildscript classpath, adds floors next to a configuration's defaults, and marks a
- * moved declaration wherever it's inherited (what the tools then check the plan lists). Both suites live in this one
+ * moved declaration wherever it's inherited (what the tools then check the plan lists). The suites live in this one
  * file so their Gradle runs never overlap (vitest runs files in parallel).
  */
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -533,4 +535,34 @@ dependencies {
     const plain = (location: string) => inventory.builds[0]!.configurations.find((configuration) => configuration.id === location)!.declared.filter((declared) => declared.name === "plain");
     for (const location of [":runtimeClasspath", ":compileClasspath"]) expect(plain(location)).toEqual([{ group: "fixture", name: "plain", version: "2.0", reason: undefined, moved: true }]);
   }, 600_000);
+});
+
+describe.skipIf(process.env["SUPPLY_CHAIN_GRADLE_TESTS"] !== "1")("Gradle against a repository that limits requests", () => {
+  it("tells what it answered 429 for apart from what it doesn't have", { timeout: 300_000 }, async () => {
+    const root = await mkdtemp(join(tmpdir(), "supply-chain-gradle-429-"));
+    const server = createServer((request, response) => {
+      response.statusCode = request.url!.includes("/limited/") ? 429 : 404;
+      response.end();
+    });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+    try {
+      await cp(WRAPPER, root, { recursive: true });
+      await writeFile(join(root, "settings.gradle.kts"), 'rootProject.name = "limited"\n');
+      await writeFile(join(root, "build.gradle.kts"), `plugins { java }
+repositories { maven { url = uri("http://127.0.0.1:${(server.address() as AddressInfo).port}/"); isAllowInsecureProtocol = true } }
+dependencies {
+  implementation("fixture:limited:1.0")
+  implementation("fixture:gone:1.0")
+}
+`);
+      const inventory = await runGradleInventory(root, ["."], "worktree", runProcess);
+      const classpath = inventory.builds[0]!.configurations.find((entry) => entry.id === ":runtimeClasspath")!;
+      expect(classpath.unresolved.map((entry) => [entry.requested, entry.rateLimited])).toEqual([["fixture:limited:1.0", true], ["fixture:gone:1.0", undefined]]);
+      const parsed = parseGradleInventory(JSON.parse(JSON.stringify(inventory)), "worktree", ["."]);
+      expect(gradleResolutionProblems(parsed, []).filter((problem) => problem.includes("429"))).toEqual([expect.stringContaining("couldn't resolve fixture:limited:1.0, because")]);
+    } finally {
+      await new Promise((resolve) => { server.close(resolve); });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

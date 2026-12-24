@@ -18,7 +18,7 @@ import { pinnedManifests, type Pin } from "@leanish/tool-runtime/npm-pins";
 import { runSandboxed } from "@leanish/tool-runtime/sandboxed";
 
 import type { PlannedRequirement } from "./npm-required-plan.ts";
-import { type ChangePlan, lockfileOf, type PlannedMove } from "./plan.ts";
+import { type ChangePlan, lockfileOf, type PlannedMove, satisfies } from "./plan.ts";
 
 type NpmCommand = (cwd: string, args: ReadonlyArray<string>) => Promise<{ code: number; stdout: string; stderr: string }>;
 type Manifest = Record<string, unknown>;
@@ -168,6 +168,7 @@ function planDeclarations(graph: NpmGraph, moves: ReadonlyArray<PlannedMove>, lo
 }
 
 function planOverrides(graph: NpmGraph, plannedTargets: ReadonlyMap<string, PlannedMove>, texts: Map<string, string>, root: string, floorsText: string | undefined, now: Date): string | undefined {
+  const original = repositoryOverrides(JSON.parse(texts.get("")!));
   for (const [key, move] of plannedTargets) {
     if (move.mechanism !== "npm-override") continue;
     const copy = graph.copies().find((copy) => copy.path === key);
@@ -177,7 +178,9 @@ function planOverrides(graph: NpmGraph, plannedTargets: ReadonlyMap<string, Plan
     const overrides = (manifest["overrides"] ??= {}) as Record<string, unknown>;
     const cut = key.lastIndexOf("/node_modules/");
     const parent = cut === -1 ? undefined : graph.nameAt(key.slice(0, cut));
-    const selector = parent === undefined ? [copy.installedAs] : [parent, copy.installedAs];
+    // The root's own override already holds every copy: raising it is enough, and a scoped rule would leave it behind.
+    const held = original.rangeFor(copy.installedAs);
+    const selector = parent === undefined || held !== undefined && !satisfies(move.to, held) ? [copy.installedAs] : [parent, copy.installedAs];
     let rule = overrides;
     for (const segment of selector.slice(0, -1)) {
       const current = rule[segment];

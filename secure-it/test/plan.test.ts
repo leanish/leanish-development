@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { GradleInventory } from "@leanish/gate/gradle";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
 import { planOf } from "../src/plan-block.ts";
 import { coupledWork, youngUnits, planFor, satisfies, selectWork, splitByAge, withUnsupportedCarriers } from "../src/plan.ts";
@@ -173,6 +174,24 @@ describe("planFor", () => {
     expect(plan.topic).toBe("vite-major");
   });
 
+  it("raises a root override that excludes a target every parent range allows, and leaves one that admits it", async () => {
+    const lock = {
+      packages: {
+        "": { name: "app", devDependencies: { eslint: "^10.0.0" } },
+        "node_modules/eslint": { version: "10.0.0", dependencies: { minimatch: "^11.0.5" } },
+        "node_modules/minimatch": { version: "11.0.2" },
+      },
+    };
+    const mechanism = async (path: string, overrides: Record<string, unknown>) => (await planFor(
+      [fix({ name: "minimatch", from: "11.0.2", locations: [path.replace("package-lock.json", "node_modules/minimatch")], to: { version: "11.0.14", line: "11", aged: true, major: false, blockers: [] } })],
+      { named: undefined, lockfiles: new Map([[path, lock]]), overrides: new Map([[path, repositoryOverrides({ overrides })]]), gradle: undefined, tagCommit: NO_TAGS },
+    )).moves[0]?.mechanism;
+    expect(await mechanism("package-lock.json", { minimatch: "11.0.2" })).toBe("npm-override");
+    expect(await mechanism("tools/package-lock.json", { minimatch: "11.0.2" })).toBe("npm-override");
+    expect(await mechanism("package-lock.json", { minimatch: "^11.0.2" })).toBe("npm-lock");
+    expect(await mechanism("package-lock.json", { other: "1.0.0" })).toBe("npm-lock");
+  });
+
   it("reads a nested lockfile's locations against that lockfile, and resolves copies the way Node does", async () => {
     const root = { packages: { "": { name: "app" } } };
     const nested = {
@@ -257,6 +276,10 @@ describe("planFor", () => {
         "carrier@2.0.0 would need an npm override at node_modules/carrier, which secure-it doesn't do for a carrier",
       ]);
       expect(withUnsupportedCarriers([carrierFix("1.1.0")], lockfiles("^1.0.0", false))[0]!.to!.blockers).toEqual([]);
+      const held = new Map([["package-lock.json", repositoryOverrides({ overrides: { carrier: "1.0.0" } })]]);
+      expect(withUnsupportedCarriers([carrierFix("1.1.0")], lockfiles("^1.0.0", false), held)[0]!.to!.blockers).toEqual([
+        "carrier@1.1.0 would need an npm override at node_modules/carrier, which secure-it doesn't do for a carrier",
+      ]);
     });
   });
 

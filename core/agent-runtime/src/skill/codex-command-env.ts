@@ -1,4 +1,5 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-command-env.ts at c6282df; see PROVENANCE.md.
+// Local changes: the commands' HOME is set by value.
 import { chmod, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -26,6 +27,8 @@ export function commandEnvArgs(cliEnv: Readonly<Record<string, string | undefine
     "shell_environment_policy.ignore_default_excludes=true",
     "-c",
     `shell_environment_policy.include_only=${JSON.stringify(names)}`,
+    // By value: the CLI's own HOME is an empty directory (see `codex-runner.ts`), which its commands would inherit.
+    ...(cliEnv["HOME"] === undefined ? [] : ["-c", `shell_environment_policy.set.HOME=${JSON.stringify(cliEnv["HOME"])}`]),
   ];
 }
 

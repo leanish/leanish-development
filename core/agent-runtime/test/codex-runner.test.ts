@@ -44,6 +44,8 @@ async function makeFakeBin(recordFile: string): Promise<string> {
 [ "$1" = app-server ] && exit 1
 {
   echo "CODEX_HOME=$CODEX_HOME"
+  echo "HOME=$HOME"
+  echo "HOME_ENTRIES=$(ls -A "$HOME" | wc -l | tr -d ' ')"
   echo "ARGS=$*"
   echo "STDIN=$(cat)"
 } > "${recordFile}"
@@ -82,7 +84,7 @@ describe("CodexRunner (against a stub binary)", () => {
     expect(codexHome).toMatch(/agent-runtime-skill-/);
     // The canonical suppression flags appear in argv.
     expect(record).toMatch(
-      /ARGS=exec --ignore-user-config -c project_doc_max_bytes=0 -c allow_login_shell=false -c features.shell_snapshot=false /,
+      /ARGS=exec --ignore-user-config -c project_doc_max_bytes=0 -c allow_login_shell=false -c features.shell_snapshot=false -c skills.bundled.enabled=false /,
     );
   });
 
@@ -104,6 +106,16 @@ describe("CodexRunner (against a stub binary)", () => {
         `<skill>\n<name>ask</name>\n<path>${codexHome}/skills/ask/SKILL.md</path>\n${ASK_FILE.trim()}\n</skill>\n\n` +
         `The skill's input:\n\nquestion: What does X do?\n`,
     );
+  });
+
+  it("keeps the developer's skills out: an empty HOME for the CLI, the real one for its commands", async () => {
+    const recordFile = join(await mkdtemp(join(tmpdir(), "codex-record-")), "record.txt");
+    const runner = new CodexRunner({ bin: await makeFakeBin(recordFile), env: { HOME: "/Users/dev" } });
+    await runner.run({ entrypoint: askSkill, supportSkills: [], renderedArguments: "x: 1", workingCopies: [] });
+    const record = await readFile(recordFile, "utf8");
+    const codexHome = /CODEX_HOME=(.+)/.exec(record)?.[1] ?? "";
+    expect(record).toContain(`\nHOME=${codexHome}/home\nHOME_ENTRIES=0\n`);
+    expect(record).toContain('-c shell_environment_policy.set.HOME="/Users/dev"');
   });
 
   it("starts Codex with an input larger than the system's argument limit", async () => {
@@ -305,7 +317,7 @@ echo '{"answer": "too late"}'
   it("propagates non-zero exit codes as errors with stderr tail", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agent-runtime-failing-codex-"));
     const failingBin = join(dir, "codex");
-    await writeFile(failingBin, `#!/bin/sh\necho "codex boom" >&2\nexit 9\n`);
+    await writeFile(failingBin, `#!/bin/sh\nprintf 'the echoed prompt\ncodex boom\n\n' >&2\nexit 9\n`);
     await chmod(failingBin, 0o755);
 
     const runner = new CodexRunner({ bin: failingBin });
@@ -316,6 +328,10 @@ echo '{"answer": "too late"}'
         renderedArguments: "x: 1",
         workingCopies: [],
       }),
-    ).rejects.toThrowError(/exited with code 9.*codex boom/);
+    ).rejects.toMatchObject({
+      name: "CodingAgentExitError",
+      reason: "codex boom",
+      message: expect.stringMatching(/exited with code 9: codex boom; stderr tail: the echoed prompt/),
+    });
   });
 });
