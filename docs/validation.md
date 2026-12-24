@@ -43,12 +43,12 @@ that repository's still-needed floor.
 ## Real runs on the fixture repositories — 2026-10-12
 
 supply-chain v0.4.2 ran for real on the owner's fixture repositories, private test inputs kept out of regular
-passes. Heads, costs and details are in each one's `VALIDATION.md`:
-[gradle](https://github.com/leanish/supply-chain_TEST_gradle/blob/110e520803742822c1c4f9b4b2ea6410efb06fb2/VALIDATION.md),
-[npm-actions](https://github.com/leanish/supply-chain_TEST_npm-actions/blob/3a09768e543b9c70368de9ca516993a23ee57c22/VALIDATION.md),
-[npm-bundles](https://github.com/leanish/supply-chain_TEST_npm-bundles/blob/5122187b9d32f3a61768af6d66420734fc78bcd2/VALIDATION.md),
-[conventions](https://github.com/leanish/supply-chain_TEST_conventions/blob/b60b307d9986581ab0a54a409e20ded1b72f5a24/VALIDATION.md) and
-[bump-it-wrapper](https://github.com/leanish/supply-chain_TEST_bump-it-wrapper/blob/cb6f58daf686ed2a9ccef956f8b4f73b59bc89e0/VALIDATION.md).
+passes. Heads, costs and details were recorded in each one's `VALIDATION.md`:
+gradle,
+npm-actions,
+npm-bundles,
+conventions and
+bump-it-wrapper.
 
 - **Majors that need code.** secure-it adapted code while building a security major
   (gradle case 12: SnakeYAML 1.33 → 2.0) and during review after a later break (case 17).
@@ -66,7 +66,7 @@ passes. Heads, costs and details are in each one's `VALIDATION.md`:
 ## Strict pins on a new fixture — 2026-10-13
 
 The `strictly(...)` handling ran for real, from its branch, on
-[supply-chain_TEST_strict](https://github.com/leanish/supply-chain_TEST_strict/blob/c934362d1b6338ca4aa7b84ac265cd7dc6cf41a7/VALIDATION.md), whose
+supply-chain_TEST_strict, whose
 `EXPECTED.md` lists nine cases (strict declarations, a strict constraint, a strict pin in one configuration only, a
 strict vulnerable version, a strict parent, a strict security floor, and an inactive strict branch).
 
@@ -83,9 +83,9 @@ strict vulnerable version, a strict parent, a strict security floor, and an inac
 ## Claude Code as the agent — 2026-10-14
 
 Both tools ran with `codingAgent: claude-code` (`claude-haiku-5-5`, effort `high`) on
-[supply-chain_TEST_strict](https://github.com/leanish/supply-chain_TEST_strict), from the branch that adds it.
+supply-chain_TEST_strict, from the branch that adds it.
 
-- **bump-it** published the routine ([#4](https://github.com/leanish/supply-chain_TEST_strict/pull/4)): the plain
+- **bump-it** published the routine (#4): the plain
   declarations and the wrapper moved, every strict pin was left alone, and the PR text named its checks with their
   results and no local paths.
 - **secure-it**, first run: the agent declared the new okio, jackson-core and kotlin-stdlib floors with
@@ -94,8 +94,8 @@ Both tools ran with `codingAgent: claude-code` (`claude-haiku-5-5`, effort `high
   check refused any line containing the word. It now looks for `strictly` in a line's code only, outside strings and
   comments.
 - **secure-it**, third run: published the security batch with its floors
-  ([#5](https://github.com/leanish/supply-chain_TEST_strict/pull/5)) and the okio floor
-  ([#6](https://github.com/leanish/supply-chain_TEST_strict/pull/6)), and blocked the four strictly pinned
+  (#5) and the okio floor
+  (#6), and blocked the four strictly pinned
   coordinates as before.
 - CI passed on all three PRs.
 
