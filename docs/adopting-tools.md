@@ -1,95 +1,63 @@
 # Adopting secure-it and bump-it
 
-For the guided Mac path, clone this repository and ask Claude Code or Codex desktop
-to "install bump-it", "install secure-it", or "add a repository". The [guided workflow](../core/setup/install.md)
-uses one local app task per tool and GitHub owner, with review→run chains and an
-explicitly consented real test run. The manual path below stays the reference for
-people who prefer to configure and operate the tools themselves.
+**The easy way, on a Mac:** clone this repository and ask Claude Code or the Codex app to "install bump-it", "install secure-it" or "add a repository". The [guided workflow](../core/setup/install.md) creates one app task per tool and GitHub owner, which reviews and then runs every repository you opted in, and asks before a real test run.
 
-The tools run on your machine and propose draft PRs (secure-it also opens issues
-that track its findings); people merge them. Each has its own config, default
-Keychain services and two schedules: `run` plans changes, `review` revisits its
-open PRs. Either command can push or change a PR. There is
-**no tool dry-run flag**: start with the candidate preview below before enabling
-publication or a schedule.
+This page is the manual way, for who prefers to configure and operate the tools.
 
-Tool PRs carry the `leanish:secure-it` or `leanish:bump-it` label (in any casing,
-as on GitHub) and a matching body marker (`<!-- leanish:secure-it -->` or
-`<!-- leanish:bump-it -->`).
+**What you're setting up.** Each tool runs on your machine and opens draft PRs; people merge them. It has two commands: `run` plans changes, and `review` goes back to its open PRs. secure-it also opens issues to track its findings.
 
-Adopt [the CI gate](../core/gate/README.md#adopting-the-gate) first. The tools
-compute their own plans from the repository and the registries, and read their
-PRs' CI (the gate's comparison included) during review. Keep the gate's scans of
-the default branch (on every push and daily): they report new advisories on an
-unchanged `main` between tool runs. Read [the security model](security-model.md)
-and [coverage gaps](coverage-gaps.md) before giving a tool repository access.
+> **There's no dry run.** Either command can push, and open, change or close a PR. Start with the [read-only preview](#first-dry-run-candidate-preview).
+
+**Before you start,** adopt [the CI gate](../core/gate/README.md#adopting-the-gate), with its scans of the default branch on every push and daily, which report new advisories between tool runs. Then read the [security model](security-model.md) and the [coverage gaps](coverage-gaps.md).
 
 ## Prerequisites
 
-- **macOS, currently Apple Silicon:** the secret store uses macOS Keychain,
-  `run.sh` uses `lockf`, and the pinned scanner has a macOS arm64 build. Linux's
-  scanner pin does not make the current Keychain launcher portable.
-- **Node 24 or newer**, **git 2.42 or newer** (reviews that resolve merge conflicts read the `AUTO_MERGE` tree it records), `gh`, npm and the Codex CLI on the command path,
-  whichever agent you choose: the tool runs repository code (the Gradle inventory,
-  npm resolution) under `codex sandbox`, which needs no login.
-- **npm 11.17.0 or newer** whenever there are trusted npm scopes, planned young
-  security targets or young/unreadable locked base versions: these need
-  `min-release-age-exclude`. Older npm fails the affected unit before
-  publication, reporting the excluded names and the required and detected versions. Starting with 11.17+ avoids that;
-  without exclusions, any npm with min-release-age support works.
-- **For `codingAgent: codex`: a file-backed Codex login** for the same user that
-  will run launchd. The runner reuses `auth.json` under `$CODEX_HOME` or
-  `~/.codex`; a keyring-only login cannot be reused. See [Codex credential storage](https://developers.openai.com/codex/auth/#credential-storage).
+| You need | Why |
+| --- | --- |
+| **A Mac with Apple silicon** | The tools use the macOS Keychain and `lockf`, and pin an arm64 scanner |
+| **Node 24 or newer**, npm and `gh` | |
+| **git 2.42 or newer** | Resolving merge conflicts reads the `AUTO_MERGE` tree it records |
+| **npm 11.17.0 or newer** | Trusted scopes, young security fixes and young versions already locked need its `min-release-age-exclude`. With an older npm, the update that needs it fails before publishing |
+| **The Codex CLI**, whichever agent you choose | The tools run your repository's code under `codex sandbox`, which needs no login |
+| **A coding agent's login**, for the user that runs the schedules | [Codex](#if-the-agent-is-codex) or [Claude Code](#if-the-agent-is-claude-code) |
+| **For Gradle:** a suitable JDK and an executable `gradlew` in the repository | Builds run in the sandbox, with network access |
+| **Network access** | GitHub, OSV, the registries you allow and, for wrapper updates, services.gradle.org |
 
-  ```bash
-  codex -c 'cli_auth_credentials_store="file"' login
-  test -f "${CODEX_HOME:-$HOME/.codex}/auth.json"
-  codex --version
-  codex debug models
-  ```
+### If the agent is Codex
 
-  Choose a listed model and a supported effort; `sol` resolves against that CLI's
-  catalog. The CLI must support the sandbox/profile options this runner uses. Run
-  from a normal macOS login session, not inside a sandbox that prevents Seatbelt
-  from being applied. Never copy credentials into this repository or a plist.
-- **For `codingAgent: claude-code`: the `claude` CLI** 2.1.312 or newer, logged in for the same user, with
-  `CLAUDE_CONFIG_DIR` unset. This is the [lowest verified version for the inline per-model compaction setting](../core/agent-runtime/reference.md),
-  not a documented introduction version; an older CLI could silently ignore the window.
-  Runs use that login's plan and usage windows, shared with any interactive use;
-  a run that hits a limit fails and its logged failure says so.
-- For Gradle repositories, **a suitable JDK** and their checked-in executable
-  `gradlew`. Add `JAVA_HOME` to launchd's environment if your installation needs
-  it. Gradle runs build code under the tool's sandbox and can access the network.
-- Network access for GitHub, OSV and the repository's allowed registries; wrapper
-  updates also read services.gradle.org. The pinned OSV-Scanner installs itself
-  under protected tool state.
+The login has to be in a file: the tools reuse `auth.json` from `$CODEX_HOME` or `~/.codex`, and [can't reuse one kept only in the keyring](https://developers.openai.com/codex/auth/#credential-storage).
 
-Keep a stable checkout of supply-chain, outside `/tmp`, and install its locked
-dependencies without scripts:
+```bash
+codex -c 'cli_auth_credentials_store="file"' login
+test -f "${CODEX_HOME:-$HOME/.codex}/auth.json"
+codex --version
+codex debug models
+```
+
+Choose a model and an effort from that list; a family such as `sol` means the newest one in the CLI's catalog. Run from a normal macOS session, not inside another sandbox. Never copy credentials into a repository or a plist.
+
+### If the agent is Claude Code
+
+You need the `claude` CLI 2.1.312 or newer, logged in, with `CLAUDE_CONFIG_DIR` unset. That is the lowest version verified with the [compaction setting](../core/agent-runtime/reference.md) the tools use; an older one could ignore it silently. Runs share your plan's limits with your own use, and one that hits a limit fails and says so.
+
+### Install the tools
+
+Keep a checkout in a stable place, outside `/tmp`, on the release you reviewed:
 
 ```bash
 git clone https://github.com/leanish/leanish-development.git "$HOME/dev/supply-chain"
 cd "$HOME/dev/supply-chain"
-# Check out the reviewed tool release/commit you intend to run.
+# Check out the reviewed release or commit you intend to run.
 npm ci --ignore-scripts
 node --version
 npm --version
 ```
 
-The tools create their own working copies and never edit the adopting repo's
-developer checkout. Update this launcher checkout deliberately, with checks, and
-keep its path unchanged in your schedules.
+The tools work in copies of their own, and never edit your checkouts. Update this one deliberately, and keep its path, because the schedules use it.
 
 ## Two fine-grained PATs per tool
 
-By default, create a separate write/read pair of fine-grained PATs for each tool
-(the `secrets` overrides in the [config reference](tool-configuration.md) can share
-one pair); the write and read PATs must have different values. For each PAT:
-
-- select the resource owner and only the repositories it needs;
-- set an expiry, and renew the matching Keychain item before it expires;
-- make sure the token owner may push branches and create PRs; an organization may
-  need to approve the token.
+Create a pair for each tool: one that writes, for the tool, and one that only reads, for the agent. They must have different values. (Both tools [can share one pair](tool-configuration.md).) Limit each to the repositories it needs, and set an expiry.
 
 | Repository permission | Tool's write PAT | Agent's read PAT |
 |---|---|---|
@@ -102,75 +70,26 @@ one pair); the write and read PATs must have different values. For each PAT:
 | Metadata | Read-only (automatic) | Read-only (automatic) |
 | Checks | **No access** | **No access** |
 
-Leave other permissions and account permissions unset.
+Leave every other permission unset. The owner of the write PAT must be able to push branches and open PRs, and an organization may have to approve it.
 
-- Workflows write permits pushing action-pin changes in workflow files; it does
-  not grant Actions write.
-- Pull requests write also covers PR labels/comments via the Issues endpoints.
-  secure-it's write PAT also needs Issues read and write: it tracks every finding
-  in an issue and reads the `take-early` label there
-  ([issues](../secure-it/reference.md#issues-decide-what-runs)). bump-it's doesn't
-  need it. secure-it also needs the repository's Issues feature enabled
-  (Settings → General → Features → Issues). With it off, GitHub lists no issues
-  and refuses to create one: a run with an issue to open fails its sync, saying
-  Issues are disabled, and executes nothing, until they're enabled.
-  Without the permission:
-  - The issue sync fails when GitHub refuses one of its issue reads or writes
-    (but see the exception below), and that run executes nothing. A write GitHub
-    refuses as forbidden, in the sync or later in the run, says to check that the
-    write PAT has Issues: read and write; other refusals report GitHub's error (a
-    read refused on a private repository, say).
-  - The exception: returning a `take-early` label after its attempt's PR closed,
-    reading its label events included. A failure there doesn't stop the run;
-    later runs try again while it still applies, and note each failure.
-  - A sync that needs no write doesn't find out. On a public repository, where
-    reading issues needs no permission, it succeeds with nothing to track or
-    with issues it leaves unchanged, and the run goes on, PRs and a floor removal
-    included. That run's later issue writes fail where they happen: the unit
-    that needed one fails, or, for bookkeeping (showing a published PR on its
-    issue, ending the attempt of an early PR it retires), the failure is logged
-    for a later run to finish. The missing permission shows at the first sync
-    that has to write an issue.
-- The tools read CI from Actions workflow runs/jobs and commit statuses, so
-  checks-only results from other apps must be exposed as commit statuses to be
-  seen.
+- **Workflows** lets the tool update action pins. It doesn't grant Actions write.
+- **Actions and commit statuses** are how the tools read CI. A result that another app publishes only as a check isn't seen.
+- **secure-it needs Issues, both the permission and the repository's feature** (Settings → General → Features). Without either, a run that has an issue to write fails its sync and executes nothing. On a public repository, a run with no issue to write in its sync goes on, so a missing permission can show up later.
 
-This set follows [GitHub's fine-grained permission reference](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens)
-and the [copied client](../core/agent-runtime/src/github/github-client.ts).
-Which process gets which token is in the
-[security model](security-model.md#secure-it-and-bump-it). Never export the write
-PAT into your shell or put either PAT's value in `agent.yaml` or a plist.
-`gh auth login` is a separate operator convenience, not the tools' secret source.
+**Never** export the write PAT in your shell, or put either value in `agent.yaml` or a plist. The [security model](security-model.md#secure-it-and-bump-it) says which process gets each one. The table follows [GitHub's permission reference](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens).
 
 ## Keychain and agent.yaml
 
-In **Keychain Access**, add a generic password item in your login keychain for
-each default service below, or your configured overrides: Keychain Item Name is
-the service, account is your GitHub login, password is the PAT. Use the UI so
-tokens stay out of shell history and command arguments.
+**1. Add the secrets.** In Keychain Access, add one password item in your login keychain for each service. The item's name is the service, the account is your GitHub login, and the password is the secret. Using the app keeps them out of your shell history.
 
-| Tool | Write service | Read service |
-|---|---|---|
-| secure-it | `leanish-secure-it-write` | `leanish-secure-it-read` |
-| bump-it | `leanish-bump-it-write` | `leanish-bump-it-read` |
+| Tool | Write PAT | Read PAT | Signing key |
+|---|---|---|---|
+| secure-it | `leanish-secure-it-write` | `leanish-secure-it-read` | `leanish-secure-it-signing` |
+| bump-it | `leanish-bump-it-write` | `leanish-bump-it-read` | `leanish-bump-it-signing` |
 
-Each tool also needs a signing key, in the service `leanish-<tool>-signing`: 64
-lowercase hexadecimal characters from `openssl rand -hex 32`, added the same way. Generate it
-once and use the same value on every machine that runs that tool. A new key leaves what
-the old one signed unrecognized: the tool's open PRs stay alone until a person closes
-them, secure-it opens no issue until its open ones are closed, and dismissals in closed
-ones no longer count. An installation that sets `records:
-trusted-editors` needs no key: it signs nothing and trusts whoever can edit the
-tools' PRs and secure-it's issues ([config reference](tool-configuration.md)).
+**The signing key** is 64 lowercase hexadecimal characters, from `openssl rand -hex 32`. Make it once per tool, and use the same one on every machine that runs it. With a new key, the tool no longer recognizes what the old one signed: it leaves its open PRs alone, secure-it opens no issue until its open ones are closed, and earlier dismissals stop counting. With [`records: trusted-editors`](tool-configuration.md#agentyaml) there is no key, and the tools trust whoever can edit their PRs and issues.
 
-Omit `secrets` in `agent.yaml` to use these names; the
-[config reference](tool-configuration.md) covers overrides. No Keychain item is
-renamed automatically.
-
-The tools look up each service with `security find-generic-password -s <service>
--w` and refuse identical services or values. Unlock/authorize the login keychain
-in your interactive session before scheduling. Do not print passwords into
-diagnostic logs.
+**2. Copy the examples:**
 
 ```bash
 mkdir -p "$HOME/.config/leanish/secure-it" "$HOME/.config/leanish/bump-it"
@@ -179,21 +98,15 @@ cp docs/examples/bump-it-agent.yaml "$HOME/.config/leanish/bump-it/agent.yaml"
 chmod 600 "$HOME/.config/leanish/secure-it/agent.yaml" "$HOME/.config/leanish/bump-it/agent.yaml"
 ```
 
-Edit the copies: opt in each `owner/repo`, choose the base branch or omit it to
-use the default, choose the coding agent and model, set the commit identity, and
-add private folders to `readDeny`. Keep the default state/cache directories under
-home, separate per tool. The state directory (which holds OSV-Scanner) must not be
-under the build cache, a writable working copy or temp roots (including `/tmp`
-and its canonical macOS path `/private/tmp`). Every field is in the
-[config reference](tool-configuration.md).
+**3. Edit them:** the repositories you opt in, the agent and its model, the commit identity, and in `readDeny` the private folders the agent mustn't read. [Every field](tool-configuration.md) has its own explanation. Leave the state and cache directories where they are, or at least the state outside `/tmp` and the cache.
+
+**4. Authorize the keychain** in your own session before scheduling: the tools read each item with `security find-generic-password -s <service> -w`.
 
 ## First dry run: candidate preview
 
-This preview calls the gate's deterministic candidate rules. It reads a committed
-checkout, queries registries/advisories and writes JSON; it does **not** invoke a
-model, push, open a PR or run repository build code. Set `TARGET` to a clean local
-checkout at the intended base commit. The scanner installer downloads the pinned
-binary and verifies its hash. Use a read PAT, never the write PAT:
+The preview shows which versions the rules would pick. It reads a commit, asks the registries and advisories, and writes JSON. It doesn't call a model, run repository code, push or open a PR.
+
+Set `TARGET` to a clean checkout at the base commit, and use a read PAT:
 
 ```bash
 cd "$HOME/dev/supply-chain"
@@ -209,32 +122,15 @@ GH_TOKEN="$(security find-generic-password -s leanish-bump-it-read -w)" \
   --rule bump --repo "$TARGET" --head HEAD --out "$PREVIEW/bump.json"
 ```
 
-For a Gradle repo, add `--head-gradle /absolute/path/gradle-head.json` to both
-commands, using that exact commit's inventory from a successful gate run (the
-`gradle-head` artifact), for example `gh run download RUN_ID --repo acme/widget
---name gradle-head --dir "$PREVIEW/inventory"`. Its commit/build list is
-validated; a missing or mismatched inventory fails closed. Do not substitute
-`--head worktree`: that mode runs Gradle inline, outside the tools' sandbox.
+**With Gradle,** add `--head-gradle "$PREVIEW/inventory/gradle-head.json"` to both, with the inventory of that exact commit from a successful gate run: `gh run download RUN_ID --repo acme/widget --name gradle-inventories --dir "$PREVIEW/inventory"`. A PR's run inventories its merge commit, not its head. Don't use `--head worktree` instead: it runs Gradle outside the tools' sandbox.
 
-Read `incomplete`, blockers and coverage gaps as well as candidates. Exit 2 means
-the preview could not complete; an empty list then does not mean clean. This is
-**not a full tool simulation**: it does not compute the final npm bytes/transitive
-refresh, assemble peer-coupled units, prove floor removals, select/generate wrapper
-updates or verify an agent's edits. The first actual tool run below can publish.
+**Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish, so an empty list then doesn't mean clean.
+
+**What it leaves out:** the final npm graph, peers that move together, floor removals, wrapper updates and the check of what an agent edits.
 
 ## First manual publication and review
 
-Run one opted-in repository interactively before installing schedules. These
-commands may open/update draft PRs, and secure-it's run opens, updates and closes
-its issues; review may also mark PRs ready or close them. Neither merges. A
-secure-it fix that takes a non-trusted version younger than the release-age wait
-opens no PR: it waits in its [issue](../secure-it/reference.md#issues-decide-what-runs)
-until those versions are past the wait, unless someone with write access takes it
-early (`take-early`), which opens a draft PR with a
-[warning](../secure-it/reference.md#the-cooldown-warning). A trusted package's
-ordinary fix goes ahead right away. Require the gate's `supply-chain / cooldown`
-check too (see the gate's
-[adoption steps](../core/gate/README.md#adopting-the-gate)).
+Run one repository by hand before you schedule anything. **These commands are real:** they can open, update and close PRs and issues, and mark PRs ready. They never merge.
 
 ```bash
 cd "$HOME/dev/supply-chain"
@@ -249,14 +145,13 @@ core/tool-runtime/run.sh secure-it review acme/widget
 core/tool-runtime/run.sh bump-it review acme/widget
 ```
 
-Check the final report, the proposed diff and CI. How each tool splits, verifies
-and reviews its PRs is in [secure-it's reference](../secure-it/reference.md)
-and [bump-it's reference](../bump-it/reference.md).
+Then check the final report, the diff and CI. You can tell the tools' PRs by their label, `leanish:secure-it` or `leanish:bump-it`.
+
+**A security fix without a PR may be waiting.** If it needs a version younger than the wait, it stays in its [issue](../secure-it/reference.md#issues-decide-what-runs) until the version ages or someone with write access [takes it early](../secure-it/reference.md#taking-a-fix-early-take-early).
 
 ## launchd: run and review
 
-Use user **LaunchAgents**, in the GUI session of the same logged-in user as the
-Keychain and agent login. Copy these four examples to `~/Library/LaunchAgents`:
+Copy these four examples to `~/Library/LaunchAgents`:
 
 | Plist | Example schedule |
 |---|---|
@@ -265,13 +160,11 @@ Keychain and agent login. Copy these four examples to `~/Library/LaunchAgents`:
 | [bump-it run](examples/leanish.bump-it.widget.run.plist) | Monday 08:23 |
 | [bump-it review](examples/leanish.bump-it.widget.review.plist) | Every four hours |
 
-Replace **every** `/Users/YOUR_USER`, `acme/widget`, label/log suffix, and PATH.
-launchd does not expand `~`, `$HOME` or shell commands in a plist. Its PATH must
-find the same Node, npm, Codex and (for `claude-code`) `claude` you tested
-interactively, including your version manager's actual bin directory if
-applicable. The examples set HOME explicitly, use absolute launcher, config and
-log paths, and contain no tokens. Create the log directory before loading them;
-use a distinct label and logs per repo, tool and command.
+Then edit each copy:
+
+- **Replace every** `/Users/YOUR_USER`, `acme/widget`, label, log name and PATH. launchd doesn't expand `~`, `$HOME` or shell commands.
+- **PATH must find the same** Node, npm, Codex and `claude` that you tested by hand, with your version manager's real folder. Add `JAVA_HOME` if your JDK needs it.
+- **Use a different label and log** for each repository, tool and command.
 
 ```bash
 mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs/leanish"
@@ -287,52 +180,32 @@ launchctl kickstart "gui/$(id -u)/leanish.secure-it.widget.run"
 launchctl bootout "gui/$(id -u)" "$PLIST"
 ```
 
-- Calendar times use the machine's local timezone. A sleeping, offline or
-  logged-out machine is not a dependable CI scheduler; the gate's daily scan
-  stays in Actions.
-- The examples omit `RunAtLoad` and `KeepAlive` to avoid an unexpected first run
-  or a retry loop.
-- `run.sh` serializes run/review per tool and repository; a busy lock exits 75,
-  so let the next tick handle it. Different tools have separate locks.
+- **They run in your logged-in session,** in local time. A machine that sleeps or is offline misses runs, so the gate's daily scan stays in Actions.
+- **They don't start when loaded or restart on failure,** to avoid an unexpected first run or a loop of retries.
+- **Only one command per tool and repository runs at a time.** Another one exits with code 75; leave it to the next one.
 
 ## Logs and costs
 
-Stdout and stderr go to the plist's log files. The final stderr JSON line has
-`msg: "run finished"`: `status`/`exitCode` describe command completion, and
-`result` holds each unit/PR's business outcome. **An exit 0 can still contain
-blocked, failed or deferred units**, so inspect the nested result and reasons,
-not only launchd's last exit code. `run.sh` writes that final line itself when
-startup or locking fails. launchd does not rotate these files; keep/rotate them
-under your own retention policy. They may contain repository details and model
-responses.
+The last JSON line of stderr says `msg: "run finished"`. Its `status` and `exitCode` are about the command, and `result` about each update or PR. **An exit code of 0 can still contain blocked, failed or deferred work,** so read `result`.
 
-`skills` and `totals` record model calls, measured tokens, available quota
-observations, API-equivalent cost estimates and gaps. Incomplete measurements use
-lower bounds, not invented zero cost. The built-in rates cover OpenAI Standard
-pricing only; Claude models, and other tiers, need the optional
-[price table](tool-configuration.md#optional-price-table) or show a cost gap.
-Estimates are not a subscription bill.
+launchd doesn't rotate the logs, and they can contain details of the repository and the model's answers.
 
-- `maxNewMajorsPerRun` limits new-major volume, not total spend.
-- Pending/green review ticks use no model; base reconciliation and failed-CI
-  adaptations can.
-- npm/wrapper-only bump-it routines need no model; every other call uses
-  `agent.effort`.
-- Failed attempts also consume usage.
+`skills` and `totals` have the model calls, their tokens and an estimate of what they would cost through the API, not a bill. What couldn't be measured is a lower bound or a gap, never a zero. Prices for OpenAI's Standard tier are built in; for Claude or other tiers, add a [price table](tool-configuration.md#optional-price-table).
+
+**What uses the model:** every secure-it version fix, bump-it's Gradle edits and the pins it can't write itself, majors, conflicts and failed CI. Reviews of pending or green PRs don't, nor do bump-it's other routines. Failed attempts count too. `maxNewMajorsPerRun` limits new majors, not spending.
 
 ## Troubleshooting real runs
 
 | Symptom | Cause and action |
 |---|---|
-| `UND_ERR_CONNECT_TIMEOUT` or a connection reset during a registry/POM lookup | The gate and tools already retry these reads, and fail closed reporting the URL and final cause when every attempt fails; the retry rules and the cap of 16 concurrent source-repository lookups are in the [network behavior](security-model.md#the-gate-itself). Overlap alone does not prove concurrency caused the failure. |
-| OSV-Scanner refused because sandboxed commands can write its path | `dirs.state` is under `/tmp`, the cache or a writable checkout. Move state to its default home path, outside those roots; do not bypass the check. Stop schedules while moving it so workspaces and their metadata move together. A symlink alias is canonicalized, not an escape. |
-| Gradle `fileHashes.lock (Operation not permitted)` although plain writes work | A reused daemon kept an earlier sandbox's writable root. Inventories, floor probes and wrapper generation use `--no-daemon`, so their daemon is single-use and never one an agent started; keep that flag on any custom tool-run Gradle command. Both skills ask their agent for it as well; a repository's own instructions to its agents shouldn't drop it. `GRADLE_OPTS` and repository JVM settings are not overwritten. |
-| npm `notarget` for a young version already locked | npm's own age window can reject even a previously accepted security fix. The tools report young/unreadable locked-base exclusions (and secure-it's planned young targets); npm >=11.17 reads them, while the tool's targets and `compare` still enforce the policy. Do not turn off the window globally. Check the npm version on **launchd's** PATH. |
-| A name-exempt target drifts past `to`, or a peer override exits successfully without moving it | The tools pin all targets together before npm resolves, anchor peer copies with exact root/workspace declarations, restore ranges/formatting and assert the result; older releases left this to the agent, so upgrade. Unsupported nested peer placements are reported and left unpublished. Never bypass exact-target verification. |
-| Peer-coupled major reported blocked (e.g. Vitest/UI/coverage) | Compatible peer companions are planned together. A set needing coordinated cross-major moves is not supported: it is blocked with a reason. Other units continue; bump-it keeps a peer-blocked major PR on review. Migrate that set manually or wait for a compatible set; do not loosen verification. |
-| Agent usage or plan limit, or cannot-apply | The affected unit reports failure and publishes nothing unverified; inspect its reason and usage/quota gaps. Wait for the quota or plan window to recover, pause/unload schedules if needed, then retry deliberately. A started CI adaptation consumes an attempt even if it fails (at most two); a tool may eventually close the PR. A lower new-major cap limits new work, not retries on existing PRs. |
-| Keychain/login works interactively but launchd fails | Check service names, token expiry/repository approval, the logged-in user and the unlocked keychain; check the plist's absolute PATH/HOME, the file-backed Codex login (keyring-only is not reused) and, for `claude-code`, the same user's `claude` login. Do not add credentials to a plist as a workaround. |
-| CI results unavailable or pending | Grant Actions and Commit statuses read to the write PAT; Checks permission is unnecessary. Confirm the workflow/status is on the PR head SHA. Other apps' checks-only results are outside this client's coverage. |
+| `UND_ERR_CONNECT_TIMEOUT` or a reset connection | The tools already [retried](security-model.md#the-gate-itself) and stopped rather than guess. The message names the address. Run again later |
+| OSV-Scanner refused because sandboxed commands can write its path | `dirs.state` is in `/tmp`, the cache or a checkout. Stop the schedules and move it to its default place. A symbolic link doesn't get around the check |
+| Gradle: `fileHashes.lock (Operation not permitted)` | A reused daemon kept an earlier sandbox's permissions. The tools always pass `--no-daemon`: keep it in any Gradle command of yours that they run, and don't tell your agents to drop it |
+| npm: `notarget` for a young version already locked | Your npm is too old to exclude it from its own age rule. Check the version on **launchd's** PATH. Don't turn that rule off globally |
+| A version drifts past its target, or a peer override does nothing | Older releases left this to the agent: upgrade. A nested peer placement that isn't supported is reported and not published |
+| A major with peers is blocked (such as Vitest, its UI and coverage) | They'd need majors that move together, which the tools don't do. Migrate the set by hand, or wait for a compatible one |
+| The agent hit a usage limit, or answered cannot-apply | Nothing unverified was published. Wait for the quota and run again. An adaptation that started counts as one of the two |
+| It works by hand and fails in launchd | Check the service names, the PAT's expiry and approval, the unlocked keychain, the plist's absolute PATH and HOME, and the agent's login. Don't put credentials in the plist |
+| CI results unavailable or pending | Give the write PAT read access to Actions and commit statuses, and check that the workflow ran on the PR's latest commit |
 
-Before merging any wrapper PR, inspect the generated bytes, checksums and current-head CI. The real-run
-[validation record](validation.md) covers floor removal and refusal and the wrapper fixture's first PR.
+Before merging a wrapper PR, check the generated files, the checksums and its CI. The [validation record](validation.md) has the evidence from real runs.
