@@ -57,8 +57,9 @@ function findingSection(finding: Finding, index: number): string {
 }
 
 // The agent's words can carry text from the audited files, so none of it may act on the terminal or the page that shows the report.
+// Backslashes before the escaped character are doubled: alone, one would escape ours.
 function inert(text: string): string {
-  return withoutControls(text).replace(/\s+/g, " ").replace(/!\[|<(?=[a-z/!])/gi, "\\$&");
+  return withoutControls(text).replace(/\s+/g, " ").replace(/(?<!\\)(\\*)(!\[|<(?=[a-z/!]))/gi, "$1$1\\$2");
 }
 
 function fenced(text: string): string {
