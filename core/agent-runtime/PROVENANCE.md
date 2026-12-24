@@ -59,7 +59,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/runner-isolation.ts` | `core/runtime/src/skill/codex-runner.ts`, `core/runtime/src/skill/codex-permissions.ts` | derived | what both runners check and set up, with errors naming the runner that failed |
 | `src/skill/runner.ts` | `core/runtime/src/skill/runner.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor |
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
-| `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | — |
+| `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | the comment on the opening `---` says that blank space before it isn't accepted (it never was) |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
 | `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
