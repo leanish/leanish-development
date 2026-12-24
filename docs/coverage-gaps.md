@@ -320,6 +320,8 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **An Action repository GitHub doesn't find (gate)**: the gate asks for the repository's own spelling to look up its advisories
   under it. When GitHub answers 404, or the repository was renamed, it looks them up in lower case only, as before 0.12.1;
   any other error fails the check.
+- **Notes about split packages count toward the plan's size (bump-it)**: a routine whose recorded plan barely fit in its PR
+  can go over the limit with them. That routine then fails visibly, and the other units go on. New in 0.12.2.
 - **A routine with nothing to stay on (bump-it)**: candidates are tried newest first, and a reviewed advisory lookup that
   fails for one leaves the copy at an admissible base version: its own, or another copy's of the same package in that
   lockfile. With none (a package npm adds, say), the whole routine fails visibly, other packages' moves included. Other
