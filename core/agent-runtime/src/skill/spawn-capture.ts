@@ -1,7 +1,9 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/spawn-capture.ts at c6282df; see PROVENANCE.md.
-// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), and optional stdin text.
-import { spawn } from "node:child_process";
+// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), optional stdin text, and
+// termination signals listened for before the spawn.
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { setImmediate } from "node:timers/promises";
 
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
 import type { SkillInvocationResult } from "./runner.ts";
@@ -112,24 +114,16 @@ export function withoutAmbientCredentials(
  * The git-backed `LocalGitWorkspace` deliberately does *not* use this: it
  * treats the exit code as data and has no timeout / capture cap.
  */
-export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocationResult> {
+export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocationResult> {
   const redactor =
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
-  return new Promise((resolve, reject) => {
-    const child = spawn(options.bin, [...options.args], {
-      cwd: options.cwd,
-      env: {
-        ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
-        ...options.env,
-      },
-      stdio: ["pipe", "pipe", "pipe"],
-      // Its own process group (id = its pid), so ending the run ends everything it started.
-      detached: true,
-    });
-    const group = child.pid;
-    const stopForwarding = forwardTerminationSignals(group);
+  const env = {
+    ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
+    ...options.env,
+  };
+  return runInGroup(options.bin, options.args, { cwd: options.cwd, env }, (child, group, forgetGroup) => new Promise((resolve, reject) => {
     // A process that ends without reading it all breaks the pipe: its exit code says what happened, not this error.
     child.stdin.on("error", () => {});
     child.stdin.end(options.stdin ?? "");
@@ -196,10 +190,10 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      stopForwarding();
       // Wait for the process itself, not its stdio: a grandchild may keep the
       // pipes open after the CLI is gone. Then for the rest of its group.
       const cliGone = exited ? Promise.resolve() : new Promise<void>((done) => child.once("exit", () => done()));
+      forgetGroup();
       signalGroup(group, "SIGKILL");
       void cliGone
         .then(() => killGroup(group))
@@ -208,7 +202,6 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
 
     child.on("error", (err) => {
       clearTimeout(timer);
-      stopForwarding();
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         reject(
           new Error(
@@ -223,7 +216,7 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) return;
-      stopForwarding();
+      forgetGroup();
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
@@ -240,7 +233,7 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
         });
       });
     });
-  });
+  }));
 }
 
 /** How long to wait for a killed group's members to disappear before giving up. */
@@ -273,20 +266,45 @@ export async function killGroup(group: number | undefined): Promise<void> {
 const FORWARDED_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /**
- * A detached group doesn't get the terminal's Ctrl-C, so while the CLI runs,
- * a termination signal reaching this process kills the group, then is raised
- * again with the listener gone so this process reacts as it would have.
- * Returns the function that stops forwarding.
+ * Starts `bin` in its own process group and settles as `run` does. A detached group doesn't get the terminal's Ctrl-C,
+ * so a termination signal reaching this process kills the group, then is raised again with the listener gone so this
+ * process reacts as it would have. One caught in the event loop's last turn before this settles can still be lost: Node
+ * drops it with the last listener.
+ *
+ * `run` must kill the group before it settles, also when it fails. It calls `forgetGroup` right before that kill, with
+ * nothing asynchronous in between: a signal is still raised again after that, but no longer kills the group, whose id
+ * the system can reuse once its processes are gone.
  */
-export function forwardTerminationSignals(group: number | undefined): () => void {
+export async function runInGroup<T>(
+  bin: string,
+  args: ReadonlyArray<string>,
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+  run: (child: ChildProcessWithoutNullStreams, group: number | undefined, forgetGroup: () => void) => Promise<T>,
+): Promise<T> {
+  let group: number | undefined;
   const listener = (signal: NodeJS.Signals): void => {
-    stop();
     signalGroup(group, "SIGKILL");
+    stop();
     process.kill(process.pid, signal);
+  };
+  const forgetGroup = (): void => {
+    group = undefined;
   };
   const stop = (): void => {
     for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, listener);
   };
+  // Before spawn(): with no listener, a signal arriving as it returns ends this process at once and leaves the CLI running.
   for (const signal of FORWARDED_SIGNALS) process.on(signal, listener);
-  return stop;
+  try {
+    const child = spawn(bin, [...args], { ...options, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    group = child.pid;
+    return await run(child, group, forgetGroup);
+  } finally {
+    forgetGroup();
+    // Node drops a signal it caught if the last listener goes before the event loop polls again. Only between two
+    // setImmediate callbacks is there always a poll.
+    await setImmediate();
+    await setImmediate();
+    stop();
+  }
 }

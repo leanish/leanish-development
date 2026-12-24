@@ -1,58 +1,40 @@
 # Tool configuration
 
-secure-it and bump-it each read `~/.config/leanish/<tool>/agent.yaml`. Pass
-`--config /absolute/path/agent.yaml` to use another file. They share the parser,
-but have separate repository opt-ins, default Keychain services, state and
-schedules. Unknown fields fail, including a field belonging to the other tool.
+secure-it and bump-it each read `~/.config/leanish/<tool>/agent.yaml`, or the file you pass with `--config /absolute/path/agent.yaml`. Start from a complete example: [secure-it](examples/secure-it-agent.yaml) or [bump-it](examples/bump-it-agent.yaml).
 
-Start with the complete examples:
+- **Each tool has its own** repositories, Keychain items, state and schedules.
+- **Unknown fields fail,** a field of the other tool included.
+- **Paths** can be absolute or start with `~/`. Variables such as `$HOME` aren't expanded.
 
-- [secure-it agent.yaml](examples/secure-it-agent.yaml)
-- [bump-it agent.yaml](examples/bump-it-agent.yaml)
-
-Replace `acme/widget` and the commit identity. Paths may be absolute or start
-with `~/`; the tools expand `~`, not shell variables such as `$HOME`. Setup,
-permissions and schedules are in the [adoption guide](adopting-tools.md).
+Setup, permissions and schedules are in the [adoption guide](adopting-tools.md).
 
 ## agent.yaml
 
-| Field | Required / default | Meaning |
+| Field | Default | What it does |
 |---|---|---|
-| `repos` | Required, nonempty list | Explicit opt-in. Each entry has `repo: owner/repo`; duplicates are rejected case-insensitively. A command still names exactly one repository. |
-| `repos[].branch` | Repository's default branch | Base branch to sync, plan against and target with PRs. A file lists a repository once, with one branch; [each other branch](#several-branches-of-one-repository) takes its own file. |
-| `agent.codingAgent` | Required: `claude-code` or `codex` | Which CLI runs the agent. Both edit only inside their sandbox; see the [security model](security-model.md#secure-it-and-bump-it). |
-| `agent.model` | Required | `claude-code`: a model the `claude` CLI accepts, such as `claude-haiku-5-5`. `codex`: a concrete model ID or family `sol`, `astra`, `luna`; a family resolves to the newest listed model in the installed CLI's catalog, not a pinned ID. |
-| `agent.effort` | Required; example `high` | Effort for every agent call: routine and security moves, majors, their review adaptations and conflict resolution. |
-| `secrets` | Optional mapping | Override any of the three default services below; `{}` uses the defaults. Every opted-in repository uses the same ones. |
-| `secrets.write` | `leanish-<tool>-write` | macOS Keychain service holding the tool's write PAT. |
-| `secrets.read` | `leanish-<tool>-read` | Different service holding a different, read-only PAT for the agent. Both equal names and equal token values are refused. |
-| `secrets.signing` | `leanish-<tool>-signing` | Service holding the key that signs the state in the tool's PRs, read only with `records: signed`: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). With `signed`, its own item, not a token's; never given to the agent. A signed tool refuses to start without it. |
-| `records` | `signed` | How the tools trust what they record in their PRs and secure-it's issues. `signed`: a PR's state, plan and `Tracks` line, and the hidden record in a secure-it issue, carry a signature with `secrets.signing`; a PR whose signature doesn't verify is left alone, and an issue record that doesn't verify reads as none. `trusted-editors`: nothing is signed and the key is never read; whoever can edit the tools' PRs and issues is trusted to. Never inferred from a missing key. See the [security model](security-model.md#secure-it-and-bump-it). |
-| `commitIdentity.name`, `commitIdentity.email` | Required | Author and committer for the tool's commits; also the identity exposed to agent commands. No developer-global git identity is inherited. |
-| `dirs.state` | `~/.local/share/leanish/<tool>` | Workspaces, separate git metadata, protected OSV-Scanner and the repository-advisory cache (out of the sandbox's reach). bump-it also stores deferred-major ordering here. Keep this outside temp and cache roots; see the adoption guide. |
-| `dirs.cache` | `~/.cache/leanish/<tool>` | Sandbox-writable cache for Gradle and npm. Keep separate from state and between tools. |
-| `readDeny` | `[]` | Extra absolute paths denied to sandboxed commands, in addition to existing sensitive home paths. These paths' names can reach the model; their contents cannot. Other readable files can reach the model provider. With `claude-code`, a path containing a glob character (`* ? [ ] { } ! \`) is refused: Claude Code reads its permission rules as patterns. |
-| `modelPrices` | Built-in dated OpenAI Standard prices | Absolute path to an optional JSON table replacing the built-in rates; see [below](#optional-price-table). Claude models have no built-in rate. |
-| `maxNewMajorsPerRun` | bump-it only, `3` | Nonnegative integer. Caps newly opened major PRs, never updates to existing ones. `0` defers all new majors. Deferred majors have priority next run. |
+| `repos` | Required | The repositories you opt in, each with `repo: owner/repo`. A command always names one of them |
+| `repos[].branch` | The repository's default branch | The base to plan against and open PRs to. A file lists a repository once, with one branch: [each other branch](#several-branches-of-one-repository) needs its own file |
+| `agent.codingAgent` | Required | `claude-code` or `codex`. Both edit only inside [their sandbox](security-model.md#secure-it-and-bump-it) |
+| `agent.model` | Required | For `claude-code`, a model its CLI accepts, such as `claude-haiku-5-5`. For `codex`, a model id, or a family (`sol`, `astra`, `luna`), which means the newest one in the CLI's catalog |
+| `agent.effort` | Required | The effort of every agent call. The examples use `high` |
+| `commitIdentity.name`, `commitIdentity.email` | Required | Author and committer of the tool's commits. Your global git identity isn't used |
+| `records` | `signed` | How the tool trusts what it wrote in its PRs and issues. `signed`: with the signing key; what doesn't verify is ignored. `trusted-editors`: nothing is signed, and whoever can edit them is trusted. A missing key never switches to it. [More](security-model.md#secure-it-and-bump-it) |
+| `secrets.write` | `leanish-<tool>-write` | Keychain service with the tool's write PAT |
+| `secrets.read` | `leanish-<tool>-read` | Keychain service with the agent's read-only PAT. It must differ from the write one, in name and value |
+| `secrets.signing` | `leanish-<tool>-signing` | Keychain service with the signing key: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). Read only with `records: signed`, and never given to the agent. Without it, a signed tool doesn't start |
+| `dirs.state` | `~/.local/share/leanish/<tool>` | Workspaces, git metadata, OSV-Scanner, the advisory cache and bump-it's deferred majors. Keep it outside temporary folders and the cache |
+| `dirs.cache` | `~/.cache/leanish/<tool>` | Gradle's and npm's cache, which the sandbox can write. Keep it apart from the state, and one per tool |
+| `readDeny` | `[]` | More absolute paths that sandboxed commands can't read, besides the usual sensitive ones. The model can see their names, never their contents. Anything else that is readable can reach the model's provider. With `claude-code`, a path with a glob character (`* ? [ ] { } ! \`) is refused |
+| `modelPrices` | OpenAI's Standard prices | Path to your own [price table](#optional-price-table) |
+| `maxNewMajorsPerRun` | `3`, bump-it only | How many new major PRs a run opens. `0` defers them all. Updates to open ones don't count, and deferred ones go first next time |
 
-Notes on `secrets`:
+Every repository in the file uses the same secrets. The two tools can share one pair of PATs through `secrets`.
 
-- The defaults (`leanish-secure-it-write` / `leanish-secure-it-read`,
-  `leanish-bump-it-write` / `leanish-bump-it-read`) name no owner or repository.
-- Both tools may share one write/read pair through overrides; the two items in a
-  pair stay distinct.
-- Existing explicit service names still work.
-- Unknown fields also fail inside `secrets` and each `repos` entry; there are no
-  per-repository secrets.
-
-`run.sh` keeps its locks separately, in
-`${XDG_STATE_HOME:-$HOME/.local/state}/leanish/<tool>/locks`. Changing `dirs.state`
-does not move them, so every launcher for the same tool/repository should use the
-same user and `XDG_STATE_HOME`.
+**Locks** are in `${XDG_STATE_HOME:-$HOME/.local/state}/leanish/<tool>/locks`, and `dirs.state` doesn't move them. So everything that launches the same tool on the same repository should use the same user and `XDG_STATE_HOME`.
 
 ## Several branches of one repository
 
-To also keep a release branch fixed, give it a copy of `agent.yaml` with that branch:
+To keep a release branch fixed too, copy `agent.yaml` and change the branch:
 
 ```yaml
 # ~/.config/leanish/secure-it/widget-1.x.yaml
@@ -61,7 +43,7 @@ repos:
     branch: release/1.x
 ```
 
-and run each branch in turn, `run` and `review` alike:
+Then run each branch in turn, `run` and `review` alike:
 
 ```bash
 core/tool-runtime/run.sh secure-it run acme/widget
@@ -70,114 +52,52 @@ core/tool-runtime/run.sh secure-it review acme/widget
 core/tool-runtime/run.sh secure-it review acme/widget --config ~/.config/leanish/secure-it/widget-1.x.yaml
 ```
 
-- secure-it's issues belong to the branch they were opened for, which their text names. A run goes by its own branch's
-  alone, and changes no other: a finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts
-  only on the branch of its issue.
-- The gate's settings and exceptions are each branch's own files. A fix that needs an exception for an advisory it brings
-  is planned only on the branches whose exceptions cover it; on the others, the finding's issue says it's blocked.
-- Never two at once: the runs share the repository's checkout in `dirs.state`, and `run.sh`'s lock, which is per tool and
-  repository, refuses the second one. Name the repository with the same casing every time: the lock goes by it.
-- A branch name no run covers any more keeps its open issues, and a renamed branch starts over
-  ([limit](coverage-gaps.md#limits)).
+- **Each branch has its own issues.** A finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts only on its issue's branch.
+- **Each branch uses its own settings and exceptions files.** A fix that needs an exception for an advisory it brings is planned only on the branches that have the exception. On the others, the finding's issue says it's blocked.
+- **Never run two at once.** They share the checkout in `dirs.state`, and the lock, one per tool and repository, refuses the second. The lock goes by the repository's name as you type it, so always use the same casing.
+- **A renamed branch starts over,** and the old name's open issues [stay as they were](coverage-gaps.md#secure-its-issues).
 
 ## GitHub API usage and advisory cache
 
-Every `run` and `review` writes one `GitHub API requests` JSON line to stderr,
-immediately before `run finished`, including failures and handled termination
-signals. `tool`, `repo` and `command` identify the command; `total` counts API
-attempts and `byKind` groups them by HTTP method and normalized path. Pagination,
-retries and refused requests count separately; cache hits do not. For example:
+**Requests.** Just before `run finished`, every command writes one line to stderr with how many GitHub API requests it made and of which kind:
 
 ```json
 {"ts":"2026-10-11T19:00:00.000Z","level":"info","msg":"GitHub API requests","tool":"secure-it","command":"run","repo":"acme/widget","total":3,"byKind":{"GET /repos/{owner}/{repo}/pulls":1,"GET /repos/{owner}/{repo}/security-advisories":2}}
 ```
 
-The counter covers the tool process's own GitHub API calls (planning,
-verification, PRs, checks). Calls by child commands or coding agents, and git
-clone/fetch/push traffic, are not counted. The summary keeps no URLs, query
-values, tag names or credentials.
+Pages, retries and refused requests count one by one. Cache hits, git traffic and what the agent or other commands request don't count. The line has no addresses, values or credentials.
 
-Local tools reuse repository security advisories for **one hour**, under
-`dirs.state/repository-advisories-v1`:
+**Cache.** The local tools reuse a repository's security advisories for **one hour**, so an advisory published meanwhile can wait for a later run. The CI gate always reads them fresh. To force a read, delete `repository-advisories-v1` in `dirs.state`.
 
-- **Protected.** Agents and sandboxed builds can't write it; a build that could
-  edit the cache could hide an advisory from verification. The path is resolved
-  once (symlinks included), and a state directory that resolves into a
-  sandbox-writable directory is refused, as for the protected OSV-Scanner.
-- **Keyed** by source repository and a hash of the read credential, so a
-  different token cannot reuse a private response.
-- **Only complete listings.** An entry is written only after every page succeeds
-  and parses; empty listings are cached too. 403, 429, server errors, malformed
-  responses and partial listings are never cached, and rate-limit errors still
-  fail with the existing diagnostic.
-- **Best effort.** Atomic replacement permits concurrent processes, though
-  simultaneous misses may each fetch. Missing, expired, corrupt or unreadable
-  entries cause a fresh fetch; failing to write the cache does not fail a run.
-
-The window spans repeated local snapshots and separate commands in a weekly pass;
-an advisory published during it appears after expiry. Delete the
-`repository-advisories-v1` directory to force a fresh read. Each tool uses its
-own state directory by default. Action tag refs are always fetched, since tags
-can move, and the CI gate CLI always fetches repository advisories fresh; verdict
-and verification rules are unchanged.
+- **The agent and the builds can't write it,** because a build that could edit it could hide an advisory.
+- **Each token has its own entries,** so another one can't reuse a private answer.
+- **Only complete answers are kept,** empty ones included. Errors and partial lists never are.
+- **If the cache fails,** the tool just asks again.
 
 ## Repository policy
 
-The gate judges a PR with head's version and advisory policy. The tools read these
-files from base, and the policy fence keeps their proposals from changing the configuration
-and the exceptions, apart from the removals described below. The files are documented with the gate:
+The policy lives in the repository, and the gate's reference documents it:
 
-| File | Reference |
+| File | What it has |
 |---|---|
-| `.github/supply-chain.json` | [Gate configuration](../core/gate/reference.md#configuration-githubsupply-chainjson): lockfiles/builds, allowed registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines. |
-| `.github/supply-chain-exceptions.json` | [Exceptions](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson): narrowly scoped vulnerability, release-age and reviewed identity exceptions. Malware cannot be excepted. |
-| `.github/dependency-floors.json` | [Floors](../core/gate/reference.md#floors-githubdependency-floorsjson): recorded security/compatibility constraints and npm overrides. |
+| [`.github/supply-chain.json`](../core/gate/reference.md#configuration-githubsupply-chainjson) | Lockfiles and builds, registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines |
+| [`.github/supply-chain-exceptions.json`](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson) | Exceptions for a vulnerability, a release age or a reviewed identity. Never for malware |
+| [`.github/dependency-floors.json`](../core/gate/reference.md#floors-githubdependency-floorsjson) | Security and compatibility floors, and npm overrides |
 
-The tools preserve this policy and its exceptions, except that a PR moving
-versions removes the exceptions it leaves unused
-([which ones](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson));
-secure-it's floor-removal PRs don't.
-bump-it never raises floor records;
-secure-it removes only the exact security floors in a jointly verified
-[floor-removal plan](../secure-it/reference.md#removing-redundant-security-floors).
-Compatibility floors stay.
+The gate judges a PR by the policy that the PR itself has. The tools read it from the base, and can't change it, with two exceptions: a PR that moves versions removes the [exceptions it leaves unused](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson), and secure-it adds, raises and [removes](../secure-it/reference.md#removing-redundant-security-floors) security floors. Compatibility floors stay.
 
 ## Optional price table
 
-`modelPrices` names a JSON object keyed by the **actual model IDs in the report**,
-not family aliases such as `sol`. Each entry requires:
+`modelPrices` names a JSON file with one entry per **model id as it appears in the report**, not a family such as `sol`:
 
-- four nonnegative USD prices per million tokens: `inputPerMTok`,
-  `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok`;
-- three provenance strings: `basis` (assumptions/context tier), `source`
-  (provider pricing URL), `asOf` (date checked, `YYYY-MM-DD`);
-- optionally, `longContextThresholdTokens` (a positive integer) with a
-  `longContext` object holding the same four prices. A request above the
-  threshold without that object cannot be priced.
+| Field | What it has |
+| --- | --- |
+| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | US dollars per million tokens, 0 or more |
+| `basis`, `source`, `asOf` | What the prices assume, the provider's page, and the date you checked it (`YYYY-MM-DD`) |
+| `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, those requests have no cost estimate |
 
-Known limit: when Claude Code's final totals hold more than its streamed
-requests, the runtime folds the remainder into the largest streamed request
-and marks it inexact, because it can't tell which request (or unstreamed
-sub-agent call) the remainder belongs to. If that folded entry is above the
-long-context threshold, the run's estimate is incomplete, with a gap saying
-why; Claude Code's own `providerCostUsd` is still recorded.
+Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a warning.
 
-Unknown fields fail. Prices more than 90 days old still estimate the run but add
-a dated gap. Models missing from the table, and incomplete measurements, produce
-explicit cost gaps. [The parser](../core/agent-runtime/src/usage/model-prices.ts)
-and [cost calculation](../core/agent-runtime/src/usage/api-cost.ts) define the
-format.
+**The built-in table** has OpenAI's models: GPT-6.2 Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol, Astra and Luna, and GPT-5.6 Sol, Terra and Luna, checked on 2026-10-08 against [OpenAI's prices](https://developers.openai.com/api/docs/pricing). It assumes the Standard tier without a regional premium, cache writes at 1.25 times the input, and long context above 272,000 input tokens per request. For Claude, Fast, Flex or any other price, use your own table.
 
-The [default table](../core/tool-runtime/src/model-prices.ts) covers GPT-6.2
-Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol/Astra/Luna and retained
-GPT-5.6 Sol/Terra/Luna, checked on 2026-10-08, against
-[OpenAI pricing](https://developers.openai.com/api/docs/pricing) and its model
-pages. It assumes Standard API processing without a regional premium, and cache
-writes at 1.25 times the input rate; configure a table for Fast, Flex, other
-cache-write rates or other pricing, and for Claude models.
-Long-context rates apply per request above 272,000 input tokens. The table needs
-periodic refresh.
-
-The result is an API-equivalent estimate of measured tokens, not a subscription
-bill or a spending limit. Claude Code also reports its own list-price estimate
-per call (`providerCostUsd`); that is not a bill either.
+**The result is an estimate, not a bill or a spending limit.** So is Claude Code's own, `providerCostUsd`, which is recorded next to it. When Claude Code's totals have more tokens than its streamed requests, the difference is added to the largest one and marked as inexact; if that one is above the long-context threshold, the estimate is incomplete and says why.
