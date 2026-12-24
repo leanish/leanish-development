@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -11,6 +11,7 @@ import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner"
 
 import { documentIt } from "../src/document-it.ts";
 import type { Audit } from "../src/report.ts";
+import { put, wikiWith } from "./wiki-fixture.ts";
 
 const AUDIT: Audit = {
   summary: "Checked README.md.",
@@ -31,6 +32,8 @@ function checkout(): string {
   git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "start");
   return directory;
 }
+
+const head = (directory: string) => execFileSync("git", ["-C", directory, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 
 /** Runs the command against an agent that answers `answer`. */
 async function run(argv: ReadonlyArray<string>, answer: unknown = AUDIT) {
@@ -109,9 +112,63 @@ describe("documentIt", () => {
     expect(agent.invocations).toEqual([]);
   });
 
-  it.each([[["a", "b"]], [["--unknown"]]])("rejects %j as wrong usage", async (argv) => {
+  it.each([[["a", "b"]], [["--unknown"]], [["a", "--external", "docs"]], [["--config", "agent.yaml"]], [["--external", "docs", "--read-deny", "b"]]])("rejects %j as wrong usage", async (argv) => {
     const { exitCode, agent } = await run(argv);
     expect(exitCode).toBe(64);
+    expect(agent.invocations).toEqual([]);
+  });
+});
+
+describe("documentIt --external", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  function config(covers: ReadonlyArray<string>, name = "widget-docs"): string {
+    const entry = { name, type: "github-wiki", url: "https://github.com/leanish/widget/wiki", covers };
+    return put(join(tempDir(), "agent.yaml"), JSON.stringify({ externalDocs: [entry] }));
+  }
+
+  /** Has Git read the wiki of leanish/widget from this disk. */
+  function publish(pages: Readonly<Record<string, string>>): void {
+    const settings = put(join(tempDir(), "gitconfig"), `[url "${wikiWith(pages)}"]\n\tinsteadOf = https://github.com/leanish/widget.wiki.git\n`);
+    vi.stubEnv("GIT_CONFIG_GLOBAL", settings);
+  }
+
+  it("audits the wiki against every checkout it covers, and says which versions they were", async () => {
+    publish({ "Home.md": "It retries 5 times.", "Setup.md": "x" });
+    const projects = [checkout(), checkout()].map((path) => realpathSync(path));
+    const answer = { ...AUDIT, audited: ["Home.md"], leftOut: [] };
+    const args = ["--external", "widget-docs", "--config", config(projects), "--read-deny", "/a"];
+    const { exitCode, stdout, final, agent, denied } = await run(args, answer);
+    expect(exitCode).toBe(0);
+    expect(agent.invocations[0]?.workingCopies.slice(1).map(({ path }) => path)).toEqual(projects);
+    expect(denied).toEqual([["/a"]]);
+    expect(final).toMatchObject({ status: "ok", external: "widget-docs", result: { findings: 1 } });
+    const [first, second] = projects.map((path) => `${basename(path)} (main, ${head(path).slice(0, 7)})`);
+    expect(stdout).toContain(`# Documentation audit: widget-docs\n`);
+    expect(stdout).toContain(`**Compared with:** ${first}; ${second}\n`);
+    expect(stdout).toContain("**Not checked:** Setup.md: the agent didn't say whether it checked it\n");
+
+    const { stdout: json } = await run([...args, "--json"], answer);
+    expect(JSON.parse(json)).toMatchObject({ projects: projects.map((path) => ({ name: basename(path), branch: "main", commit: head(path) })) });
+  });
+
+  it.each([
+    ["the configuration doesn't exist", () => join(tempDir(), "agent.yaml"), "agent.yaml"],
+    ["no source has the name", () => config([checkout()], "gadget-docs"), "it has 'gadget-docs'"],
+    ["a checkout doesn't exist", () => config([checkout(), "/none/widget"]), "/none/widget"],
+    ["a covered directory isn't in a checkout", () => config([tempDir()]), "not a git repository"],
+    ["a link lists a checkout twice", () => {
+      const directory = checkout();
+      const link = join(tempDir(), "link");
+      symlinkSync(directory, link);
+      return config([directory, link]);
+    }, "twice"],
+  ])("downloads nothing when %s", async (_, configPath, error) => {
+    // The wiki doesn't exist either: had it been asked for, the error would say so.
+    vi.stubEnv("GIT_CONFIG_GLOBAL", put(join(tempDir(), "gitconfig"), '[url "/none/"]\n\tinsteadOf = https://github.com/\n'));
+    const { exitCode, final, agent } = await run(["--external", "widget-docs", "--config", configPath()]);
+    expect(exitCode).toBe(1);
+    expect(final["error"]).toContain(error);
     expect(agent.invocations).toEqual([]);
   });
 });

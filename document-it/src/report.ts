@@ -22,17 +22,28 @@ export interface Audit {
   readonly findings: ReadonlyArray<Finding>;
 }
 
+/** The audit of pages published outside the `projects` they describe. */
+export interface ExternalAudit extends Audit {
+  readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
+}
+
 /** The audit as Markdown, surest findings first. */
-export function markdownReport(name: string, audit: Audit): string {
+export function markdownReport(name: string, audit: Audit | ExternalAudit): string {
   const findings = audit.findings.toSorted((a, b) => b.confidence - a.confidence);
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
+    ...("projects" in audit ? [`**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
     ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
   ].join("\n\n") + "\n";
+}
+
+function projectVersion({ name, branch, commit }: ExternalAudit["projects"][number]): string {
+  // "HEAD" is what Git calls the branch of a checkout that has none.
+  return `${name} (${branch === "HEAD" ? "no branch" : branch}, ${commit.slice(0, 7)})`;
 }
 
 function list(docs: ReadonlyArray<string>): string {
