@@ -54,11 +54,22 @@ describe("a quote", () => {
     ["with something left out", "Compresses the payload ... bytes."],
     ["that lost a sign at its start", "1 to 9"],
     ["with a mark of its own", "> more than {@code 256} bytes."],
+    ["with a mark of its own after a blank line", "\n> more than {@code 256} bytes."],
     ["that is empty", " "],
   ])("%s isn't", async (_, claim) => {
     const directory = tempDir();
     put(join(directory, "A.java"), JAVADOC);
     expect(await verified(directory, "A.java", claim)).toBe(false);
+  });
+
+  it.each([
+    ["turns a quotation into a comparison", "Timeout:\n\n> 5 seconds", "Timeout: > 5 seconds"],
+    ["starts inside a decimal number", "It waits 1.25 seconds.", "25 seconds"],
+    ["ends inside a decimal number", "It waits 1.25 seconds.", "It waits 1"],
+  ])("that %s isn't", async (_, text, claim) => {
+    const directory = tempDir();
+    put(join(directory, "README.md"), text);
+    expect(await verified(directory, "README.md", claim)).toBe(false);
   });
 
   it("isn't looked for in a missing finding, which has none", async () => {

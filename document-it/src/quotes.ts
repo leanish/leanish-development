@@ -25,15 +25,18 @@ export async function withVerifiedQuotes(audit: Omit<Audit, "unverifiedQuotes">,
 async function quotes(finding: Finding, scope: ReadScope): Promise<boolean> {
   const text = await readInScope(finding.file, scope);
   if (text === undefined) return false;
-  const [start = "", ...rest] = finding.claim.split("\n");
+  const [start = "", ...rest] = finding.claim.trim().split("\n");
   // The mark at the start of a quote isn't one a wrapped line left there: "> 5 seconds" isn't "5 seconds".
-  return includesWords(oneLine(text), oneLine(finding.claim)) || includesWords(continuous(text), oneLine(`${start} ${continuous(rest.join("\n"))}`));
+  return includesWords(sameLines(text), sameLines(finding.claim)) || includesWords(continuous(text), oneLine(`${start} ${continuous(rest.join("\n"))}`));
 }
 
-/** Whether `text` has `claim`, not as a part of a longer word or number: "unsupported" doesn't say "supported", nor "-1" "1". */
+/** "|" is where the quote starts or ends. */
+const CUT_WORD = /[\p{L}\p{N}]\|[\p{L}\p{N}]|-\|\p{N}|\p{N}[.,]\|\p{N}|\p{N}\|[.,]\p{N}/u;
+
+/** Whether `text` has `claim`, not as a part of a longer word or number: "unsupported" doesn't say "supported", nor "-1" or "0.1" "1". */
 function includesWords(text: string, claim: string): boolean {
   if (claim === "") return false;
-  const cutsWord = (at: number): boolean => /^(?:[\p{L}\p{N}]{2}|-\p{N})$/u.test(text.slice(Math.max(0, at - 1), at + 1));
+  const cutsWord = (at: number): boolean => CUT_WORD.test(`${text.slice(Math.max(0, at - 2), at)}|${text.slice(at, at + 2)}`);
   for (let at = text.indexOf(claim); at !== -1; at = text.indexOf(claim, at + 1)) {
     if (!cutsWord(at) && !cutsWord(at + claim.length)) return true;
   }
@@ -63,6 +66,11 @@ function isInside(path: string, parent: string): boolean {
 /** `text` on one line, without the marks that start a line in a comment or a quotation: a reader doesn't see a wrapped sentence broken by them. */
 function continuous(text: string): string {
   return oneLine(text.split("\n").map((line) => line.trim().replace(/^(?:\/\*+|\*+\/?|\/\/[/!]?|#+|>)(?=\s|$)/, "")).join(" "));
+}
+
+/** `text` with its lines as they are, but for the spaces: joining them could turn a quotation's ">" into "more than". */
+function sameLines(text: string): string {
+  return text.split("\n").map(oneLine).join("\n").trim();
 }
 
 function oneLine(text: string): string {
