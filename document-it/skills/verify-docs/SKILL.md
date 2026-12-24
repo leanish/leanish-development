@@ -62,8 +62,8 @@ outputSchema:
             enum: [stale, wrong, missing]
           impact:
             type: string
-            enum: [breaks, misleads, detail]
-            description: The worst that happens to a user who goes by the documentation as it is. `breaks`, they do what it says and it fails, does nothing or loses data, or anything ends up less secure than they'd think. `misleads`, what they do works, but not as they were told, or they miss something they need. `detail`, nothing they do would change.
+            enum: [unsafe, breaks, misleads, detail]
+            description: The worst that happens to a user who goes by the documentation as it is. `unsafe`, something ends up exposed or data is lost. `breaks`, they do what it says and it fails or does nothing. `misleads`, what they do works, but not as they were told, or they miss something they need. `detail`, nothing they do would change.
           location:
             type: string
             minLength: 1
@@ -122,11 +122,12 @@ Compare what the documents for users say with each other too, even where you cou
 
 If the directory doesn't have the code the documentation describes, set `codeFound` to false, return no findings and say in `summary` that nothing was checked.
 
-Set `impact` by what happens to the user, not by how wrong the text is or how sure you are:
+Set `impact` by what happens to the user, not by how wrong the text is, what it's about or how sure you are. Take the first that fits:
 
-- `breaks`: following the text gives an error, has no effect or loses data, such as an option that no longer exists or a missing installation step. Every security problem goes here too: whatever exposes data, gives access or weakens a protection without the reader knowing.
+- `unsafe`: a user who follows the text ends up, without knowing it, with something exposed, access given, a protection weaker than they think, or data lost. A security feature that just fails to start is `breaks`. A risk they'd only meet by doing something the text doesn't say is `misleads`.
+- `breaks`: following the text gives an error or has no effect, such as an option that no longer exists, a missing installation step, or an example that fails when copied, even over one character.
 - `misleads`: following the text works, but something behaves differently from what it says, or a feature or limit they'd need isn't there.
-- `detail`: a typo, a name or a note that wouldn't change what they do, and an old way that still works the same.
+- `detail`: a typo, a default label or a note that wouldn't change what they do, and a deprecated way that still works.
 
 Set `confidence` to 1 only when the code is unambiguous or, for a contradiction, when both statements can't be true at once. Lower it when the behavior depends on something you can't see.
 

@@ -65,7 +65,7 @@ All four fields are required. `covers` lists your local checkouts of the project
 
 ## Good to know
 
-- **What matters most comes first.** Each finding says what it does to a reader: `breaks` (following the docs fails or isn't safe), `misleads` or `detail`. Within each, the surest go first.
+- **What matters most comes first.** Each finding says what it does to a reader: `unsafe` (following the docs exposes something or loses data), `breaks` (it fails or does nothing), `misleads` or `detail`. Within each, the surest go first.
 - **It's a model's opinion,** the order included. Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
 - **The agent can only read** the audited directory or, with `--external`, the wiki's pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.

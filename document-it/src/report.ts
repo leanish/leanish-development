@@ -1,5 +1,5 @@
 /** What a finding can do to a reader, worst first; the skill's SKILL.md defines each. */
-const IMPACTS = ["breaks", "misleads", "detail"] as const;
+const IMPACTS = ["unsafe", "breaks", "misleads", "detail"] as const;
 
 export interface Finding {
   readonly type: "stale" | "wrong" | "missing";

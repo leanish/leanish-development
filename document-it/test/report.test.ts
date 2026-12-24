@@ -6,9 +6,9 @@ const finding = (location: string, confidence: number, impact: Finding["impact"]
 const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], ...parts });
 
 it("lists first the findings that affect a reader most, and among those the surest", () => {
-  const findings = [finding("a.md", 1, "detail"), finding("b.md", 0.5), finding("c.md", 0.6, "breaks"), finding("d.md", 0.9), finding("e.md", 0.7, "breaks")];
+  const findings = [finding("a.md", 1, "detail"), finding("b.md", 0.5), finding("c.md", 0.6, "breaks"), finding("d.md", 0.9), finding("e.md", 0.7, "breaks"), finding("f.md", 0.4, "unsafe")];
   const headings = markdownReport("widget", audit({ findings })).match(/^## .+/gm);
-  expect(headings).toEqual(["## 1. e.md", "## 2. c.md", "## 3. d.md", "## 4. b.md", "## 5. a.md"]);
+  expect(headings).toEqual(["## 1. f.md", "## 2. e.md", "## 3. c.md", "## 4. d.md", "## 5. b.md", "## 6. a.md"]);
 });
 
 it("shows each finding with its effect, what it proposes and the evidence", () => {

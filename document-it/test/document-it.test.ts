@@ -19,7 +19,7 @@ const AUDIT: Audit = {
   audited: ["README.md"],
   notChecked: [],
   leftOut: ["AGENTS.md"],
-  findings: [{ type: "stale", impact: "misleads", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
+  findings: [{ type: "stale", impact: "unsafe", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
 };
 
 const fenced = (value: unknown) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
