@@ -4,7 +4,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 
 import type { Audit, Finding } from "./report.ts";
 
-/** What an audit was allowed to read. */
+/** What the agent was allowed to read. */
 export interface ReadScope {
   readonly directory: string;
   /** Absolute paths. */
@@ -24,19 +24,32 @@ export async function withVerifiedQuotes(audit: Omit<Audit, "unverifiedQuotes">,
 
 async function quotes(finding: Finding, scope: ReadScope): Promise<boolean> {
   const text = await readInScope(finding.file, scope);
-  const claim = continuous(finding.claim);
-  return text !== undefined && claim !== "" && continuous(text).includes(claim);
+  return text !== undefined && includesWords(continuous(text), continuous(finding.claim));
+}
+
+/** Whether `text` has `claim`, not as a part of longer words: "unsupported" doesn't say "supported". */
+function includesWords(text: string, claim: string): boolean {
+  if (claim === "") return false;
+  const cutsWord = (at: number): boolean => /^[\p{L}\p{N}]{2}$/u.test(text.slice(Math.max(0, at - 1), at + 1));
+  for (let at = text.indexOf(claim); at !== -1; at = text.indexOf(claim, at + 1)) {
+    if (!cutsWord(at) && !cutsWord(at + claim.length)) return true;
+  }
+  return false;
 }
 
 /** The text of `file`, or undefined when the agent couldn't have read it: the path is the agent's own words. */
 async function readInScope(file: string, { directory, readDeny }: ReadScope): Promise<string | undefined> {
   const path = resolve(directory, file);
-  const real = await realpath(path).catch(() => undefined);
-  if (real === undefined || !isInside(real, await realpath(directory))) return undefined;
-  const denied = [...readDeny, ...(await Promise.all(readDeny.map((entry) => realpath(entry).catch(() => entry))))];
-  if (denied.some((entry) => isInside(path, entry) || isInside(real, entry))) return undefined;
-  if (!(await stat(real)).isFile()) return undefined;
-  return readFile(real, "utf8").catch(() => undefined);
+  try {
+    const real = await realpath(path);
+    if (!isInside(real, await realpath(directory))) return undefined;
+    const denied = [...readDeny, ...(await Promise.all(readDeny.map((entry) => realpath(entry).catch(() => entry))))];
+    if (denied.some((entry) => isInside(path, entry) || isInside(real, entry))) return undefined;
+    return (await stat(real)).isFile() ? await readFile(real, "utf8") : undefined;
+  } catch {
+    // It may not exist, or no longer. That leaves one quote unverified; the rest of the audit still counts.
+    return undefined;
+  }
 }
 
 function isInside(path: string, parent: string): boolean {

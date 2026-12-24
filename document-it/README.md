@@ -39,7 +39,7 @@ It reads files, so a published site or a GitHub wiki isn't checked.
 ## Good to know
 
 - **It's a model's opinion.** Check each correction before you apply it. Two runs can find different things.
-- **It checks the quotes.** Each stale or wrong finding quotes a document. If the passage isn't there, the finding goes to a section of its own, for you to check by hand, and doesn't count as a finding. That doesn't say whether the correction is right.
+- **It checks the quotes.** Each stale or wrong finding quotes a document. If document-it can't find the passage there, the finding goes to a section of its own, for you to check by hand, and doesn't count as a finding. That doesn't say whether the correction is right.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
 - **The agent can't edit files, run commands, browse the web or read outside the directory.** Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.

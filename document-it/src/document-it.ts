@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
+import { claudeCodeRunnerOptions, type IsolationPolicy, isolationPolicy } from "@leanish/agent-runtime/isolation";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
 import { startRunReport } from "@leanish/agent-runtime/report/run-report";
 import { ClaudeCodeRunner } from "@leanish/agent-runtime/skill/claude-code-runner";
@@ -82,7 +82,7 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
       },
     );
     if (!answer.codeFound && answer.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
-    const audit = await withVerifiedQuotes(answer, options);
+    const audit = await withVerifiedQuotes(answer, { directory: options.directory, readDeny: isolation(options.readDeny).readDenied });
     await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
     await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length, unverifiedQuotes: audit.unverifiedQuotes.length } });
     return 0;
@@ -129,7 +129,12 @@ async function checkoutAt(directory: string): Promise<WorkingCopy> {
 
 /** Claude Code with only its read tools: it can't write files, run commands or reach the web. */
 export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner {
-  const policy = isolationPolicy({
+  return new ClaudeCodeRunner(claudeCodeRunnerOptions(isolation(readDeny), "restricted", { timeoutMs: TIMEOUT_MS }));
+}
+
+/** What the agent may not read: `readDeny` and the usual places for credentials. */
+function isolation(readDeny: ReadonlyArray<string>): IsolationPolicy {
+  return isolationPolicy({
     readDeny,
     // The policy asks for these, but a run without commands never uses them.
     commandPath: [],
@@ -137,5 +142,4 @@ export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner
     releaseAgeExclude: [],
     buildCacheRoot: join(tmpdir(), "document-it-cache"),
   });
-  return new ClaudeCodeRunner(claudeCodeRunnerOptions(policy, "restricted", { timeoutMs: TIMEOUT_MS }));
 }

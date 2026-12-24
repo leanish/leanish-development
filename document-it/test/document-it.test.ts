@@ -76,7 +76,17 @@ describe("documentIt", () => {
     expect(exitCode).toBe(0);
     expect(JSON.parse(stdout)).toEqual({ ...ANSWER, unverifiedQuotes: [madeUp] });
     expect(final).toMatchObject({ result: { findings: 1, unverifiedQuotes: 1 } });
-    expect((await run([directory], answer)).stdout).toContain("## Quotes not found");
+    expect((await run([directory], answer)).stdout).toContain("## Unverified quotes");
+  });
+
+  it("verifies no quote in the places for credentials that the agent can't read", async () => {
+    const directory = checkout();
+    mkdirSync(join(directory, ".ssh"));
+    writeFileSync(join(directory, ".ssh", "config"), "Host example");
+    vi.stubEnv("HOME", directory);
+    const { final } = await run([directory], { ...ANSWER, findings: [{ ...ANSWER.findings[0], file: ".ssh/config", claim: "Host example" }] });
+    vi.unstubAllEnvs();
+    expect(final).toMatchObject({ result: { findings: 0, unverifiedQuotes: 1 } });
   });
 
   it("passes the model, the effort and every denied path on, relative to the audited directory", async () => {

@@ -23,7 +23,7 @@ export interface Audit {
   /** Documentation for the project's developers, and the history of past releases. */
   readonly leftOut: ReadonlyArray<string>;
   readonly findings: ReadonlyArray<Finding>;
-  /** The findings whose `claim` isn't in their `file`: the agent may have miscopied it, or made it up. */
+  /** The findings whose `claim` wasn't found in their `file`: the agent may have miscopied it, or made it up, or the file can't be read. */
   readonly unverifiedQuotes: ReadonlyArray<Finding>;
 }
 
@@ -34,12 +34,12 @@ export function markdownReport(name: string, audit: Audit): string {
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
-    ...(unverified.length === 0 ? [] : [`**Quotes not found:** ${unverified.length}. The agent quoted text that document-it couldn't find in the document. The summary may repeat it; check the last section by hand.`]),
+    ...(unverified.length === 0 ? [] : [`**Unverified quotes:** ${unverified.length}. The agent quoted text that document-it couldn't find in the document. The summary may repeat it; check the last section by hand.`]),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
     ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
-    ...(unverified.length === 0 ? [] : ["## Quotes not found", ...unverified.map(unverifiedSection)]),
+    ...(unverified.length === 0 ? [] : ["## Unverified quotes", ...unverified.map(unverifiedSection)]),
   ].join("\n\n") + "\n";
 }
 

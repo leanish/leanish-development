@@ -75,10 +75,10 @@ it("says no drift was found only when something was checked", () => {
 
 it("keeps the findings whose quote wasn't found apart, and claims nothing from them", () => {
   const report = markdownReport("widget", audit({ unverifiedQuotes: [{ ...finding("README.md", 1), place: "Retries" }] }));
-  expect(report).toContain("Read it all.\n\n**Quotes not found:** 1.");
+  expect(report).toContain("Read it all.\n\n**Unverified quotes:** 1.");
   expect(report).not.toContain("No drift found");
   expect(report).not.toContain("% sure");
-  expect(report).toMatch(/No finding could be confirmed\.\n\n## Quotes not found\n\n### README\.md: Retries\n\n\*\*The agent quoted:\*\*\n\n```text\nOld\.\n```\n\n\*\*It proposed:\*\*\n\n```text\nNew\.\n```\n$/);
+  expect(report).toMatch(/No finding could be confirmed\.\n\n## Unverified quotes\n\n### README\.md: Retries\n\n\*\*The agent quoted:\*\*\n\n```text\nOld\.\n```\n\n\*\*It proposed:\*\*\n\n```text\nNew\.\n```\n$/);
 });
 
 it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {

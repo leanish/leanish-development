@@ -48,6 +48,7 @@ describe("a quote", () => {
 
   it.each([
     ["the document doesn't have", "It retries 7 times."],
+    ["that is part of a longer word", "Compresses the payload when it take"],
     ["that lost a sign", "from 1 to 9"],
     ["with something left out", "Compresses the payload ... bytes."],
     ["without words, only marks", "*"],
@@ -88,8 +89,9 @@ describe("the file, which the agent names", () => {
     put(join(directory, "open.md"), SECRET);
     symlinkSync(join(directory, "private", "notes.md"), join(directory, "link.md"));
     symlinkSync(join(directory, "private"), join(directory, "denied-link"));
+    symlinkSync(join(directory, "open.md"), join(directory, "private", "link-out.md"));
     for (const denied of ["private/notes.md", "private", "denied-link"]) {
-      for (const file of ["private/notes.md", "link.md"]) expect(await verified(directory, file, SECRET, [join(directory, denied)]), `${file} with ${denied}`).toBe(false);
+      for (const file of ["private/notes.md", "link.md", ...(denied === "private" ? ["private/link-out.md"] : [])]) expect(await verified(directory, file, SECRET, [join(directory, denied)]), `${file} with ${denied}`).toBe(false);
     }
     expect(await verified(directory, "open.md", SECRET, [join(directory, "private")])).toBe(true);
   });
