@@ -3887,6 +3887,11 @@ describe("the cooldown hold", () => {
       expect(runCompare).not.toHaveBeenCalled();
     });
 
+    it("goes by the day it judges on, not the one the review started on", async () => {
+      const gate: SecureItDeps["gate"] = async (context) => ({ ...await harness().deps.gate(context), now: () => new Date("2026-10-08T00:01:00Z") });
+      expect(await reviewed({ vulnerabilities: [{ ...entry, expires: "2026-10-07" }] }, [REJECTED], { gate })).toMatchObject({ outcome: "held" });
+    });
+
     it("stays a draft when its plan may not execute now, since judging it can run its versions", async () => {
       expect(await reviewed({ vulnerabilities: [entry] }, [], { disposition: async () => ({ kind: "defer", reason: "not now" }) })).toMatchObject({ outcome: "held", detail: "not now" });
       expect(runCompare).not.toHaveBeenCalled();

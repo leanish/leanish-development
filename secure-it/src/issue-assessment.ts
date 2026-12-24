@@ -128,7 +128,8 @@ export async function youngOf(unit: SecurityUnit, plan: ChangePlan, inputs: Pick
   // A date that can't be read is unknown, never a reason to fail: the version counts as young either way.
   const dateOf = (pkg: PackageVersion) => inputs.eligibleAt(pkg).catch(() => undefined);
   const dated: YoungVersion[] = [];
-  // One copy whose move the gate's proofs accept justifies the version for every other.
+  // One copy whose move the gate's proofs accept justifies the version for every other. Not always so for two locked
+  // versions of one carrier, whose bundles the gate proves one by one: a known limit (docs/coverage-gaps.md).
   const needsAgeException = (pkg: PackageVersion) => {
     const bringing = unit.work.filter((fix) => fix.to !== undefined && versionKey({ ecosystem: fix.ecosystem, name: fix.name, version: fix.to.version }) === versionKey(pkg));
     return bringing.length > 0 && bringing.every((fix) => fix.to!.needsAgeException === true);

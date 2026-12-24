@@ -102,7 +102,8 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
     async staleChecks(pr, prepared) {
       const head = await deps.trees.commit(context.workingCopy, pr.headSha);
       const { exceptions } = await readSettings(head);
-      const today = context.now.toISOString().slice(0, 10);
+      // The gate's own clock, not the run's start: a review can cross midnight, when exceptions expire.
+      const today = env.now().toISOString().slice(0, 10);
       if (![...exceptions.vulnerabilities, ...exceptions.releaseAge, ...exceptions.identity].some((entry) => entry.expires < today)) return undefined;
       const asked = await authorize({ kind: "review", plan: planFrom(pr), pr: pr.number });
       if (asked.kind === "defer") return asked.reason;

@@ -63,6 +63,10 @@ What the gate can't see, in two kinds: **reported gaps**, which every report lis
 - **A run whose planning fails changes no issue (secure-it)**: when candidate planning throws or the inventory is
   incomplete, the run executes nothing and leaves the issues as they are. While that persists (on a repository's first
   run, say), a finding the scan sees has no issue yet.
+- **`take-early` can miss that a carrier needs a `releaseAge` exception (secure-it)**: when two locked versions of one
+  carrier move to the same young version, and only one of them needed a vulnerability exception for what the new bundle
+  brings, the issue doesn't ask for the `releaseAge` exception, and the attempt can end refused by the gate. The fix
+  still goes ahead once the version is past the wait.
 - **A `take-early` attempt ends on any failure (secure-it)**: an agent that couldn't apply it, a failed verification
   or a crash ends it, a transient one included; only a new reason and label start another.
 - **A fix that only breaks once its versions aged has no deadline (secure-it)**: a waiting decision's PR opens only

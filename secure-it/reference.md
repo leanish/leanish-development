@@ -140,12 +140,12 @@ fixes that work afresh, in the batch it now belongs to.
   issue confirms it was published (plus two minutes for clock skew); until then no label authorizes anything there.
 - **Every refusal is said on the issue**, once, when the comment can be written (a write that fails shows in the run's
   result, and a later run tries again): no write access, no reason before the label, a reason edited since, a decision
-  that now takes a young version the label didn't cover, a version that needs a `releaseAge` exception (below), or a label on an issue that isn't a current decision (closed,
-  superseded, a package without a decision).
-- **A young version chosen through a vulnerability exception usually needs a second one.** The gate's age proofs don't
-  read those, so it would reject the version early without a `releaseAge` exception too. The issue says so when it
-  applies, and a label added before that exception is merged isn't spent: it counts once it is. A version that only
-  fixes copies bundled inside it can't have one: it waits.
+  that now takes a young version the label didn't cover, a version that needs a `releaseAge` exception (below), or a
+  label on an issue that isn't a current decision (closed, superseded, a package without a decision).
+- **A young version chosen through a vulnerability exception may need a second one**, a `releaseAge` exception, when the
+  gate's own age proofs, which don't read the first, can't justify taking it early. The issue says so when that's the
+  case, and a label added before the second one is merged isn't spent: it counts once it is. A version that only fixes
+  copies bundled inside it can't have one: it waits.
 - **Removing the label withdraws it:** review leaves the PR to its owner and says so on the issue. So does a moved
   base that changes the decision or takes a young version the label didn't cover. Whether a PR was taken early is
   read from its issue's attempt, not from the gate's cooldown.
