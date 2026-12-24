@@ -6,8 +6,9 @@
  *
  *   - **how**, per version and location: npm — a direct dependency changes its
  *     range and lock (`npm-direct`); a transitive one whose parents' ranges all
- *     allow `to` is locked at exactly `to` (`npm-lock`); otherwise an override
- *     pins it, with a floor entry (`npm-override`). Gradle — a declared
+ *     allow `to`, with no root override holding it below, is locked at exactly
+ *     `to` (`npm-lock`); otherwise an override pins it (the root's own, raised,
+ *     when it has one), with a floor entry (`npm-override`). Gradle — a declared
  *     dependency changes its version (`gradle-declared`); a transitive one gets
  *     a floor, an explicit dependency with `because(...)`, and its entry
  *     (`gradle-floor`). Actions — the `uses:` is pinned to the tag's commit
@@ -30,6 +31,7 @@ import type { HeldVersion } from "@leanish/gate/release-age";
 import { gradleLocation, type GradleInventory } from "@leanish/gate/gradle";
 import type { Ecosystem } from "@leanish/gate/versions";
 import { lockEntries, nearestCopy, rangeOf } from "@leanish/tool-runtime/npm-graph";
+import type { RepositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
 import type { FloorRemoval } from "./floor-removal.ts";
 
@@ -135,9 +137,13 @@ export interface ChangePlan {
   readonly coupled?: ReadonlyArray<ReadonlyArray<string>>;
 }
 
+export type OverridesByLockfile = ReadonlyMap<string, RepositoryOverrides>;
+
 /** What the plan reads about the tree: its npm lockfiles (path → parsed JSON) and its Gradle inventory. */
 export interface PlanInputs {
   readonly lockfiles: ReadonlyMap<string, unknown>;
+  /** The overrides of each lockfile's own `package.json`, by lockfile path; absent means none. */
+  readonly overrides?: OverridesByLockfile;
   readonly gradle: GradleInventory | undefined;
   /** Whether the base's Gradle sources name a coordinate (`gradleSourceIndex`); required with `gradle`. */
   readonly named: ((group: string, name: string) => boolean) | undefined;
@@ -399,10 +405,10 @@ export async function planFor(work: ReadonlyArray<FixWork>, inputs: PlanInputs, 
     const byMechanism = new Map<string, { mechanism: Mechanism; declaredAs: string | undefined; locations: string[] }>();
     for (const location of fix.locations) {
       const found =
-        fix.ecosystem === "npm" ? npmMechanism(inputs.lockfiles, fix.name, location, to.version) : { mechanism: gradleMechanism(inputs, fix.name, location), declaredAs: undefined };
+        fix.ecosystem === "npm" ? npmMechanism(inputs.lockfiles, inputs.overrides, fix.name, location, to.version) : { mechanism: gradleMechanism(inputs, fix.name, location), declaredAs: undefined };
       // Parents that admit the target, all moving in the same unit, turn an override into a lock inside their ranges.
       const needed = (fix.parents ?? []).filter((parent) => parent.unblocks === location);
-      const lifted = found.mechanism === "npm-override" && needed.length > 0 && needed.every((parent) =>
+      const lifted = found.mechanism === "npm-override" && needed.length > 0 && !heldByOverride(inputs.lockfiles, inputs.overrides, location, to.version) && needed.every((parent) =>
         work.some((other) => other.ecosystem === "npm" && other.name === parent.name && other.to?.version === parent.to && other.locations.includes(parent.location)));
       const { mechanism, declaredAs } = lifted ? { ...found, mechanism: "npm-lock" as const } : found;
       const key = `${mechanism}|${declaredAs ?? ""}`;
@@ -426,22 +432,22 @@ export async function planFor(work: ReadonlyArray<FixWork>, inputs: PlanInputs, 
 }
 
 /**
- * Carrier moves that would need an npm override (the carrier is transitive and a dependent's range excludes the
- * chosen version) aren't made: overriding a carrier would need floor records of what it carries. Such a fix gets a
+ * Carrier moves that would need an npm override (the carrier is transitive, and a dependent's range or the root's
+ * override excludes the chosen version) aren't made: overriding a carrier would need floor records of what it carries. Such a fix gets a
  * blocker, so it's reported instead of planned.
  */
-export function withUnsupportedCarriers<T extends SecurityFix>(fixes: ReadonlyArray<T>, lockfiles: ReadonlyMap<string, unknown>): T[] {
+export function withUnsupportedCarriers<T extends SecurityFix>(fixes: ReadonlyArray<T>, lockfiles: ReadonlyMap<string, unknown>, overrides?: OverridesByLockfile): T[] {
   return fixes.map((fix) => {
     if (fix.ecosystem !== "npm" || fix.carries === undefined || fix.to === undefined) return fix;
     const to = fix.to;
-    const overridden = fix.locations.filter((location) => npmMechanism(lockfiles, fix.name, location, to.version).mechanism === "npm-override");
+    const overridden = fix.locations.filter((location) => npmMechanism(lockfiles, overrides, fix.name, location, to.version).mechanism === "npm-override");
     if (overridden.length === 0) return fix;
     return { ...fix, to: { ...to, blockers: [...to.blockers, `${fix.name}@${to.version} would need an npm override at ${overridden.join(", ")}, which secure-it doesn't do for a carrier`] } };
   });
 }
 
 /** The lockfile a gate npm location (`<lockfile dir>/node_modules/…`) belongs to, and the lockfile key inside it. */
-export function lockfileOf(lockfiles: ReadonlyMap<string, unknown>, location: string): { readonly lock: unknown; readonly key: string } {
+export function lockfileOf(lockfiles: ReadonlyMap<string, unknown>, location: string): { readonly path: string; readonly lock: unknown; readonly key: string } {
   // The deepest lockfile directory that prefixes the location (a nested lockfile's own node_modules aren't the root's).
   const matching = [...lockfiles.keys()]
     .map((path) => ({ path, dir: dirname(path) }))
@@ -449,14 +455,24 @@ export function lockfileOf(lockfiles: ReadonlyMap<string, unknown>, location: st
     // The root's "." is shallower than any directory, a one-letter one included.
     .sort((a, b) => (b.dir === "." ? 0 : b.dir.length) - (a.dir === "." ? 0 : a.dir.length))[0];
   if (matching === undefined) throw new Error(`no checked lockfile holds ${location}`);
-  return { lock: lockfiles.get(matching.path), key: matching.dir === "." ? location : location.slice(matching.dir.length + 1) };
+  return { path: matching.path, lock: lockfiles.get(matching.path), key: matching.dir === "." ? location : location.slice(matching.dir.length + 1) };
 }
 
-function npmMechanism(lockfiles: ReadonlyMap<string, unknown>, name: string, location: string, to: string): { mechanism: Mechanism; declaredAs: string | undefined } {
+/**
+ * Whether the root's plain override of the copy at `location` excludes `to`: npm applies it over any dependent's range,
+ * so only raising it lands `to`. Scoped and keyed overrides aren't judged.
+ */
+export function heldByOverride(lockfiles: ReadonlyMap<string, unknown>, overrides: OverridesByLockfile | undefined, location: string, to: string): boolean {
+  const range = overrides?.get(lockfileOf(lockfiles, location).path)?.rangeFor(dependentsOf(lockfiles, location).installedAs);
+  return range !== undefined && !satisfies(to, range);
+}
+
+function npmMechanism(lockfiles: ReadonlyMap<string, unknown>, overrides: OverridesByLockfile | undefined, name: string, location: string, to: string): { mechanism: Mechanism; declaredAs: string | undefined } {
   const { installedAs, declaredByWorkspace, dependents } = dependentsOf(lockfiles, location);
   const declaredAs = installedAs === name ? undefined : installedAs;
   if (declaredByWorkspace) return { mechanism: "npm-direct", declaredAs };
-  return { mechanism: dependents.length > 0 && dependents.every((dependent) => satisfies(to, dependent.spec)) ? "npm-lock" : "npm-override", declaredAs };
+  const lockable = dependents.length > 0 && dependents.every((dependent) => satisfies(to, dependent.spec)) && !heldByOverride(lockfiles, overrides, location, to);
+  return { mechanism: lockable ? "npm-lock" : "npm-override", declaredAs };
 }
 
 /** A locked package that depends on a copy, with the range it asks for it. */
