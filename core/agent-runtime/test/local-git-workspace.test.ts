@@ -1,6 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/local-git-workspace.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: `RepoSource` instead of catalog-it's `Project`; a new id-validation regression test; new `remote-merging` and `beforePush` tests;
-// new stale-tracking-ref and git-stderr tests;
+// new stale-tracking-ref, git-stderr, missing-half and same-commit branch tests;
 // imports this package's modules from `../src/` instead of `../../src/`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -163,6 +163,32 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     expect(gitOut(dest, ["status", "--porcelain", "--untracked-files=all"])).toBe("");
     expect(readFileSync(join(dest, "README.md"), "utf8")).toBe("hello\n");
     expect(existsSync(join(dest, "upgrade.txt"))).toBe(false);
+  });
+
+  it("goes back to the tracked branch when a run left another one at the same commit", async () => {
+    const src = makeSourceRepo();
+    const root = makeRoot();
+    const first = await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)]);
+    const dest = first.workingCopies[0]!.path;
+    git(dest, ["checkout", "-b", "bump-it/dependency-refresh-2026-10-04"]);
+
+    const second = await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)]);
+
+    expect(second.report[0]).toMatchObject({ outcome: "reset", toSha: gitOut(src, ["rev-parse", "HEAD"]) });
+    expect(gitOut(dest, ["symbolic-ref", "--short", "HEAD"])).toBe("main");
+  });
+
+  it.each(["working copy", "git directory"])("clones again when the %s is missing", async (missing) => {
+    const src = makeSourceRepo();
+    const root = makeRoot();
+    const { path, gitDir } = (await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)])).workingCopies[0]!;
+    rmSync(missing === "working copy" ? path : gitDir!, { recursive: true });
+
+    const second = await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)]);
+
+    expect(second.report[0]).toMatchObject({ outcome: "cloned" });
+    expect(readFileSync(join(path, "README.md"), "utf8")).toBe("hello\n");
+    expect(gitOut(path, ["status", "--porcelain"])).toBe("");
   });
 
   it("fast-forwards a tidy copy on the tracked branch", async () => {

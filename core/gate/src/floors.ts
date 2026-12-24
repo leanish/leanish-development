@@ -110,7 +110,6 @@ export function parseFloors(raw: unknown): Floor[] {
       reason: text("reason"),
       added,
     };
-    // Two floors for one package in one file can't claim the same configuration or override.
     for (const claim of [...floor.locations, ...floor.overridePaths.map((path) => JSON.stringify(path))]) {
       const key = `${floor.ecosystem}|${floor.package}|${floor.declaredIn}|${claim}`;
       if (seen.has(key)) throw new Error(`${at} duplicates an earlier floor for ${floor.package} in ${floor.declaredIn} (${claim})`);

@@ -1,5 +1,5 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/github-client.test.ts at c6282df; see PROVENANCE.md.
-// Local changes: imports this package's modules from `../src/` instead of `../../src/`, the GitHub client from its module instead of the runtime's package barrel; CI tests for both `headChecks` modes: Actions runs/jobs and commit statuses without Checks, including pagination, reruns, separate workflow/event groups, pending/jobless runs (with older jobless failures superseded by newer runs in the same group), skipped jobs and continue-on-error failures, and job steps; check runs with the Actions-jobs fallback only on a Checks 403; the mode required at runtime.
+// Local changes: imports this package's modules from `../src/` instead of `../../src/`, the GitHub client from its module instead of the runtime's package barrel; CI tests for both `headChecks` modes: Actions runs/jobs and commit statuses without Checks, including pagination, reruns, separate workflow/event groups, pending/jobless runs (with older jobless failures superseded by newer runs in the same group), skipped jobs and continue-on-error failures, and job steps; check runs with the Actions-jobs fallback only on a Checks 403; the mode required at runtime; GraphQL errors rejected even when the response contains the requested PR state.
 import { describe, expect, it } from "vitest";
 
 import { createGitHubClient, GitHubApiError, type HeadChecksMode } from "../src/github/github-client.ts";
@@ -336,6 +336,7 @@ describe("createGitHubClient", () => {
 
   it.each([
     ["GraphQL errors on HTTP 200", { errors: [{ message: "nope" }] }],
+    ["GraphQL errors next to the state it asked for", { errors: [{ message: "nope" }], data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }],
     ["no mutation data", { data: {} }],
     ["a PR still draft", { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } } }],
   ])("rejects %s", async (_name, body) => {

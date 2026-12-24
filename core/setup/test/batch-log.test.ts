@@ -48,14 +48,15 @@ describe("the person's batch log", () => {
 
   it("fails without writing through a symlink in the file's or the folder's place", async () => {
     await mkdir(join(state, "logs"), { mode: 0o700 });
-    await writeFile(join(state, "target"), "");
+    // Private, so only being behind a link can refuse it.
+    await writeFile(join(state, "target"), "", { mode: 0o600 });
     await symlink(join(state, "target"), batchLogPath(state, now));
     const linkedFile = await openBatchLog(state, {}, now);
     linkedFile.write({ event: "summary" });
     expect(linkedFile.failed).toBe(true);
     expect(await readFile(join(state, "target"), "utf8")).toBe("");
     await rm(join(state, "logs"), { recursive: true });
-    await mkdir(join(state, "elsewhere"));
+    await mkdir(join(state, "elsewhere"), { mode: 0o700 });
     await symlink(join(state, "elsewhere"), join(state, "logs"));
     const linkedFolder = await openBatchLog(state, {}, now);
     linkedFolder.write({ event: "summary" });
@@ -96,6 +97,20 @@ describe("the person's batch log", () => {
     await mkdir(join(state, "logs", "batch-2020-01-01.jsonl"));
     (await openBatchLog(state, {}, now)).close();
     expect((await readdir(join(state, "logs"))).sort()).toEqual(["batch-2020-01-01.jsonl", "batch-2026-09-20.jsonl", "batch-2026-10-18.jsonl", "batch-2026-10-19.jsonl", "batch-notes.txt", "other-2020-01-01.jsonl"]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)("still logs when it can't clear old files", async () => {
+    await mkdir(join(state, "logs"), { mode: 0o700 });
+    // Unlistable, so looking for old files fails; the day's file still opens by name.
+    await chmod(join(state, "logs"), 0o300);
+    try {
+      await expect(readdir(join(state, "logs"))).rejects.toMatchObject({ code: "EACCES" });
+      const log = await openBatchLog(state, {}, now);
+      log.write({ event: "summary" });
+      log.close();
+      expect(log.failed).toBe(false);
+      expect(await lines()).toEqual([expect.objectContaining({ event: "summary" })]);
+    } finally { await chmod(join(state, "logs"), 0o700); }
   });
 
   it("stops at the first failed append and reports it, while the batch still completes and reports logFailed", async () => {

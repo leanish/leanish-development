@@ -145,6 +145,13 @@ describe("doctor", () => {
     expect(results.at(-1)?.data?.agents).toEqual(expect.arrayContaining([expect.objectContaining({ agent, desktop: true, appPath })]));
   });
 
+  it("names the system install when the person has one of their own too", async () => {
+    const { host, bundles } = machine();
+    bundles.set("/home/Applications/Claude.app", "com.anthropic.claudefordesktop");
+    const results = await doctor({ agent: "claude-code" }, host);
+    expect(results.at(-1)?.data?.agents).toEqual(expect.arrayContaining([expect.objectContaining({ agent: "claude-code", appPath: "/Applications/Claude.app" })]));
+  });
+
   it("reports desktop absence even when both CLIs are logged in", async () => {
     const { host, bundles } = machine();
     bundles.clear();

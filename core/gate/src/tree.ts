@@ -45,7 +45,6 @@ export function workingTree(root: string): Tree {
         const files: string[] = [];
         for (const entry of entries) {
           const path = join(entry.parentPath, entry.name);
-          // A wanted symlink counts when it leads to a file; links to directories and broken ones don't.
           if (entry.isFile() || options?.symlinks === true && entry.isSymbolicLink() && await stat(path).then((target) => target.isFile(), () => false)) files.push(relative(root, path));
         }
         return files.sort();

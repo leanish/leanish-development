@@ -21,7 +21,7 @@ const workflow = (ref: string, comment?: string) => [
   "name: supply-chain", "on:", "  pull_request:", "permissions:", "  contents: read", "jobs:", "  supply-chain:", caller(ref, comment), "    with:", "      java: '25'", "",
 ].join("\n");
 
-interface Commit { readonly parent: string | undefined; readonly files: ReadonlyMap<string, string>; readonly author: string }
+interface Commit { readonly parent: string | undefined; readonly files: ReadonlyMap<string, string>; readonly author: string | null }
 
 /** No network: commits, branches, contents with blob-SHA preconditions, compare and PRs. */
 class FakeFixture implements GitHubApi {
@@ -39,7 +39,7 @@ class FakeFixture implements GitHubApi {
     this.branches.set("main", this.commit(undefined, new Map([[WORKFLOW, text], ["README.md", "fixture\n"]])));
   }
 
-  commit(parent: string | undefined, files: ReadonlyMap<string, string>, author = "dev"): string {
+  commit(parent: string | undefined, files: ReadonlyMap<string, string>, author: string | null = "dev"): string {
     const id = sha1(`commit ${this.#clock++}`);
     this.commits.set(id, { parent, files, author });
     return id;
@@ -101,7 +101,10 @@ class FakeFixture implements GitHubApi {
       const after = this.commits.get(head!)!.files;
       const files = [...new Set([...before.keys(), ...after.keys()])].flatMap((filename) =>
         before.get(filename) === after.get(filename) ? [] : [{ filename, status: before.has(filename) && after.has(filename) ? "modified" : "added" }]);
-      return ok({ ahead_by: chain.length, behind_by: reached ? 0 : 1, files, commits: chain.reverse().map((id) => ({ sha: id, author: { login: this.commits.get(id)!.author } })) });
+      return ok({ ahead_by: chain.length, behind_by: reached ? 0 : 1, files, commits: chain.reverse().map((id) => {
+        const { author } = this.commits.get(id)!;
+        return { sha: id, author: author === null ? null : { login: author } };
+      }) });
     }
     if (rest === "pulls") {
       if (method === "GET") return ok(this.pulls.filter((pr) => `${OWNER}:${pr.head}` === params.get("head")).map((pr) => ({ number: pr.number, base: { ref: pr.base }, html_url: `https://github.com/${REPO}/pull/${pr.number}` })));
@@ -198,6 +201,12 @@ describe("fixture repin", () => {
     expect(exit).toBe(0);
   });
 
+  it("keeps the workflow's BOM in the commit", async () => {
+    const fake = new FakeFixture(`\uFEFF${workflow(OLD)}`);
+    await run(fake, { apply: true });
+    expect(fake.text(BRANCH)).toBe(`\uFEFF${workflow(NEW, "# v0.7.0")}`);
+  });
+
   it("does nothing where the caller already has the SHA and its version comment", async () => {
     const fake = new FakeFixture(workflow(NEW, "# v0.7.0"));
     const { rows, exit } = await run(fake, { apply: true });
@@ -239,10 +248,13 @@ describe("fixture repin", () => {
     expect(fake.pulls).toEqual([]);
   });
 
-  it("blocks on a repin branch whose single, matching commit is someone else's", async () => {
+  it.each([
+    ["is someone else's", "mallory"],
+    ["has an author GitHub can't match to an account", null],
+  ])("blocks on a repin branch whose single, matching commit %s", async (_name, author) => {
     const fake = new FakeFixture(workflow(OLD));
     const main = fake.branches.get("main")!;
-    fake.branches.set(BRANCH, fake.commit(main, new Map([...fake.commits.get(main)!.files, [WORKFLOW, workflow(NEW, "# v0.7.0")]]), "mallory"));
+    fake.branches.set(BRANCH, fake.commit(main, new Map([...fake.commits.get(main)!.files, [WORKFLOW, workflow(NEW, "# v0.7.0")]]), author));
     expect((await run(fake, { apply: true })).rows[0]).toMatchObject({ status: "blocked", data: { reason: "foreign-branch" } });
     expect(fake.pulls).toEqual([]);
   });

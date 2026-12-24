@@ -3,16 +3,26 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse, stringify } from "yaml";
 
 import { componentsBelow, configure, configPath, readInstallation, type ConfigureOptions } from "../src/configuration.ts";
 import { descriptor } from "../src/tools.ts";
 
+// Lets one test edit the config in the moment before the lock is taken (`link` publishes it).
+const concurrent = vi.hoisted((): { edit: (() => Promise<void>) | undefined } => ({ edit: undefined }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, link: async (...args: Parameters<typeof actual.link>) => {
+    await concurrent.edit?.();
+    return actual.link(...args);
+  } };
+});
+
 let home: string;
 const options: ConfigureOptions = { tool: "bump-it", owner: "acme", repos: ["acme/one"], agent: "codex", name: "Dev", email: "dev@example.com" };
 beforeEach(async () => { home = await mkdtemp(join(tmpdir(), "setup-config-")); });
-afterEach(async () => { await rm(home, { recursive: true, force: true }); });
+afterEach(async () => { concurrent.edit = undefined; await rm(home, { recursive: true, force: true }); });
 
 describe("owner installations", () => {
   it("writes and reads with a HOME that ends in a slash, and never walks a path outside home", async () => {
@@ -133,6 +143,23 @@ describe("owner installations", () => {
     expect((await configure({ ...options, repos: ["acme/two"] }, home)).status).toBe("changed");
     expect((await readInstallation(options, home)).config.repos).toHaveLength(2);
     await expect(lstat(lock)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("refuses to overwrite a config someone edited or created meanwhile, and releases the lock", async () => {
+    const path = configPath(options, home);
+    const edited = "# someone else's edit\n";
+    concurrent.edit = () => writeFile(path, edited);
+    await expect(configure(options, home)).rejects.toThrow("changed during reconciliation");
+    expect(await readFile(path, "utf8")).toBe(edited);
+
+    concurrent.edit = undefined;
+    await rm(path);
+    await configure(options, home);
+    const saved = await readFile(path, "utf8");
+    concurrent.edit = () => writeFile(path, `${saved}${edited}`);
+    await expect(configure({ ...options, repos: ["acme/two"] }, home)).rejects.toThrow("changed during reconciliation");
+    expect(await readFile(path, "utf8")).toBe(`${saved}${edited}`);
+    await expect(lstat(join(dirname(path), ".setup-lock"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it.skipIf(process.getuid?.() === 0)("reports permission errors as such instead of claiming a held lock", async () => {

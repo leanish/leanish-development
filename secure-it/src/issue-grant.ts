@@ -102,7 +102,6 @@ export function grantOf(input: GrantInput): GrantDecision {
   }
   const reason = reasonComment(input.comments, actor, label.createdAt);
   if (reason === undefined) return refused(`no \`${TAKE_EARLY_LABEL}: <reason>\` comment by the labeler before the label, unedited since`, "reason");
-  // A renewed label needs a reason of its own: one written after the earlier grant, never the one that grant used.
   if (recorded !== undefined && (reason.id === recorded.reasonCommentId || Date.parse(reason.createdAt) <= Date.parse(recorded.at))) {
     return refused(`a new label needs a new \`${TAKE_EARLY_LABEL}: <reason>\` comment, written after the earlier authorization`, "reason-reused");
   }

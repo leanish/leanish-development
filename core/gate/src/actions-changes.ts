@@ -72,7 +72,6 @@ export async function actionChanges(
   github: ActionsGitHub,
   config: Config,
 ): Promise<ActionChanges> {
-  // Counted, not just listed: a second identical occurrence is a new one.
   const count = (uses: ReadonlyArray<ActionUse>) => uses.reduce((map, use) => map.set(occurrenceKey(use), (map.get(occurrenceKey(use)) ?? 0) + 1), new Map<string, number>());
   const before = count(base.uses);
   const after = count(head.uses);
