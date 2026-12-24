@@ -108,7 +108,9 @@ function copyPage(content: Buffer, target: string): string | undefined {
     writeFileSync(target, content, { flag: "wx" });
   } catch (err) {
     // Git can tell apart names that this disk can't, such as two that differ only in case.
-    if (["EEXIST", "ENOTDIR"].includes((err as NodeJS.ErrnoException).code ?? "")) return "its name clashes with another page's on this disk";
+    const { code = "" } = err as NodeJS.ErrnoException;
+    if (["EEXIST", "ENOTDIR"].includes(code)) return "its name clashes with another page's on this disk";
+    if (code === "ENAMETOOLONG") return "its name is too long for this disk";
     throw err;
   }
   return undefined;

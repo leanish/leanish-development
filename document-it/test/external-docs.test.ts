@@ -78,6 +78,12 @@ describe("withWiki", () => {
     expect(docs.skipped).toEqual(["guides.md/A.md: its name clashes with another page's on this disk", "home.md: its name clashes with another page's on this disk"]);
   });
 
+  it("skips a page whose name this disk can't hold", async () => {
+    const long = `${"a".repeat(300)}.md`;
+    const { docs } = await gathered(wikiWith({ "Home.md": "x", [long]: "x" }));
+    expect(docs).toMatchObject({ pages: ["Home.md"], skipped: [`${long}: its name is too long for this disk`] });
+  });
+
   it("accounts for the pages over the limit", async () => {
     const url = wikiWith(Object.fromEntries(Array.from({ length: 502 }, (_, i) => [`${1000 + i}.md`, "x"])));
     const { docs } = await gathered(url);
