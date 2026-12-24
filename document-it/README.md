@@ -18,7 +18,8 @@ node document-it/src/cli.ts ../widget > audit.md
 | --- | --- |
 | `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
 | `--json` | Prints JSON instead of Markdown |
-| `--model`, `--effort` | Which Claude model to use, and how hard it should think |
+| `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
+| `--effort` | How hard the model should think |
 | `--read-deny <path>` | A path the agent may not read, relative to the audited directory. Repeat it for more |
 
 **You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in.
