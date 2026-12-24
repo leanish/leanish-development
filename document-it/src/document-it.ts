@@ -20,6 +20,8 @@ import { type Audit, markdownReport } from "./report.ts";
 export const USAGE = "usage: document-it [directory] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 
 const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
+// Claude Code's own default can be Haiku, which found nothing useful in the trials.
+const DEFAULT_MODEL = "sonnet";
 // The runner's own default is made to fit a Lambda function; a large repository needs longer.
 const TIMEOUT_MS = 30 * 60 * 1000;
 
@@ -34,7 +36,7 @@ interface Options {
   readonly directory: string;
   readonly json: boolean;
   readonly readDeny: ReadonlyArray<string>;
-  readonly model?: string;
+  readonly model: string;
   readonly effort?: string;
 }
 
@@ -74,7 +76,7 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
         workingCopies: [workingCopy],
         codingAgent: agent.codingAgent,
         access: "read-only",
-        ...(options.model !== undefined ? { model: options.model } : {}),
+        model: options.model,
         ...(options.effort !== undefined ? { effort: options.effort } : {}),
       },
     );
@@ -92,7 +94,7 @@ function parseOptions(argv: ReadonlyArray<string>): Options {
     args: [...argv],
     options: {
       json: { type: "boolean", default: false },
-      model: { type: "string" },
+      model: { type: "string", default: DEFAULT_MODEL },
       effort: { type: "string" },
       "read-deny": { type: "string", multiple: true, default: [] },
     },
@@ -103,8 +105,8 @@ function parseOptions(argv: ReadonlyArray<string>): Options {
   return {
     directory,
     json: values.json,
+    model: values.model,
     readDeny: values["read-deny"].map((path) => resolve(directory, path)),
-    ...(values.model !== undefined ? { model: values.model } : {}),
     ...(values.effort !== undefined ? { effort: values.effort } : {}),
   };
 }

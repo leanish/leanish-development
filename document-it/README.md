@@ -2,7 +2,7 @@
 
 **Docs drift from the code in silence. document-it flags where they may have, and what they should say instead.**
 
-It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, the code that shows it, and a proposed correction for each.
+It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, what shows it, and a proposed correction for each. When two documents contradict each other and the code doesn't say which is right, it tells you what to confirm.
 
 It doesn't touch style, change files or open pull requests. You apply what you agree with.
 
@@ -18,20 +18,21 @@ node document-it/src/cli.ts ../widget > audit.md
 | --- | --- |
 | `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
 | `--json` | Prints JSON instead of Markdown |
-| `--model`, `--effort` | Which Claude model to use, and how hard it should think |
+| `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
+| `--effort` | How hard the model should think |
 | `--read-deny <path>` | A path the agent may not read, relative to the audited directory. Repeat it for more |
 
 **You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in.
 
 ## Which docs it checks
 
-| Checked: for people who use the project | Left out: for people who develop it |
+| Checked: for people who use the project | Left out |
 | --- | --- |
-| READMEs and usage pages | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` |
-| The sources of a documentation site | Build, release and architecture guides |
+| READMEs, usage pages and notes on upgrading | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` |
+| The sources of a documentation site | Build, release and architecture guides, and the changelog, except notes on upgrading |
 | Command help and public API comments, such as Javadoc | Comments about internals |
 
-In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out.
+In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out. A doc comment counts as checked only once compared with its own code.
 
 It reads files, so a published site or a GitHub wiki isn't checked.
 

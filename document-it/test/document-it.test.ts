@@ -74,6 +74,11 @@ describe("documentIt", () => {
     expect(denied).toEqual([["/a", join(directory, "b")]]);
   });
 
+  it("asks for Sonnet when no model is given, instead of leaving it to Claude Code", async () => {
+    const { agent } = await run([checkout()]);
+    expect(agent.invocations[0]).toMatchObject({ model: "sonnet" });
+  });
+
   it("fails without a report when the answer doesn't match the schema", async () => {
     const { exitCode, stdout, final } = await run([checkout()], { summary: "No findings field." });
     expect(exitCode).toBe(1);
