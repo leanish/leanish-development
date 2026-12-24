@@ -89,6 +89,45 @@ function search(versions: string[], overrides: Partial<CarrierSearch> = {}): Car
 
 const fixed = bundle("brace@5.0.12", "minimatch@10.2.5");
 
+/** Exceptions for these `name@version advisory` findings, at the carrier's own path. */
+const excepting = (...covered: string[]): Partial<CarrierSearch> => ({
+  exceptions: { locations: ["node_modules/cdk"], excuses: (finding) => !finding.malicious && covered.includes(`${finding.name}@${finding.version} ${finding.advisory}`) },
+});
+
+describe("choosing a carrier version under exceptions", () => {
+  const withGlob = bundle("brace@5.0.12", "glob@1.0.0");
+
+  it("prefers a version that needs none", async () => {
+    const { services } = setup({ "2.10.0": { days: 30, bundle: withGlob }, "3.0.0": { days: 20, bundle: fixed } });
+    const choice = await chooseCarrier(search(["2.10.0", "3.0.0"], excepting("glob@1.0.0 GHSA-glob")), services);
+    expect(choice).toMatchObject({ kind: "chosen", version: "3.0.0" });
+    expect(choice).not.toHaveProperty("excepted");
+  });
+
+  it("falls back on an excepted one, by the same age rule and without reading any bundle again", async () => {
+    const { services, reads } = setup({ "2.10.0": { days: 1, bundle: withGlob }, "2.11.0": { days: 20, bundle: withGlob } });
+    expect(await chooseCarrier(search(["2.10.0", "2.11.0"], excepting("glob@1.0.0 GHSA-glob")), services))
+      .toMatchObject({ kind: "chosen", version: "2.11.0", aged: true, excepted: ["glob@1.0.0 GHSA-glob"] });
+    expect(reads).toEqual(["2.10.0", "2.11.0"]);
+  });
+
+  it("covers the carrier's own advisories too", async () => {
+    const { services } = setup({ "2.12.0": { days: 30, bundle: fixed } });
+    expect(await chooseCarrier(search(["2.12.0"], excepting("cdk@2.12.0 GHSA-cdk-new")), services)).toMatchObject({ version: "2.12.0", excepted: ["cdk@2.12.0 GHSA-cdk-new"] });
+  });
+
+  it("still refuses a kept target, malware, and an advisory another bundled copy has uncovered", async () => {
+    for (const [held, ...covered] of [
+      [bundle("brace@4.0.0"), "brace@4.0.0 GHSA-brace"],
+      [bundle("brace@5.0.12", "evil@1.0.0"), "evil@1.0.0 MAL-evil"],
+      [bundle("glob@2.0.0", "node_modules/a/node_modules/glob=glob@2.0.1"), "glob@2.0.0 GHSA-glob-repo"],
+    ] as Array<[CompleteBundle, ...string[]]>) {
+      const { services } = setup({ "2.10.0": { days: 30, bundle: held } });
+      expect(await chooseCarrier(search(["2.10.0"], excepting(...covered)), services)).toMatchObject({ kind: "none" });
+    }
+  });
+});
+
 describe("choosing a carrier version", () => {
   it("takes the lowest aged version whose bundle drops the target", async () => {
     const { services, reads } = setup({ "2.10.0": { days: 30, bundle: FROM }, "2.11.0": { days: 20, bundle: fixed }, "2.12.0": { days: 10, bundle: fixed } });

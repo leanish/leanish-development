@@ -21,7 +21,8 @@
  */
 import { ageDays } from "./age.ts";
 import type { Config } from "./config.ts";
-import { evidenceOf, inherits } from "./findings.ts";
+import type { Excuses } from "./exceptions.ts";
+import { evidenceOf, findingsOf, inherits, type Located } from "./findings.ts";
 import { matchesPackageName, type PackageName, type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { type Ecosystem, versionScheme } from "./versions.ts";
@@ -112,6 +113,19 @@ export function fixes(snapshot: Snapshot, pkg: PackageName, from: string, target
   const reviewed = reviewedGroups(snapshot, candidate);
   const found = new Set(advisories.map((advisory) => snapshot.group(advisory.id)).filter((group) => !ignore.has(group)));
   return !advisories.some((advisory) => advisory.malicious) && targets.every((group) => !found.has(group)) && [...found].every((group) => inherits(before, group, reviewed.has(group)));
+}
+
+/**
+ * The groups on `pkg` its exceptions cover, for `fixes` to ignore. Never one of `targets`: an exception accepts what a
+ * fix brings, it doesn't make a version that keeps the advisory a fix.
+ */
+export function exceptedGroups(snapshot: Snapshot, pkg: Located, targets: ReadonlyArray<string>, excuses: Excuses): Set<string> {
+  return new Set(findingsOf([pkg], snapshot).filter((finding) => !targets.includes(finding.advisory) && excuses(finding, snapshot)).map((finding) => finding.advisory));
+}
+
+/** For people: that `version` was chosen although it has `advisories`. Starts with the moved package, as a retry reads it. */
+export function exceptedNote(name: string, version: string, advisories: ReadonlyArray<string>): string {
+  return `${name}@${version} was chosen with ${advisories.join(", ")}, which the repository's exceptions cover: no version without an advisory of its own fixes this`;
 }
 
 /**
