@@ -1272,8 +1272,7 @@ Three candidates. rc.1 (ad9b157) had the cleanup (#537–#544, #546–#549). rc.
   answered HTTP 429, an artifact couldn't be downloaded, or it had answered 404 for versions it has, which the gate reports
   as versions that aren't there.
 - In every pass bump-it refused the same routine as in 0.12.0's and 0.12.1's, whose minimatch target has a known advisory.
-- **Not seen in a real run**: the note of #516, because no package split into several versions on the fixtures. Its tests
-  cover it.
+- **Not seen in a real run**: the note of #516, because no qualifying split was observed on the fixtures. Its tests cover it.
 - **Not repeated**: the guided setup's acceptance; its code was reorganized, covered by its tests.
 
 What each reviewer added:
