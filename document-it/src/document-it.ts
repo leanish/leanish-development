@@ -138,6 +138,7 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   return {
     ...audit,
     notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(docs.pages, audit).map((page) => `${page}: the agent didn't say whether it checked it`)],
+    docs: { name: docs.name, commit: docs.workingCopy.headSha },
     projects: projects.map(({ branch, headSha }, i) => ({ name: names[i]!, branch, commit: headSha })),
   };
 }

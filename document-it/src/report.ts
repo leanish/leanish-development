@@ -24,6 +24,7 @@ export interface Audit {
 
 /** The audit of pages published outside the `projects` they describe. */
 export interface ExternalAudit extends Audit {
+  readonly docs: { readonly name: string; readonly commit: string };
   readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
 }
 
@@ -33,7 +34,7 @@ export function markdownReport(name: string, audit: Audit | ExternalAudit): stri
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
-    ...("projects" in audit ? [`**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
+    ...("projects" in audit ? [`**Pages from:** ${inert(audit.docs.name)} (${shortCommit(audit.docs.commit)})`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
@@ -43,7 +44,11 @@ export function markdownReport(name: string, audit: Audit | ExternalAudit): stri
 
 function projectVersion({ name, branch, commit }: ExternalAudit["projects"][number]): string {
   // "HEAD" is what Git calls the branch of a checkout that has none.
-  return `${name} (${branch === "HEAD" ? "no branch" : branch}, ${commit.slice(0, 7)})`;
+  return `${name} (${branch === "HEAD" ? "no branch" : branch}, ${shortCommit(commit)})`;
+}
+
+function shortCommit(commit: string): string {
+  return commit.slice(0, 7);
 }
 
 function list(docs: ReadonlyArray<string>): string {

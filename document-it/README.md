@@ -56,7 +56,7 @@ externalDocs:
 node document-it/src/cli.ts --external widget-docs > audit.md
 ```
 
-All four fields are required. `covers` lists your local checkouts of the projects, and the wiki is compared with what they have on disk, so update them first. The report names the branch and commit of each one.
+All four fields are required. `covers` lists your local checkouts of the projects, and the wiki is compared with what they have on disk, so update them first. The report names the branch and commit of each one, and the wiki's commit.
 
 - **The wiki is only read.** document-it copies its latest pages to a temporary directory with your own Git access, and deletes the copy at the end.
 - **What isn't in the projects you list isn't judged.** A statement about another project goes to "Not checked", and so does a page the agent said nothing about.

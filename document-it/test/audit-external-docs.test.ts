@@ -7,6 +7,7 @@ import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner"
 
 import { auditExternalDocs } from "../src/document-it.ts";
 import type { ExternalDocs } from "../src/external-docs.ts";
+import { markdownReport } from "../src/report.ts";
 import { put, tempDir } from "./wiki-fixture.ts";
 
 const at = (path: string) => ({ projectId: "p", path, branch: "main", headSha: "0".repeat(40) });
@@ -33,6 +34,13 @@ it("gives the agent the pages to work in and every project, by a name of its own
   const { invocation } = await audit(docs, {}, projects);
   expect(invocation).toMatchObject({ access: "read-only", workingCopies: [{ path: docs.workingCopy.path }, { path: projects[0] }, { path: projects[1] }] });
   expect(invocation.renderedArguments).toBe(`projects:\n  - name: api/widget\n    directory: ${projects[0]}\n  - name: ui/widget\n    directory: ${projects[1]}`);
+});
+
+it("says which commit the pages come from", async () => {
+  const docs = docsWith({ "Home.md": "x" });
+  const { result } = await audit({ ...docs, workingCopy: { ...docs.workingCopy, headSha: "abcdef1".padEnd(40, "0") } }, { audited: ["Home.md"] });
+  expect(result.docs).toEqual({ name: "widget-docs", commit: "abcdef1".padEnd(40, "0") });
+  expect(markdownReport("widget-docs", result)).toContain("**Pages from:** widget-docs (abcdef1)\n");
 });
 
 it("lists as not checked the pages that weren't copied and those the agent has no entry for", async () => {
