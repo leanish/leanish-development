@@ -1,6 +1,6 @@
 ---
 name: verify-docs
-description: Audit a repository's documentation against its code and return what is stale, wrong or missing, with a correction for each. Read-only.
+description: Audit the documentation for a project's users against its code and return what is stale, wrong or missing, with a correction for each. Read-only.
 compatibleCodingAgents:
   - claude-code
 inputSchema:
@@ -10,16 +10,31 @@ inputSchema:
 outputSchema:
   type: object
   additionalProperties: false
-  required: [summary, findings]
+  required: [summary, codeFound, audited, leftOut, findings]
   properties:
     summary:
       type: string
       minLength: 1
       maxLength: 4096
-      description: What was checked, what wasn't, and what drifted, in a few sentences.
+      description: What drifted, and what you couldn't check, in a few sentences.
+    codeFound:
+      type: boolean
+      description: Whether the working directory has the code the documentation describes. False when there was nothing to check the claims against.
+    audited:
+      type: array
+      description: The documentation you audited. One entry per file, or per section when you audited only part of it, e.g. "README.md, except Development". Group many similar files, e.g. "doc comments of the exported API in src/".
+      items:
+        type: string
+        minLength: 1
+    leftOut:
+      type: array
+      description: The documentation you left out because it's for the project's developers, in the same form.
+      items:
+        type: string
+        minLength: 1
     findings:
       type: array
-      description: Empty when the documentation matches the code.
+      description: Empty when the audited documentation matches the code, or when there was no code.
       items:
         type: object
         additionalProperties: false
@@ -49,25 +64,33 @@ outputSchema:
 
 # verify-docs
 
-Audit the documentation of the repository in your working directory against its code.
+Audit the documentation of the repository in your working directory against its code. Only the documentation for people who **use** the project, not for people who develop it.
 
 The goal is **accuracy only**. Report statements that are:
 
 - **stale**: they were true, and no longer are;
 - **wrong**: the code never did that;
-- **missing**: the code does something important to a reader, and the documentation doesn't say it.
+- **missing**: the code does something important to a user, and the documentation doesn't say it.
 
 Don't report style, formatting or wording that is already accurate.
 
 ## What to audit
 
-In this order:
+Decide by who a text is for, not by its file name. It's in when it tells a user how to install, configure, call or run what the project ships, or what to expect from it. In this order:
 
-1. `README.md` and its variants, at the root and in subpackages.
-2. Files under `docs/`.
-3. Comments and docstrings that claim a behavior ("retries 5 times", "defaults to `catalog.json`"). Skip style and TODO comments.
+1. `README.md` and its variants, at the root and in the subpackages that users consume.
+2. Usage pages under `docs/`.
+3. The sources of a documentation site, in any folder and format.
+4. The help text of commands.
+5. Doc comments (Javadoc, JSDoc, docstrings) of the public API.
 
-Check each claim against the code itself: the implementation, the defaults, the command-line flags, the exported API. Another document isn't evidence. If the repository is too large to check everything, say in `summary` what you left out.
+Leave out what is for the project's developers: `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, guides to building, testing, releasing or the architecture, and comments about internals. When one file serves both, such as a README with a development section, audit only the part for users.
+
+List what you audited in `audited` and what you left out in `leftOut`, so that a person can see a wrong choice. Never report a finding in something you left out.
+
+Check each claim against the code itself: the implementation, the defaults, the command-line flags, the exported API. Another document isn't evidence. If you didn't get to something in that list, such as the doc comments of a large repository, say so in `summary`.
+
+If the directory doesn't have the code the documentation describes, set `codeFound` to false, return no findings and say in `summary` that nothing was checked.
 
 Set `confidence` to 1 only when the code is unambiguous. Lower it when the behavior depends on something you can't see.
 

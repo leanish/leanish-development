@@ -13,6 +13,9 @@ import type { Audit } from "../src/report.ts";
 
 const AUDIT: Audit = {
   summary: "Checked README.md.",
+  codeFound: true,
+  audited: ["README.md"],
+  leftOut: ["AGENTS.md"],
   findings: [{ type: "stale", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", confidence: 0.9 }],
 };
 

@@ -1,4 +1,4 @@
-/** `document-it [directory]`: audits the documentation in a git checkout against its code, read-only, and prints the report. */
+/** `document-it [directory]`: audits the documentation for a project's users against its code, in a git checkout, read-only, and prints the report. */
 import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";

@@ -10,6 +10,10 @@ export interface Finding {
 /** What the `verify-docs` skill answers; its SKILL.md holds the schema. */
 export interface Audit {
   readonly summary: string;
+  readonly codeFound: boolean;
+  readonly audited: ReadonlyArray<string>;
+  /** Documentation for the project's developers. */
+  readonly leftOut: ReadonlyArray<string>;
   readonly findings: ReadonlyArray<Finding>;
 }
 
@@ -19,8 +23,20 @@ export function markdownReport(name: string, audit: Audit): string {
   return [
     `# Documentation audit: ${name}`,
     audit.summary,
-    ...(findings.length === 0 ? ["No drift found."] : findings.map(findingSection)),
+    `**Audited:** ${list(audit.audited)}`,
+    `**Left out, as internal:** ${list(audit.leftOut)}`,
+    ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
   ].join("\n\n") + "\n";
+}
+
+function list(docs: ReadonlyArray<string>): string {
+  return docs.length === 0 ? "nothing" : docs.join("; ");
+}
+
+function withoutFindings(audit: Audit): string {
+  if (!audit.codeFound) return "Nothing was checked: there is no code here to compare the documentation with.";
+  if (audit.audited.length === 0) return "Nothing was checked: no documentation for users was found.";
+  return "No drift found.";
 }
 
 function findingSection(finding: Finding, index: number): string {
