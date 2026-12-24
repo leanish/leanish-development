@@ -7,7 +7,7 @@ const LABELED_AT = "2026-11-03T08:01:00Z";
 const young = (version: string) => ({ ecosystem: "npm" as const, name: "lib", version, eligibleAt: "2026-11-10T00:00:00Z" });
 
 const record: IssueRecord = {
-  version: 1,
+  version: 2, base: "main",
   subject: { kind: "decision", moves: [{ ecosystem: "npm", name: "lib", from: "1.0.0", to: "1.0.1" }] },
   openedAt: "a".repeat(40),
   findings: [{ ecosystem: "npm", name: "lib", ids: ["GHSA-1"] }],

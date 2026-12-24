@@ -62,6 +62,6 @@ async function freshBranch(context: PublicationContext, unit: UnitBranch): Promi
 
 function assertBase(context: PublicationContext, prepared: PreparedBranch, baseSha: string): void {
   if (prepared.baseSha !== baseSha) {
-    throw new Error(`the default branch moved while ${context.rules.tool} ran (${baseSha.slice(0, 12)} → ${prepared.baseSha.slice(0, 12)}); the next run starts over`);
+    throw new Error(`the base branch moved while ${context.rules.tool} ran (${baseSha.slice(0, 12)} → ${prepared.baseSha.slice(0, 12)}); the next run starts over`);
   }
 }

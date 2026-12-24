@@ -19,7 +19,7 @@ describe("issueWriter", () => {
     const before = "registry 502 ".padEnd(966 - opening.length, "x") + " " + opening;
     const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "blocked", reason: "unassessed",
       detail: `${before}/Users/example.person/private.txt${opening === "" ? "" : " -->"} ${"y".repeat(100)}` } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     const writer = issueWriter((body) => cleanBody(body, { workingCopy: [], other: ["/Users/example.person"] }), SEAL);
     const rendered = writer.render(assessment, record, record.openedAt);
     expect(rendered.body).toContain("<local path>");
@@ -33,7 +33,7 @@ describe("issueWriter", () => {
     // The padding and the path's length put the path across the cut (10,000 characters minus the cut marker): change them together.
     const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "blocked", reason: "not-taken",
       detail: `${"x".repeat(9_970)} /Users/example.person/private.txt ${"y".repeat(100)}` } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     const writer = issueWriter((body) => cleanBody(body, { workingCopy: [], other: ["/Users/example.person"] }), SEAL);
     const rendered = writer.render(assessment, record, record.openedAt);
     expect(rendered.body).toContain("<local path>");
@@ -106,7 +106,7 @@ describe("issueWriter", () => {
     const end = 1_000 - " ... [truncated]".length;
     const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "blocked", reason: "unassessed",
       detail: `${"x".repeat(end - 1)}🚀${"y".repeat(100)}` } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     const rendered = issueWriter((body) => body, SEAL).render(assessment, record, record.openedAt);
     expect(rendered.body).toContain("[truncated]");
     expect(rendered.body.isWellFormed()).toBe(true);
@@ -120,7 +120,7 @@ describe("issueWriter", () => {
     const assessment: SubjectAssessment = { subject, findings: Array.from({ length: 1_000 }, (_, i) => ({ ecosystem: "npm", name: "lib", ids: [`GHSA-${i}`],
       versions: ["1.0.0"], reviewed: true, malicious: false, severity: "HIGH" })),
       status: { kind: "blocked", reason: "unassessed", detail: `registry 502 reading /work/repo/package-lock.json and /a/log ${tail} end of error` } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     const writer = issueWriter((body) => cleanBody(body, { workingCopy: ["/work/repo"], other: ["/a"] }), SEAL);
     const rendered = writer.render(assessment, record, record.openedAt);
     expect(rendered.body).toContain("registry 502 reading package-lock.json and <local path>");
@@ -136,7 +136,7 @@ describe("issueWriter", () => {
     const subject = { kind: "package" as const, ecosystem: "npm" as const, name: "lib" };
     const detail = "couldn't read /work/repo/package-lock.json";
     const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "blocked", reason: "unassessed", detail } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     const clean = vi.fn((body: string) => body.replaceAll("/work/repo", "<working copy>"));
     const writer = issueWriter(clean, SEAL);
     const raw = ISSUE_WRITER.render(assessment, record, record.openedAt);
@@ -159,7 +159,7 @@ describe("issueWriter", () => {
   it("refuses to write a record that cleaning would change, before signing anything", () => {
     const subject = { kind: "package" as const, ecosystem: "npm" as const, name: "lib" };
     const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "eligible", trusted: [] } };
-    const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
     // A cleaner that reaches into the hidden block (as a path inside base64 could), changing the record it carries.
     const rewriting = issueWriter((body) => body.replace(/(<!-- leanish:plan )(\S)/, (_m, start: string, first: string) => `${start}${first === "A" ? "B" : "A"}`), SEAL);
     expect(() => rewriting.render(assessment, record, record.openedAt)).toThrow("changed its record");
@@ -171,7 +171,7 @@ describe("an early attempt on a waiting decision", () => {
   const subject = { kind: "decision" as const, moves: [{ ecosystem: "npm" as const, name: "lib", from: "1.0.0", to: "1.0.1" }] };
   const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "waiting", young: [{ ecosystem: "npm", name: "lib", version: "1.0.1", eligibleAt: "2026-11-10T00:00:00.000Z" }] } };
   const attempt = { id: "7-1", grantEventId: 7, branch: "secure-it/2026-11-03-take-early-7", startedAt: "2026-11-03T08:02:00.000Z" };
-  const body = (attempts: IssueRecord["attempts"]) => ISSUE_WRITER.render(assessment, { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts }, "a".repeat(40)).body;
+  const body = (attempts: IssueRecord["attempts"]) => ISSUE_WRITER.render(assessment, { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts }, "a".repeat(40)).body;
 
   it("says it was taken early only once an attempt published its PR", () => {
     expect(body([{ ...attempt, pr: 9 }])).toContain("**Taken early.**");
@@ -207,7 +207,7 @@ describe("an early attempt on a waiting decision", () => {
 
   it("says when a version's publication date can't be read, instead of a date", () => {
     const unknown: SubjectAssessment = { ...assessment, status: { kind: "waiting", young: [{ ecosystem: "npm", name: "lib", version: "1.0.1", eligibleAt: "unknown" }] } };
-    const text = ISSUE_WRITER.render(unknown, { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] }, "a".repeat(40)).body;
+    const text = ISSUE_WRITER.render(unknown, { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] }, "a".repeat(40)).body;
     expect(text).toContain("- `npm lib@1.0.1`, whose publication date can't be read");
     expect(text).not.toContain("past it on");
   });
@@ -219,7 +219,7 @@ function largeRecord(count: number): IssueRecord {
   let seed = 7;
   const id = () => Array.from({ length: 24 }, () => ((seed = (seed * 48_271) % 2_147_483_647) % 36).toString(36)).join("");
   const findings = Array.from({ length: count }, () => ({ ecosystem: "npm" as const, name: `lib-${id()}`, ids: [`GHSA-${id()}`] }));
-  return { version: 1, subject, openedAt: "a".repeat(40), findings, absences: [], attempts: [] };
+  return { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings, absences: [], attempts: [] };
 }
 
 function renderRefusal(record: IssueRecord, detail: string): { readonly title: string; readonly body: string } {
@@ -242,7 +242,7 @@ describe("detailLimits", () => {
 });
 
 describe("an issue's title", () => {
-  const record = (subject: IssueRecord["subject"]): IssueRecord => ({ version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] });
+  const record = (subject: IssueRecord["subject"]): IssueRecord => ({ version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] });
 
   it("stays within GitHub's limit, however long its names are", () => {
     const name = `${"g".repeat(200)}:${"a".repeat(200)}`;
@@ -273,7 +273,7 @@ describe("trackingContent", () => {
 describe("signed issue records", () => {
   const subject = { kind: "package" as const, ecosystem: "npm" as const, name: "lib" };
   const assessment: SubjectAssessment = { subject, findings: [], status: { kind: "eligible", trusted: [] } };
-  const record: IssueRecord = { version: 1, subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+  const record: IssueRecord = { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
   const signed = ISSUE_WRITER.render(assessment, record, record.openedAt).body;
   const sig = /<!-- leanish:record-sig (\S{43}) -->/.exec(signed)![1]!;
   const unsignedWriter = issueWriter((body) => body, { ...SEAL, trust: { mode: "trusted-editors" } });

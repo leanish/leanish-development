@@ -51,7 +51,7 @@ describe("prepareUnitBranch", () => {
     base.setRemoteHead(OWN_BRANCH, HEAD_SHA);
     base.setPrepareConflict(OWN_BRANCH);
     const stale = unit({ reusable: ownPr(), baseSha: OTHER_SHA });
-    await expect(prepareUnitBranch(context(new FakeGitHub(), base), stale)).rejects.toThrow(/^the default branch moved while secure-it ran \(9{12} → e{12}\); the next run starts over$/);
+    await expect(prepareUnitBranch(context(new FakeGitHub(), base), stale)).rejects.toThrow(/^the base branch moved while secure-it ran \(9{12} → e{12}\); the next run starts over$/);
     expect(stale.reverted).toEqual([]);
   });
 
@@ -85,7 +85,7 @@ describe("prepareUnitBranch", () => {
     refusing.prepareBranch = async () => ({ kind: "conflict" });
     await expect(prepareUnitBranch(context(new FakeGitHub(), refusing), unit({ taken }))).rejects.toThrow("secure-it/2026-10-07-vite-2 couldn't be prepared");
     const moved = new InMemoryWorkspace();
-    await expect(prepareUnitBranch(context(new FakeGitHub(), moved), unit({ taken, baseSha: OTHER_SHA }))).rejects.toThrow("the default branch moved while secure-it ran");
+    await expect(prepareUnitBranch(context(new FakeGitHub(), moved), unit({ taken, baseSha: OTHER_SHA }))).rejects.toThrow("the base branch moved while secure-it ran");
     expect([...taken]).toEqual(["secure-it/2026-10-07-vite", "secure-it/2026-10-07-vite-2", "secure-it/2026-10-07-vite-3"]);
     expect((await prepareUnitBranch(context(), unit({ taken }))).branch).toBe("secure-it/2026-10-07-vite-4");
   });
