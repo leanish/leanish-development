@@ -130,7 +130,7 @@ interface FrontmatterSplit {
 }
 
 function extractFrontmatter(raw: string): FrontmatterSplit | undefined {
-  // Tolerate leading whitespace; the opening delimiter must be `---` on its own line.
+  // Frontmatter starts with exactly `---` on the first line, followed by LF or CRLF. Otherwise the file is read as body text.
   const opener = /^---\r?\n/;
   const openerMatch = opener.exec(raw);
   if (openerMatch === null || openerMatch.index !== 0) return undefined;
