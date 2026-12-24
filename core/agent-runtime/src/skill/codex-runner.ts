@@ -1,6 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-runner.ts at c6282df; see PROVENANCE.md.
 // Local changes: the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in
-// runner-isolation.ts; the prompt carries the entrypoint's SKILL.md.
+// runner-isolation.ts; the prompt carries the entrypoint's SKILL.md; only the staged skills are offered.
 import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -76,6 +76,9 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  *     the commands get exactly the CLI's env minus Codex's own API keys
  *     (`codex-command-env.ts`); with a `GH_TOKEN`, git reaches it through
  *     `GIT_ASKPASS`.
+ *   - `-c skills.bundled.enabled=false` drops Codex's own skills, and an empty
+ *     `HOME` for the CLI the developer's (`~/.agents/skills`), which
+ *     `--ignore-user-config` doesn't; its commands keep the real `HOME`.
  *
  * Multi-working-copy mount: the first working copy is the spawn `cwd`;
  * every other working copy is passed as `--add-dir <path>` so the
@@ -166,6 +169,8 @@ const DEFAULT_SUPPRESS_FLAGS: ReadonlyArray<string> = [
   "allow_login_shell=false",
   "-c",
   "features.shell_snapshot=false",
+  "-c",
+  "skills.bundled.enabled=false",
 ];
 const DEFAULT_EFFORT_CONFIG_KEY = "model_reasoning_effort";
 const CATALOG_TIMEOUT_MS = 60 * 1000;
@@ -262,10 +267,11 @@ export class CodexRunner implements CodingAgentRunner {
           : {}),
         CODEX_HOME: staged.dir,
       };
+      const cliEnv = { ...env, HOME: await emptyHome(staged.dir) };
       const model =
         invocation.model === undefined
           ? undefined
-          : await this.#resolveModel(invocation.model, invocation.effort, mount.cwd, env, invocation, deadline);
+          : await this.#resolveModel(invocation.model, invocation.effort, mount.cwd, cliEnv, invocation, deadline);
       meter.modelResolved(model);
       const args: string[] = [
         "exec",
@@ -279,7 +285,7 @@ export class CodexRunner implements CodingAgentRunner {
           readDenied: this.#readDenied,
           readAllowed: this.#readAllowed,
         }),
-        // The same env spawnCapture builds for the CLI below.
+        // The same env spawnCapture builds for the CLI below, but with the real HOME.
         ...commandEnvArgs({ ...withoutAmbientCredentials(scrubbedProcessEnv()), ...env }),
       ];
       for (const dir of mount.addDirs) {
@@ -294,7 +300,7 @@ export class CodexRunner implements CodingAgentRunner {
       // The prompt comes on stdin.
       args.push("-");
 
-      await this.#readQuotaBaseline(meter, mount.cwd, env, invocation, deadline);
+      await this.#readQuotaBaseline(meter, mount.cwd, cliEnv, invocation, deadline);
       const timeoutMs = this.#remainingMs(deadline);
       meter.execStarted();
       const result = await spawnCapture({
@@ -302,7 +308,7 @@ export class CodexRunner implements CodingAgentRunner {
         args,
         stdin: prompt,
         cwd: mount.cwd,
-        env,
+        env: cliEnv,
         timeoutMs,
         captureCapBytes: this.#captureCapBytes,
         label: "CodexRunner",
@@ -402,4 +408,10 @@ export class CodexRunner implements CodingAgentRunner {
     }
     return remaining;
   }
+}
+
+async function emptyHome(stagedHome: string): Promise<string> {
+  const home = join(stagedHome, "home");
+  await mkdir(home);
+  return home;
 }

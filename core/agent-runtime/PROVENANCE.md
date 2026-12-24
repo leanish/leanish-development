@@ -43,14 +43,14 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/claude-code-runner.ts` | `core/runtime/src/skill/claude-code-runner.ts` | copied | a required `confinement`: `restricted` is the source's read-only runs (`--restricted`, the read tools only), `sandbox` adds write access inside Claude Code's sandbox (edits only in the working copies, git metadata, the working-copy `.git` pointer and denied paths out of reach, trust service reachable on write runs, no hooks, outward tools denied, no attribution); usage, cost and failure reasons from stream-json; the answer's schema in the prompt; the JVM proxy shim; proxy credentials scrubbed; a relocated `CLAUDE_CONFIG_DIR` refused |
 | `src/skill/claude-code-settings.ts` | `core/runtime/src/skill/claude-code-runner.ts` | derived | the runner's inline settings, in their own file |
 | `src/skill/claude-code-stream.ts` | — | new | — |
-| `src/skill/codex-command-env.ts` | `core/runtime/src/skill/codex-command-env.ts` | copied | — |
+| `src/skill/codex-command-env.ts` | `core/runtime/src/skill/codex-command-env.ts` | copied | the commands' `HOME` is set by value |
 | `src/skill/codex-login.ts` | `core/runtime/src/skill/codex-login.ts` | copied | — |
 | `src/skill/codex-model.ts` | `core/runtime/src/skill/codex-model.ts` | copied | — |
 | `src/skill/codex-permissions.ts` | `core/runtime/src/skill/codex-permissions.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor; working-copy `.git` pointer files read-only; the path checks both runners make are in `runner-isolation.ts` |
 | `src/skill/codex-prompt.ts` | — | new | replaces the source's `slash-command-prompt.ts`, whose `/<skill>` Codex reads as plain text |
 | `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | starts the server with `runInGroup` |
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
-| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin |
+| `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin; only the staged skills are offered (an empty `HOME` for the CLI, no bundled ones) |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
 | `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
@@ -93,7 +93,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/codex-rollouts.test.ts` | `core/runtime/test/unit/codex-rollouts.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
 | `test/codex-runner-access.test.ts` | `core/runtime/test/unit/codex-runner-access.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; working-copy `.git` pointer files expected read-only; the missing-working-copy error names the runner; the no-token test temporarily clears `GH_TOKEN`, `GIT_ASKPASS` and `GH_CONFIG_DIR`, matching the incubator at `17883e3` |
 | `test/codex-runner-usage.test.ts` | `core/runtime/test/unit/codex-runner-usage.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
-| `test/codex-runner.test.ts` | `core/runtime/test/unit/codex-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; covers the prompt |
+| `test/codex-runner.test.ts` | `core/runtime/test/unit/codex-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; covers the prompt and the CLI's `HOME` |
 | `test/correlation-and-redaction.test.ts` | `core/runtime/test/unit/correlation-and-redaction.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; a secret that's part of another covered |
 | `test/errors.test.ts` | — | new | — |
 | `test/fixtures/codex-rollout.ts` | `core/runtime/test/fixtures/codex-rollout.ts` | copied | — |
