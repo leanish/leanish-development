@@ -1,8 +1,8 @@
 # document-it
 
-**Docs drift from the code in silence. document-it tells you where, and what they should say instead.**
+**Docs drift from the code in silence. document-it flags where they may have, and what they should say instead.**
 
-It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, how sure it is, and a proposed correction for each.
+It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, the code that shows it, and a proposed correction for each.
 
 It doesn't touch style, change files or open pull requests. You apply what you agree with.
 
@@ -16,10 +16,10 @@ node document-it/src/cli.ts ../widget > audit.md
 
 | Option | What it does |
 | --- | --- |
-| `[directory]` | What to audit, inside a git repository. By default, where you are |
+| `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
 | `--json` | Prints JSON instead of Markdown |
 | `--model`, `--effort` | Which Claude model to use, and how hard it should think |
-| `--read-deny <path>` | A path the agent may not read. Repeat it for more |
+| `--read-deny <path>` | A path the agent may not read, relative to the audited directory. Repeat it for more |
 
 **You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in.
 
@@ -31,7 +31,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | The sources of a documentation site | Build, release and architecture guides |
 | Command help and public API comments, such as Javadoc | Comments about internals |
 
-In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked and what it left out.
+In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out.
 
 It reads files, so a published site or a GitHub wiki isn't checked.
 
@@ -39,9 +39,9 @@ It reads files, so a published site or a GitHub wiki isn't checked.
 
 - **It's a model's opinion.** Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **It can't write files, run commands, browse the web or read outside the directory.** Claude Code sets those limits, and document-it also denies the usual places for credentials in your home.
-- **A subdirectory costs less,** but the agent then sees only that part of the code.
+- **The agent can't edit files, run commands, browse the web or read outside the directory.** Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
+- **A subdirectory usually costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An audit that takes over 30 minutes is stopped.**
 
-What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`.
+What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks the limits above against your Claude Code, which spends a few tokens.

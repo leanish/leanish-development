@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
+import { text } from "node:stream/consumers";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -15,8 +16,9 @@ const AUDIT: Audit = {
   summary: "Checked README.md.",
   codeFound: true,
   audited: ["README.md"],
+  notChecked: [],
   leftOut: ["AGENTS.md"],
-  findings: [{ type: "stale", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", confidence: 0.9 }],
+  findings: [{ type: "stale", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
 };
 
 const fenced = (value: unknown) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
@@ -44,7 +46,8 @@ async function run(argv: ReadonlyArray<string>, answer: unknown = AUDIT) {
       return agent;
     },
   });
-  const last = String(stderr.read()).trimEnd().split("\n").at(-1)!;
+  stderr.end();
+  const last = (await text(stderr)).trimEnd().split("\n").at(-1)!;
   return { exitCode, stdout: String(stdout.read() ?? ""), final: JSON.parse(last) as Record<string, unknown>, agent, denied };
 }
 
@@ -64,10 +67,11 @@ describe("documentIt", () => {
     expect(JSON.parse(stdout)).toEqual(AUDIT);
   });
 
-  it("passes the model, the effort and every denied path on, made absolute", async () => {
-    const { agent, denied } = await run([checkout(), "--model", "m", "--effort", "low", "--read-deny", "/a", "--read-deny", "b"]);
+  it("passes the model, the effort and every denied path on, relative to the audited directory", async () => {
+    const directory = checkout();
+    const { agent, denied } = await run([directory, "--model", "m", "--effort", "low", "--read-deny", "/a", "--read-deny", "b"]);
     expect(agent.invocations[0]).toMatchObject({ model: "m", effort: "low" });
-    expect(denied).toEqual([["/a", join(process.cwd(), "b")]]);
+    expect(denied).toEqual([["/a", join(directory, "b")]]);
   });
 
   it("fails without a report when the answer doesn't match the schema", async () => {
@@ -75,6 +79,22 @@ describe("documentIt", () => {
     expect(exitCode).toBe(1);
     expect(stdout).toBe("");
     expect(final).toMatchObject({ status: "error", error: expect.stringContaining("outputSchema") });
+  });
+
+  it("fails when the agent reports findings without code to check against", async () => {
+    const { exitCode, stdout, final } = await run([checkout()], { ...AUDIT, codeFound: false });
+    expect(exitCode).toBe(1);
+    expect(stdout).toBe("");
+    expect(final).toMatchObject({ status: "error", error: expect.stringContaining("no code") });
+  });
+
+  it("reports a failure when the output can't be written", async () => {
+    const closed = new Writable({ write: (_chunk, _encoding, done) => done(new Error("EPIPE")) });
+    const agent = new FakeCodingAgentRunner("claude-code", [{ entrypoint: "verify-docs", respond: () => ({ responseText: fenced(AUDIT) }) }]);
+    const stderr = new PassThrough();
+    expect(await documentIt([checkout()], { stdout: closed, stderr, runner: () => agent })).toBe(1);
+    stderr.end();
+    expect(await text(stderr)).toContain("EPIPE");
   });
 
   it("starts no agent outside a git checkout", async () => {

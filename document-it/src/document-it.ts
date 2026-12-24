@@ -78,7 +78,8 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
         ...(options.effort !== undefined ? { effort: options.effort } : {}),
       },
     );
-    stdout.write(options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
+    if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+    await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
     await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length } });
     return 0;
   } catch (err) {
@@ -98,13 +99,22 @@ function parseOptions(argv: ReadonlyArray<string>): Options {
     allowPositionals: true,
   });
   if (positionals.length > 1) throw new Error(USAGE);
+  const directory = resolve(positionals[0] ?? ".");
   return {
-    directory: resolve(positionals[0] ?? "."),
+    directory,
     json: values.json,
-    readDeny: values["read-deny"].map((path) => resolve(path)),
+    readDeny: values["read-deny"].map((path) => resolve(directory, path)),
     ...(values.model !== undefined ? { model: values.model } : {}),
     ...(values.effort !== undefined ? { effort: values.effort } : {}),
   };
+}
+
+function write(stream: NodeJS.WritableStream, text: string): Promise<void> {
+  return new Promise((done, reject) => {
+    // Without a listener, a reader that closes early (`document-it | head`) would crash the process.
+    stream.once("error", reject);
+    stream.write(text, (err) => (err ? reject(err) : done()));
+  });
 }
 
 async function checkoutAt(directory: string): Promise<WorkingCopy> {

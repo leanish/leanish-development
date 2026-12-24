@@ -10,19 +10,25 @@ inputSchema:
 outputSchema:
   type: object
   additionalProperties: false
-  required: [summary, codeFound, audited, leftOut, findings]
+  required: [summary, codeFound, audited, notChecked, leftOut, findings]
   properties:
     summary:
       type: string
       minLength: 1
       maxLength: 4096
-      description: What drifted, and what you couldn't check, in a few sentences.
+      description: What drifted, in a few sentences.
     codeFound:
       type: boolean
       description: Whether the working directory has the code the documentation describes. False when there was nothing to check the claims against.
     audited:
       type: array
       description: The documentation you audited. One entry per file, or per section when you audited only part of it, e.g. "README.md, except Development". Group many similar files, e.g. "doc comments of the exported API in src/".
+      items:
+        type: string
+        minLength: 1
+    notChecked:
+      type: array
+      description: The documentation for users that you didn't get to or couldn't check, and why, e.g. "doc comments in src/, not enough time". Empty only when you checked all of it.
       items:
         type: string
         minLength: 1
@@ -38,7 +44,7 @@ outputSchema:
       items:
         type: object
         additionalProperties: false
-        required: [type, location, claim, correction, confidence]
+        required: [type, location, claim, correction, evidence, confidence]
         properties:
           type:
             type: string
@@ -55,6 +61,10 @@ outputSchema:
             type: string
             minLength: 1
             description: The corrected text, ready to apply at `location`.
+          evidence:
+            type: string
+            minLength: 1
+            description: The code that shows it, as a path with a line or symbol, and what it does, e.g. "src/client.ts#RETRIES is 3".
           confidence:
             type: number
             minimum: 0
@@ -68,9 +78,9 @@ Audit the documentation of the repository in your working directory against its 
 
 The goal is **accuracy only**. Report statements that are:
 
-- **stale**: they were true, and no longer are;
-- **wrong**: the code never did that;
-- **missing**: the code does something important to a user, and the documentation doesn't say it.
+- **wrong**: the code does something else;
+- **stale**: the same, and something you can see, such as a changelog or a renamed option, shows it used to be true;
+- **missing**: the code does something important to a user, and the documentation doesn't say it. When there is no documentation for users at all, report that once, with the file where it belongs.
 
 Don't report style, formatting or wording that is already accurate.
 
@@ -88,7 +98,7 @@ Leave out what is for the project's developers: `AGENTS.md`, `CLAUDE.md`, `CONTR
 
 List what you audited in `audited` and what you left out in `leftOut`, so that a person can see a wrong choice. Never report a finding in something you left out.
 
-Check each claim against the code itself: the implementation, the defaults, the command-line flags, the exported API. Another document isn't evidence. If you didn't get to something in that list, such as the doc comments of a large repository, say so in `summary`.
+Check each claim against the code itself: the implementation, the defaults, the command-line flags, the exported API. Another document isn't evidence. If you didn't get to something in that list, such as the doc comments of a large repository, list it in `notChecked`.
 
 If the directory doesn't have the code the documentation describes, set `codeFound` to false, return no findings and say in `summary` that nothing was checked.
 
