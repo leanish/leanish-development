@@ -8,6 +8,7 @@ import { NO_EXCEPTIONS } from "@leanish/gate/exceptions";
 import type { GateEnvironment } from "@leanish/gate/gate";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import { fakeFetch } from "@leanish/gate/test/fake-fetch";
+import { repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 import { withParents } from "../src/npm-parents.ts";
 import { withParentsPlanned } from "../src/unit-planning.ts";
 import { coupledWork, planFor } from "../src/plan.ts";
@@ -59,8 +60,9 @@ const brace = (to = "1.2.4"): SecurityFix => ({
   to: { version: to, line: "1", aged: true, major: false, blockers: [] }, problem: undefined,
 });
 
-async function parents(registry: Registry, options: { affected?: Record<string, string[]>; locks?: ReadonlyMap<string, unknown> } = {}) {
-  const fixes = await withParents([brace()], { lockfiles: options.locks ?? lockfiles(), env: environment(registry, options.affected), config: parseConfig({}), exceptions: NO_EXCEPTIONS });
+async function parents(registry: Registry, options: { affected?: Record<string, string[]>; locks?: ReadonlyMap<string, unknown>; overrides?: Record<string, string> } = {}) {
+  const overrides = new Map([["package-lock.json", repositoryOverrides({ overrides: options.overrides ?? {} })]]);
+  const fixes = await withParents([brace()], { lockfiles: options.locks ?? lockfiles(), overrides, env: environment(registry, options.affected), config: parseConfig({}), exceptions: NO_EXCEPTIONS });
   return { fixes, notes: fixes.flatMap((fix) => fix.notes ?? []) };
 }
 
@@ -99,6 +101,24 @@ describe("moving a parent instead of overriding its range", () => {
     expect(result.notes).toEqual([expect.stringContaining(note)]);
     const plan = await planFor(result.fixes, { named: undefined, lockfiles: lockfiles(), gradle: undefined, tagCommit: async () => undefined });
     expect(plan.moves.map((move) => move.mechanism)).toEqual(["npm-override"]);
+  });
+
+  it("moves no parent for a copy the root's own override holds: raising that override is needed anyway", async () => {
+    const result = await parents({ parent: PARENT }, { overrides: { brace: "1.1.0" } });
+    expect(result.fixes).toEqual([brace()]);
+  });
+
+  it("keeps the override when the root's override holds the parent itself", async () => {
+    const locks = new Map([["package-lock.json", { lockfileVersion: 3, packages: {
+      "": { name: "app", dependencies: { top: "^1.0.0" } },
+      "node_modules/top": { version: "1.0.0", dependencies: { parent: "^1.0.0" } },
+      "node_modules/parent": { version: "1.0.0", resolved: "https://registry.npmjs.org/parent/-/parent-1.0.0.tgz", dependencies: { brace: "~1.1.0" } },
+      "node_modules/brace": { version: "1.1.0" },
+    } }]]);
+    expect((await parents({ parent: PARENT }, { locks })).fixes[0]!.parents?.[0]?.to).toBe("1.2.0");
+    const held = await parents({ parent: PARENT }, { locks, overrides: { parent: "1.0.0" } });
+    expect(held.fixes[0]!.parents).toBeUndefined();
+    expect(held.notes).toEqual([expect.stringContaining("1.2.0, 1.3.0 would need an override themselves")]);
   });
 
   it("skips an admitting version with an advisory for the next one", async () => {

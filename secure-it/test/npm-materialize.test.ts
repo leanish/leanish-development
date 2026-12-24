@@ -315,6 +315,21 @@ describe("security npm materialization", () => {
     expect(JSON.parse(files.get(".github/dependency-floors.json")!).floors).toEqual([{ ...floor, version: "8.3.3" }]);
   });
 
+  it("raises the root's own override for a nested copy, instead of adding a scoped one beside it", async () => {
+    const root = { dependencies: { a: "^1.0.0", b: "^1.0.0" }, overrides: { vite: "8.3.2" } };
+    const copies = (version: string) => Object.fromEntries(["a", "b"].map((parent) => [`node_modules/${parent}/node_modules/vite`, { version }]));
+    const parents = Object.fromEntries(["a", "b"].map((parent) => [`node_modules/${parent}`, { version: "1.0.0", dependencies: { vite: "^8.3.0" } }]));
+    const h = await fixture({ "package.json": json(root), "package-lock.json": json({ packages: { "": root, ...parents, ...copies("8.3.2") } }), ".github/dependency-floors.json": json({ floors: [] }) });
+    const planned = { ...move("vite", "8.3.3", "npm-override"), locations: Object.keys(copies("8.3.2")) };
+    const files = await materializeInCopy({ releaseAgeDays: 7, now }, h.dir, h.base, plan([planned]), [], async (cwd) => {
+      const manifest = JSON.parse(await readFile(join(cwd, "package.json"), "utf8"));
+      await writeFile(join(cwd, "package-lock.json"), json({ packages: { "": manifest, ...parents, ...copies(manifest.overrides.vite) } }));
+      return { code: 0, stdout: "", stderr: "" };
+    });
+    expect(JSON.parse(files.get("package.json")!).overrides).toEqual({ vite: "8.3.3" });
+    expect(JSON.parse(files.get(".github/dependency-floors.json")!).floors).toEqual([expect.objectContaining({ package: "vite", version: "8.3.3", selector: [["vite"]] })]);
+  });
+
   it("updates an object-form security override's own version, keeping its child rules and their floors", async () => {
     const root = { dependencies: { parent: "^1" }, overrides: { vite: { ".": "8.3.2", child: "2.0.0" } } };
     const lock = { packages: { "": root, "node_modules/parent": { version: "1.0.0", dependencies: { vite: "^7" } }, "node_modules/vite": { version: "8.3.2" }, "node_modules/child": { version: "2.0.0" } } };

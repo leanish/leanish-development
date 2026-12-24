@@ -108,7 +108,8 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Ecosystem | Situation | Change |
    | --- | --- | --- |
    | npm | A direct dependency | Its range and lock |
-   | npm | A transitive one that every parent's range allows | The lock, at exactly the target |
+   | npm | A transitive one that every parent's range allows, unless the row below applies | The lock, at exactly the target |
+   | npm | A transitive one that a plain override in the root `package.json` keeps from the target | That override, raised, and its floor entry |
    | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough, adds no advisory and keeps its publisher | That parent too. Among several, the one that admits the most copies, then the lowest |
    | npm | Otherwise | A lasting override and a floor entry. The PR says why no parent could move |
    | npm | A copy its parent bundles | The carrier, to the version [the gate's carrier rule](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm) picks. One that would need an override is reported instead |

@@ -13,7 +13,9 @@
  * admits today. Of those, the one admitting the most (the lowest of those that
  * tie) that adds no advisory group of its own and no malware, passes the
  * publisher identity check, and can itself move without an override (a
- * workspace declares it, or every dependent's range admits it) is P's move.
+ * workspace declares it, or every dependent's range admits it and the root's
+ * override doesn't exclude it) is P's move. A copy the root's own override
+ * holds below its target isn't searched for: that override is raised anyway.
  * A copy every excluding dependent's move admits is locked and those parents
  * move with it; any other keeps today's override. A copy some excluding
  * dependent can't admit in any version gains nothing from the others moving,
@@ -36,10 +38,12 @@ import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import { compatibleLine, fixes, movesFrom } from "@leanish/gate/young-fixes";
 import { lockEntries } from "@leanish/tool-runtime/npm-graph";
 
-import { type Dependent, dependentsOf, type FixWork, lockfileOf, type ParentMove, satisfies } from "./plan.ts";
+import { type Dependent, dependentsOf, type FixWork, heldByOverride, lockfileOf, type OverridesByLockfile, type ParentMove, satisfies } from "./plan.ts";
 
 export interface ParentInputs {
   readonly lockfiles: ReadonlyMap<string, unknown>;
+  /** As in `PlanInputs`. */
+  readonly overrides?: OverridesByLockfile;
   readonly env: GateEnvironment;
   readonly config: Config;
   readonly exceptions: Exceptions;
@@ -78,7 +82,7 @@ const copyKey = (name: string, location: string) => `${name}|${location}`;
 export async function withParents(fixes: ReadonlyArray<FixWork>, inputs: ParentInputs): Promise<FixWork[]> {
   const registry = new NpmRegistry(inputs.env.fetch);
   const search = new ParentSearch(registry, inputs);
-  const { occurrences, blockedBy } = obligationsOf(fixes, inputs.lockfiles);
+  const { occurrences, blockedBy } = obligationsOf(fixes, inputs.lockfiles, inputs.overrides);
 
   // Copies a parent can't admit in any version (or whose parent can't move at all) gain nothing from the others
   // moving, so those search again without them, until no such copy is newly found: `hopeless` only grows, so this
@@ -201,7 +205,7 @@ interface Obligations {
 }
 
 /** Which parents exclude the fixes' targets, and everything each of them must admit if it moves. */
-function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<string, unknown>): Obligations {
+function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<string, unknown>, overrides: OverridesByLockfile | undefined): Obligations {
   const eligible = (fix: FixWork) => fix.ecosystem === "npm" && fix.to !== undefined && fix.carries === undefined && !fix.malicious;
   const occurrences = new Map<string, Occurrence>();
   const blockedBy = new Map<string, string[]>();
@@ -209,7 +213,7 @@ function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<str
     for (const location of fix.locations) {
       const { declaredByWorkspace, dependents } = dependentsOf(lockfiles, location);
       const excluding = dependents.filter((dependent) => !satisfies(fix.to!.version, dependent.spec));
-      if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0) continue;
+      if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0 || heldByOverride(lockfiles, overrides, location, fix.to!.version)) continue;
       const lockfile = lockfilePathOf(lockfiles, location);
       const packages = lockEntries(lockfiles.get(lockfile));
       const keys: string[] = [];
@@ -264,7 +268,7 @@ class ParentSearch {
    * `pinned` when the parent's own security fix fixes its version. Or why there's none.
    */
   async parentFor(dependent: Dependent, lockfile: string, obligations: ReadonlyArray<Obligation>, pinned: string | undefined): Promise<Chosen | string> {
-    const { config, env, lockfiles } = this.#inputs;
+    const { config, env, lockfiles, overrides } = this.#inputs;
     if (dependent.bundled) return `${dependent.name} at ${dependent.path} is bundled in its parent's tarball`;
     if (dependent.version === undefined) return `${dependent.name} at ${dependent.path} has no locked version`;
     const parent = { ecosystem: "npm" as const, name: dependent.name };
@@ -332,7 +336,7 @@ class ParentSearch {
         identityDetail ??= identity[0];
         continue;
       }
-      if (!movable.declaredByWorkspace && !(movable.dependents.length > 0 && movable.dependents.every((entry) => satisfies(version, entry.spec)))) {
+      if (!movable.declaredByWorkspace && !(movable.dependents.length > 0 && movable.dependents.every((entry) => satisfies(version, entry.spec)) && !heldByOverride(lockfiles, overrides, parentLocation, version))) {
         rejected.ranges.push(version);
         continue;
       }

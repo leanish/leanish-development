@@ -36,6 +36,9 @@
 
 ### Fixed
 
+- secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
+  its floor. When every parent's range allowed the fixed version, it tried to change only the lockfile, npm put the old
+  version back, and the fix failed with "did not land exactly at".
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
   the start of the `codex app-server` that reads the quota.
