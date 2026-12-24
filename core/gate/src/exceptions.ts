@@ -157,6 +157,14 @@ export function unexcusedProblem(finding: Finding, exceptions: Exceptions, snaps
   return problems.includes(undefined) ? undefined : problems[0];
 }
 
+/** Whether a finding, on the snapshot that found it, is one an unexpired exception covers at every location. */
+export type Excuses = (finding: Finding, snapshot: Snapshot) => boolean;
+
+/** `exceptions` as they stand on `today`, for choosing a version: the verdict's own rule (`unexcusedProblem`). */
+export function excusesOf(exceptions: Exceptions, today: string): Excuses {
+  return (finding, snapshot) => unexcusedProblem(finding, exceptions, snapshot, today) === undefined;
+}
+
 /** Why `exception`, which names `finding`, doesn't excuse it; undefined when it does. */
 function exceptionProblem(exception: VulnerabilityException, finding: Finding, label: string, today: string): string | undefined {
   if (exception.expires < today) return `${label}: its exception expired on ${exception.expires}`;

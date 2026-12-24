@@ -1,13 +1,15 @@
 /** Prepares the npm peer planner on the scanned lockfiles, for the security and the bump planners. */
 import { type Config, isTrustedPackage } from "./config.ts";
+import { excusesOf } from "./exceptions.ts";
 import type { ScanState } from "./gate.ts";
 import { IdentityCheck } from "./identity-check.ts";
 import { type PeerMove, prepareNpmPeers } from "./npm-peers.ts";
 import { NpmRegistry } from "./npm-registry.ts";
 import { requiredPeerTargets } from "./npm-required-peers.ts";
 import type { PackageVersion } from "./package-version.ts";
+import type { Snapshot } from "./snapshot.ts";
 import type { Tree } from "./tree.ts";
-import { compatibleLine, type VersionCatalog } from "./young-fixes.ts";
+import { compatibleLine, exceptedGroups, type VersionCatalog } from "./young-fixes.ts";
 
 export async function preparePeers(head: Tree, state: ScanState, registry: NpmRegistry, catalog: VersionCatalog, seeds: ReadonlyArray<PackageVersion>, identity: IdentityCheck, now: Date, security = false) {
   const locks = new Map<string, unknown>();
@@ -17,9 +19,12 @@ export async function preparePeers(head: Tree, state: ScanState, registry: NpmRe
     locks.set(lock.path, JSON.parse(text));
   }
   const config = state.settings.config;
+  const excuses = excusesOf(state.settings.exceptions, now.toISOString().slice(0, 10));
   return prepareNpmPeers(locks, seeds, {
     ...(security ? { requiredYoung: (_name: string, _from: string, lockfile: string, path: string, anchors: ReadonlyArray<PeerMove>) =>
-      forcedPeerVersion(locks, lockfile, path, anchors, registry, config, now) } : {}),
+      forcedPeerVersion(locks, lockfile, path, anchors, registry, config, now),
+      excepted: (name: string, version: string, locations: ReadonlyArray<string>, snapshot: Snapshot) =>
+        exceptedGroups(snapshot, { ecosystem: "npm", name, version, locations }, [], excuses) } : {}),
     versions: (name) => catalog.versions({ ecosystem: "npm", name }),
     manifest: async (name, version) => (await registry.packument(name)).versions[version],
     published: (name, version) => catalog.published({ ecosystem: "npm", name, version }),

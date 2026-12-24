@@ -13,7 +13,9 @@
  * version that fixes every fixable target and adds no advisory group; in it,
  * the lowest such version at least `releaseAgeDays` old, else the lowest (trusted
  * packages skip the wait). A choice outside the version's own line is a
- * `major` move: the code may need adapting. A malicious version moves to the
+ * `major` move: the code may need adapting. When no version passes that way, one
+ * whose added advisories the repository's exceptions all cover does, by the same
+ * rule (`exceptedGroups`). A malicious version moves to the
  * nearest clean version at least `releaseAgeDays` old, trusted packages
  * included: newer in its line first, then older in its line (a downgrade), then
  * newer lines. An npm choice whose publisher identity `compare` would reject
@@ -23,6 +25,7 @@ import { actionGaps } from "./actions-changes.ts";
 import { hasAged } from "./age.ts";
 import { type CarriedPackage, type CarrierContext, type CarrierDecision, type CarrierGroup, decideCarrier, splitBundled } from "./carrier-candidates.ts";
 import { type Config, isTrustedPackage } from "./config.ts";
+import { type Excuses, excusesOf } from "./exceptions.ts";
 import { type Finding, findingKey, findingsOf, type Located } from "./findings.ts";
 import { bundleReader, type GateEnvironment, type GradleInputs, inventoryProblems, readScanState, type ScanState, snapshotOptions, versionCatalogs } from "./gate.ts";
 import { IdentityCheck } from "./identity-check.ts";
@@ -34,7 +37,7 @@ import type { Snapshot } from "./snapshot.ts";
 import { takeSnapshot } from "./take-snapshot.ts";
 import type { Tree } from "./tree.ts";
 import { type Ecosystem, versionScheme } from "./versions.ts";
-import { compatibleLine, fixes, movesFrom, nearestVetoes, reviewedGroups, ruleChoice, targetsOf, type VersionCatalog, type Veto, vetoesOf, vetoFields, vetoNote } from "./young-fixes.ts";
+import { compatibleLine, exceptedGroups, exceptedNote, fixes, movesFrom, nearestVetoes, reviewedGroups, ruleChoice, targetsOf, type VersionCatalog, type Veto, vetoesOf, vetoFields, vetoNote } from "./young-fixes.ts";
 
 export interface SecurityMove {
   readonly version: string;
@@ -79,7 +82,7 @@ export interface SecurityFix {
   readonly vetoed?: ReadonlyArray<Veto>;
   /** How many more candidates such a veto ruled out, when there were more than `vetoed` shows. */
   readonly vetoesLeftOut?: number;
-  /** For people: what the fix leaves alone, such as another version's unreviewed advisories. */
+  /** For people: what the fix leaves alone, such as another version's unreviewed advisories, or brings under an exception. */
   readonly notes?: ReadonlyArray<string>;
   /**
    * Set on a report of advisories only the package's own repository publishes: no move, by design, until a reviewed
@@ -132,6 +135,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
   const { config, exceptions } = state.settings;
   const now = env.now();
   const today = now.toISOString().slice(0, 10);
+  const excuses = excusesOf(exceptions, today);
   const failing = new Map<string, FailingVersion>();
   // Only a reviewed advisory (or malware) triggers a fix; one only the project's repository publishes is reported.
   const findings = findingsOf(state.packages, state.snapshot);
@@ -167,7 +171,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
   // Carriers are decided first, on snapshots of their own: their choices then join the peer closure and its snapshot.
   const carrierNotes = new Set<string>();
   const carrierContext: CarrierContext = {
-    reader: bundleReader(env), registry, catalog: catalogs.npm, config, now,
+    reader: bundleReader(env), registry, catalog: catalogs.npm, config, now, excuses,
     scan: async (packages) => {
       const snapshot = await takeSnapshot(packages, snapshotOptions(config, env, state.github));
       for (const note of snapshot.notes) carrierNotes.add(note);
@@ -210,7 +214,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
     } else if (!malicious && targets.length === 0) {
       chosen.push(problem(`no failing advisory affects ${pkg.name}@${pkg.version} in the second snapshot (withdrawn or reclassified since the scan)`));
     } else {
-      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now }, base));
+      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses }, base));
     }
   }
   const found: SecurityFix[] = [...await withUnitIdentity([...chosen, ...carried], identity), ...unreviewed.reports];
@@ -313,6 +317,7 @@ async function carrierFix(group: CarrierGroup, own: FailingVersion | undefined, 
     carries: decision.carries,
     ...(decision.vetoed === undefined ? {} : { vetoed: decision.vetoed }),
     ...(decision.vetoesLeftOut === undefined ? {} : { vetoesLeftOut: decision.vetoesLeftOut }),
+    ...(decision.notes === undefined ? {} : { notes: decision.notes }),
   };
 }
 
@@ -332,6 +337,7 @@ interface ChoiceContext {
   readonly catalog: VersionCatalog;
   readonly config: Config;
   readonly now: Date;
+  readonly excuses: Excuses;
 }
 
 /**
@@ -381,11 +387,22 @@ async function chooseMove(
   context: ChoiceContext,
   base: Omit<SecurityFix, "to" | "problem" | "unfixable">,
 ): Promise<SecurityFix> {
-  const { snapshot, catalog, config, now } = context;
+  const { snapshot, catalog, config, now, excuses } = context;
   const name: PackageName = { ecosystem: pkg.ecosystem, name: pkg.name };
   const trusted = isTrustedPackage(config.trustedPackages, name);
   const line = (version: string) => compatibleLine(config, name, version);
-  const fixable = targets.filter((target) => moves.some((version) => fixes(snapshot, name, pkg.version, [target], version)));
+  const excepted = (version: string, against: ReadonlyArray<string>) => exceptedGroups(snapshot, { ...name, version, locations: base.locations }, against, excuses);
+  const judge = (useExceptions: boolean) => {
+    const passes = (version: string, against: ReadonlyArray<string>) => fixes(snapshot, name, pkg.version, against, version, useExceptions ? excepted(version, against) : undefined);
+    const fixable = targets.filter((target) => moves.some((version) => passes(version, [target])));
+    const fixing = moves.filter((version) => passes(version, fixable));
+    return { fixable, fixing, found: fixing.length > 0 && (malicious || fixable.length > 0) };
+  };
+  // Exceptions only give a fix where the rule finds none without them: they never change a choice it can make.
+  const clean = judge(false);
+  const fallback = clean.found ? clean : judge(true);
+  const usesExceptions = !clean.found && fallback.found;
+  const { fixable, fixing } = usesExceptions ? fallback : clean;
   const unfixable = targets.filter((target) => !fixable.includes(target));
   // Every choice below skips what unreviewed advisories alone rule out: recorded on whichever move it makes, the ones
   // nearest it in `order`, the order the choice ranks the candidates in.
@@ -397,9 +414,9 @@ async function chooseMove(
     to: { version, line: line(version), aged, major: line(version) !== line(pkg.version), blockers: [] },
     problem: undefined,
     ...vetoFields(nearestVetoes(vetoes, order, version)),
+    ...(usesExceptions ? { notes: [exceptedNote(name.name, version, [...excepted(version, fixable)].sort())] } : {}),
   });
   const none = (why: string): SecurityFix => ({ ...base, unfixable, to: undefined, problem: why });
-  const fixing = moves.filter((version) => fixes(snapshot, name, pkg.version, fixable, version));
   if (malicious) {
     const scheme = versionScheme(pkg.ecosystem);
     const sameLine = (version: string) => line(version) === line(pkg.version);

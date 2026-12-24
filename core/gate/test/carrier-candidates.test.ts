@@ -84,7 +84,7 @@ describe("deciding a carrier move", () => {
   /** `repoOnly` adds, per `name@version`, advisories only the project's repository publishes. */
   const context = (repoOnly: Record<string, string[]> = {}) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarball("carrier", version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW,
+    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW, excuses: () => false,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), [
       ...(pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : []).map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined })),
       ...(repoOnly[`${pkg.name}@${pkg.version}`] ?? []).map((id): Advisory => ({ id, ids: [id], source: "repository", malicious: false, summary: undefined, severity: undefined })),
@@ -140,7 +140,7 @@ describe("deciding a trusted carrier's move", () => {
   }));
   const context = (config: Config) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarballUrl(TRUSTED, version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config, now: NOW,
+    registry, catalog: new NpmCatalog(registry), config, now: NOW, excuses: () => false,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), (pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : [])
       .map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined }))])), [], NOW),
   });
