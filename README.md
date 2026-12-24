@@ -56,7 +56,7 @@ the Codex CLI for its sandbox, even if Claude Code is your agent. Start with npm
 | You want to | Read |
 | --- | --- |
 | Understand it in plain language | [What it handles, and where it stops](docs/what-it-handles.md) |
-| Know the exact rules | [Requirements and behavior](docs/requirements.md) |
+| Know the exact rules | [Gate](core/gate/reference.md), [secure-it](secure-it/reference.md) and [bump-it](bump-it/reference.md) references |
 | Set policy, exceptions and floors | [The gate](core/gate/README.md) |
 | Run the tools yourself | [Adopting the tools](docs/adopting-tools.md) and [configuration](docs/tool-configuration.md) |
 | Judge the risk | [Security model](docs/security-model.md) and [validation evidence](docs/validation.md) |

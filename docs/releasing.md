@@ -1,158 +1,73 @@
-# Releasing supply-chain
+# Releasing
 
-Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md).
-This page only adds what is specific to this repository.
+Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md). This page has only what is specific to this repository.
 
-All workspace packages stay private in this repository, and adopters use a
-reviewed Git commit. The root version identifies the release. One package,
-`@leanish/agent-runtime`, is also staged on npm from each stable release; see
-[Publishing @leanish/agent-runtime](#publishing-leanishagent-runtime). Keep PAT
-mode documented; GitHub App mode remains deferred and will be an alternative to PAT
-mode when implemented.
+- **The root version is the release.** Every workspace package stays private, and adopters use a reviewed commit.
+- **One package goes to npm:** [`@leanish/agent-runtime`](#publishing-leanishagent-runtime), staged from each stable release.
+- **The docs keep describing PAT mode.** GitHub App mode will be an alternative, not a replacement.
 
 ## Candidates
 
-Publish each candidate tag as a GitHub prerelease
-(`gh release create v<version>-rc.<n> --prerelease --verify-tag`), so the guided
-installer can install it by name. The repository's immutable releases setting
-makes it immutable on publication; `release --candidate` refuses it otherwise.
+**1. Publish the tag as a prerelease,** so that the guided installer can install it by name: `gh release create v<version>-rc.<n> --prerelease --verify-tag`. This repository's settings make it immutable, and the installer refuses one that isn't.
 
-A candidate's real runs, before any release PR:
+**2. If guided setup changed, install the candidate for real:** `release --candidate v<version>-rc.<n>`, then that tag as `--release`, with the fixture repositories opted in. Go through adopting the gate, a test run, the scheduled task, its readback and one unattended run. A candidate can touch only fixture repositories: `gate`, `batch`, `test-run` and `schedule` refuse any other. After the stable release, move the task to it (`schedule ... --release v<version>`) or delete it.
 
-- When the release changes guided setup, accept it from the candidate: run the
-  guided installation for real with `release --candidate v<version>-rc.<n>` and
-  that tag as `--release`, with the fixture repositories as its opted-in
-  repositories, through gate adoption, a test run, the app's scheduled task,
-  its readback and one unattended run. A candidate only ever touches fixture
-  repositories: `gate`, `batch`, `test-run` and `schedule` refuse anything
-  else. After the stable release, move the acceptance task to the release
-  (`schedule ... --release v<version>`) or delete it.
-- Run the owner's fixture repositories once per coding-agent adapter, Claude
-  Code first and then Codex, with the tools idle and nothing else writing
-  their configs. Install the candidate first (`node core/setup/src/cli.ts
-  release --candidate v<version>-rc.<n>`); a pass refuses an uninstalled
-  release before touching anything. Then, per adapter:
-  `bash core/setup/scripts/fixture-pass.sh --release v<version>-rc.<n> --owner
-  <owner> --agent claude-code|codex --model <model> --effort <effort> --out
-  <directory>` (the output directory outside the repository). The owner's
-  installation configs must list only the fixture repositories. Each pass
-  first deletes every tool branch on those repositories so it starts clean
-  (GitHub closes their PRs with them; `fixture-cleanup` run on the same
-  configs without `--apply` lists them), stopping if a branch is reported
-  blocked, then runs secure-it and bump-it with `batch`. For the pass it
-  switches the `agent:` section of those configs to the requested agent and
-  restores them on any exit, so the regular configs stay as they are; it
-  writes nothing to Git. Record each pass's evidence (its PRs and their CI)
-  before starting the next one or cleaning: closed PRs stay readable, their
-  branches don't.
-- Runs from a candidate's checkout follow the
-  [adoption guide](adopting-tools.md) and include the owner's fixture
-  repositories (never in regular passes; only a candidate pass opts them in).
-  A candidate's tool code doesn't change those repositories' gate pins: when
-  the candidate changes the gate, get its CI evidence from runs pinned to it:
-  a PR (compare) and a default-branch push (scan) through Actions, not only
-  the CLI.
+**3. Run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs:
+
+```bash
+node core/setup/src/cli.ts release --candidate v<version>-rc.<n>
+bash core/setup/scripts/fixture-pass.sh --release v<version>-rc.<n> --owner <owner> \
+  --agent claude-code|codex --model <model> --effort <effort> --out <directory>
+```
+
+- The output directory has to be outside the repository, and the installation's configs must list only fixture repositories.
+- **Each pass starts by deleting every tool branch there,** which closes their PRs. To see which ones first, run `fixture-cleanup` on the same configs without `--apply`. It stops if a branch is blocked.
+- Then it runs secure-it and bump-it with `batch`. It changes the configs' `agent:` section for the pass, and restores it at the end.
+- **Save the evidence of a pass, its PRs and their CI, before starting the next one.** Closed PRs stay readable; their branches don't.
+
+**4. If the gate changed, get its CI evidence from Actions,** with a PR (compare) and a push to the default branch (scan) in repositories pinned to the candidate. Running the tools doesn't move those pins.
+
+Runs from a candidate's checkout follow the [adoption guide](adopting-tools.md). Fixture repositories take part only in a candidate's passes, never in regular ones.
 
 ## Release PR
 
-The version is the root's: set it in `package.json` and in both root version fields
-of `package-lock.json`, and keep every `private: true` and workspace version intact.
-
-CI exercises the real Gradle inventory acceptance tests, and
-[validation](validation.md#automated-checks-and-skips) lists the checks and what
-can skip. The docs that name the current release are the README's "current release"
-line: it names the latest published version until the release PR moves it, together
-with the CHANGELOG heading, to the one about to be published
-(`test/documented-version.test.mjs`, part of `npm run check`, fails while they
-differ).
+- **Set the version** in `package.json` and in both root version fields of `package-lock.json`. Leave every `private: true` and workspace version as it is.
+- **Move the README's "current release" line** together with the CHANGELOG heading. `npm run check` fails while they differ.
+- **Check what can skip in CI:** [the list](validation.md#automated-checks-and-skips).
 
 ## After the release
 
-- When the reusable workflow or gate code changes, repin adopting workflows to
-  `leanish/leanish-development/.github/workflows/supply-chain.yml@<full-sha> # v<version>`.
-  Tool-only releases do not require gate repins. The owner's fixture repositories
-  follow every stable release instead, through `node core/setup/src/cli.ts
-  fixture-repin --bump-it-config <path> --secure-it-config <path> --release
-  v<version>` (dry run, then `--apply`): one PR per fixture changing only the gate
-  caller's ref and `# v<version>` comment, merged by hand once green. Their docs
-  point at the workflow instead of repeating the version, so nothing else needs
-  updating.
-- The [adoption guide](adopting-tools.md) says how to install the tools. Switch the
-  scheduled runner to the new install.
+- **If the workflow or the gate changed, repin the adopters** to `leanish/leanish-development/.github/workflows/supply-chain.yml@<full-sha> # v<version>`. A release with only tool changes doesn't need it.
+- **Fixture repositories follow every stable release:** `node core/setup/src/cli.ts fixture-repin --bump-it-config <path> --secure-it-config <path> --release v<version>`, first as it is and then with `--apply`. It opens one PR per repository, merged by hand once green.
+- **Install the release and move the scheduled runner to it,** as the [adoption guide](adopting-tools.md) says.
 
-These steps release supply-chain only; consumer repository releases are separate
-decisions.
+Releases of the repositories that use these tools are separate decisions.
 
 ## trustedPackages migration
 
-This migration is over: a config with the old `ownPackages` field fails. Since 0.12.0 it
-fails as an unknown field, without saying to rename it. A repository still on it should follow
-[the guide in v0.11.1](https://github.com/leanish/leanish-development/blob/v0.11.1/docs/releasing.md#trustedpackages-migration),
-the last release whose gate explains the rename and keeps the base's lockfiles and
-Gradle builds during it, and move to a later release afterwards.
+A config with the old `ownPackages` field fails as an unknown field since 0.12.0. A repository that still has it should follow [the guide in v0.11.1](https://github.com/leanish/leanish-development/blob/v0.11.1/docs/releasing.md#trustedpackages-migration), the last release that explains the change, and then move to a later one.
 
 ## Publishing @leanish/agent-runtime
 
-`@leanish/agent-runtime` is published to npm as compiled JavaScript with
-declarations, so other repositories can run a coding agent the same way. Its
-first version, 0.9.0, was published by hand. Publishing a stable GitHub release
-runs [publish-agent-runtime.yml](../.github/workflows/publish-agent-runtime.yml),
-which stages the package with npm's trusted publishing (OIDC): no npm token is
-stored anywhere, and npm adds provenance (it does for a public repository like
-this one). A staged version isn't public until the owner approves it on npm.
+The package lets other repositories run a coding agent the same way. Publishing a stable GitHub release starts [publish-agent-runtime.yml](../.github/workflows/publish-agent-runtime.yml), which stages it on npm with trusted publishing: no npm token is stored, and npm adds the provenance. **Nothing is public until the owner approves it on npm.**
 
-1. `prepare` skips prereleases (candidates never publish) and accepts only a
-   stable `v<major>.<minor>.<patch>` release. It requires the tag's commit on main with its
-   `check` and `gate / supply-chain` checks green (`cooldown` runs on pull requests
-   only; main's `ci` runs still in progress on that commit are watched to the
-   end first, for up to 20 minutes; otherwise it fails before packing, and the
-   run's failed jobs can be re-run), and npm 11.15.0 or later. It runs `npm ci`, packs the package
-   (`npm run pack -w @leanish/agent-runtime`), checks the tarball's name and
-   version against the tag, installs it in an empty project and imports every
-   export, and records its sha512 integrity. It has no publishing permission.
-   It hands the tarball to `publish` through its job outputs (base64, at most
-   256 KiB encoded; a bigger tarball fails here and is published by hand). The
-   workflow uses plain `git` and no artifact actions. This repository now trusts
-   `actions`, so the gate permits them; the workflow still avoids the artifact
-   actions because they have no immutable releases, using job outputs for the handoff.
-2. `publish` runs in the `npm` environment and stages (`npm stage publish`)
-   exactly the tarball `prepare` checked (its integrity is compared first). A
-   rerun once the version is public only confirms the published integrity; one
-   while it's still staged fails, since npm keeps one version of each number and
-   the workflow can't read staged ones: look at the staged versions on npm first,
-   and approve one with the expected integrity. Rerun `publish` alone while GitHub
-   still lets the run be rerun (up to 30 days); after that, no rerun is
-   possible (the workflow only starts from a release being published), so
-   publish by hand (below).
-3. The owner approves the staged version on npmjs.com, or with
-   `npm stage list @leanish/agent-runtime` and `npm stage approve <stage-id>`,
-   confirming with their second factor. `npm stage download <stage-id>` fetches
-   the tarball to check it first: its sha512 is in the run's summary. Nothing
-   else in the release flow waits for this.
+1. **`prepare` checks and packs.** It accepts only a stable release whose commit is on main with `check` and `gate / supply-chain` green, and waits up to 20 minutes for CI that is still running. It packs the package, installs it in an empty project, imports every export, and records its sha512. It can't publish. A tarball over 256 KiB encoded fails here, and is published by hand.
+2. **`publish` stages exactly that tarball,** in the `npm` environment, after comparing its checksum.
+3. **The owner approves it,** on npmjs.com or with `npm stage list @leanish/agent-runtime` and `npm stage approve <stage-id>`, with the second factor. To check the tarball first, `npm stage download <stage-id>` and compare its sha512 with the run's summary. The rest of the release doesn't wait for this.
 
-**One-time setup, by the owner:**
+**If `publish` fails,** look at the staged versions on npm before anything else, because npm keeps one per number and the workflow can't read them. If one has the expected checksum, approve it. If there is none, rerun `publish` alone, which GitHub allows for 30 days; after that, publish by hand. Once the version is public, a rerun only confirms its checksum.
 
-- GitHub: an environment `npm` with deployments limited to tags `v*`. It needs
-  no required reviewer: the approval that counts is npm's.
-- npmjs.com, package settings: a trusted publisher for GitHub Actions with
-  repository `leanish/leanish-development`, workflow `publish-agent-runtime.yml`
-  and environment `npm`, allowed only to `npm stage publish`: with `npm publish`
-  allowed too, by this publisher or another of the package's, a workflow could
-  skip the approval on npm. Coming from a publisher that allowed `npm publish`,
-  change that before publishing the first release that stages.
-  Set it up shortly before the first staging through the workflow: it expires
-  if it isn't used. Once that works, set "require two-factor
-  authentication and disallow tokens".
+The workflow passes the tarball between jobs as an output, not as an artifact, because the artifact actions have no immutable releases.
 
-**By hand** (the fallback, e.g. while the workflow is unavailable): check out
-the stable tag, run `npm ci`, then
-`npm run pack -w @leanish/agent-runtime -- --out <absolute-dir>` (it prints the
-tarball's path as its last line; its
-[reference](../core/agent-runtime/reference.md#publishing) says what it contains), and
-`npm publish <tarball> --access public` with the owner's npm login, which asks
-for the second factor itself and adds no provenance. If that version is already
-staged with the expected integrity, approve it instead; otherwise reject it first
-(`npm stage reject <stage-id>`), since npm takes each number once.
+**Setup, once, by the owner:**
 
-The repository's manifest keeps `private: true` and `0.0.0`; only the one the
-pack script generates is published.
+- **GitHub:** an environment called `npm`, limited to tags `v*`. It needs no reviewer, because the approval that counts is npm's.
+- **npmjs.com:** a trusted publisher for GitHub Actions, with repository `leanish/leanish-development`, workflow `publish-agent-runtime.yml` and environment `npm`, **allowed only to `npm stage publish`**. If any publisher of the package may run `npm publish`, a workflow could skip the approval. Create it shortly before its first use, because it expires if unused. When it works, set "require two-factor authentication and disallow tokens".
+
+**By hand,** if the workflow isn't available:
+
+1. Check that the version isn't already staged. If it is, with the expected checksum, approve it; otherwise reject it with `npm stage reject <stage-id>`.
+2. On the stable tag, run `npm ci` and `npm run pack -w @leanish/agent-runtime -- --out <absolute-dir>`. The last line it prints is the tarball's path ([what it contains](../core/agent-runtime/reference.md#publishing)).
+3. Run `npm publish <tarball> --access public` with the owner's login. This way adds no provenance.
+
+The manifest in the repository keeps `private: true` and `0.0.0`: only the one that the pack script generates is published.
