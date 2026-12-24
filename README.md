@@ -2,7 +2,7 @@
 
 **Tools that take the upkeep out of your repositories. You decide every merge.**
 
-The first job is your supply chain, and more will follow.
+The first job is your supply chain. The second is your users' documentation: [document-it](document-it/README.md) flags where it may no longer match the code.
 
 ## Dependency security that blames the right pull request
 
