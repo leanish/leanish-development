@@ -120,7 +120,7 @@ export async function reviewDisposition(client: ReviewIssues, pr: GitHubPullRequ
 
 /** Retires a PR whose granted versions all aged, before any branch or CI work, and ends its attempt. */
 async function graduated(client: ReviewIssues, pr: GitHubPullRequest, scope: Scope & { readonly kind: "early" }): Promise<ReviewDisposition> {
-  const retired = await client.retire(pr, "Every version this PR was taken early for is now past the release-age wait. secure-it retires this draft: its next run plans that work again from the default branch, with fresh checks.");
+  const retired = await client.retire(pr, "Every version this PR was taken early for is now past the release-age wait. secure-it retires this draft: its next run plans that work again from the base branch, with fresh checks.");
   if (retired === "not-draft") return { kind: "leave", reason: "a person marked the held PR ready" };
   await settleAttempt(client, scope.number, scope.attempt.id, { outcome: "pr-closed" }, undefined);
   return { kind: "graduated", reason: "every version it was taken early for aged" };

@@ -404,7 +404,7 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
       const previous = planFrom(pr);
       const computed = await recompute(execution, previous, merge.prepared.baseSha);
       if (computed === undefined || empty(computed)) {
-        await closeAndDelete(execution.publication, pr.number, pr.headSha, "Recomputed on the default branch: this unit has nothing left to move.");
+        await closeAndDelete(execution.publication, pr.number, pr.headSha, "Recomputed on the base branch: this unit has nothing left to move.");
         return "retired";
       }
       // A major's adaptation survives a clean merge while its selected targets stay the same.

@@ -870,7 +870,7 @@ describe("bump-it run", () => {
     const h = harness({ prs: [await prFor(routine(candidate({ minor: { version: "1.0.1", line: "1" } })))], bumps: [candidate({ major: undefined })] });
     const prepare = h.workspace.prepareBranch.bind(h.workspace);
     h.workspace.prepareBranch = (wc, args) => prepare({ ...wc, headSha: NEW_BASE }, args);
-    expect(await bumpIt(h.deps).run(h.context)).toMatchObject({ units: [{ outcome: "failed", detail: expect.stringContaining("default branch moved") }] });
+    expect(await bumpIt(h.deps).run(h.context)).toMatchObject({ units: [{ outcome: "failed", detail: expect.stringContaining("base branch moved") }] });
     expect(h.reverted).toEqual([]); expect(h.workspace.publications).toEqual([]);
     const pushed = harness({ prs: [await prFor(routine(candidate({ minor: { version: "1.0.1", line: "1" } })))], bumps: [candidate({ major: undefined })] });
     pushed.workspace.setRemoteHead(pushed.github.prs.get(7)!.headRef, "9".repeat(40));
