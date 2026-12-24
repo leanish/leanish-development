@@ -86,6 +86,11 @@ export function grantOf(input: GrantInput): GrantDecision {
     return ended && running === undefined ? refused("this label's attempt has ended; a new reason and label authorize another", "spent") : { kind: "granted", grant: recorded };
   }
   if (running !== undefined) return refused("an early attempt is still running under an earlier label", "running");
+  // Before the grant is recorded, so the label isn't spent: it works once the exception is there.
+  const unexcused = input.status.young.filter((young) => young.needsAgeException === true);
+  if (unexcused.length > 0) {
+    return refused(`the gate would reject ${unexcused.map(describe).join(", ")} before its wait ends without a \`releaseAge\` exception on ${input.record.base}; this label counts once that's merged`, "age-exception");
+  }
 
   // A first label covers what the issue showed when it was added: a young version shown only after it wasn't seen.
   const shown = input.record.shown;

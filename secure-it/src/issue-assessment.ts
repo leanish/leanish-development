@@ -128,7 +128,12 @@ export async function youngOf(unit: SecurityUnit, plan: ChangePlan, inputs: Pick
   // A date that can't be read is unknown, never a reason to fail: the version counts as young either way.
   const dateOf = (pkg: PackageVersion) => inputs.eligibleAt(pkg).catch(() => undefined);
   const dated: YoungVersion[] = [];
-  for (const pkg of uniqueVersions(young)) dated.push({ ...pkg, eligibleAt: (await dateOf(pkg)) ?? "unknown" });
+  // One copy whose move the gate's proofs accept justifies the version for every other.
+  const needsAgeException = (pkg: PackageVersion) => {
+    const bringing = unit.work.filter((fix) => fix.to !== undefined && versionKey({ ecosystem: fix.ecosystem, name: fix.name, version: fix.to.version }) === versionKey(pkg));
+    return bringing.length > 0 && bringing.every((fix) => fix.to!.needsAgeException === true);
+  };
+  for (const pkg of uniqueVersions(young)) dated.push({ ...pkg, eligibleAt: (await dateOf(pkg)) ?? "unknown", ...(needsAgeException(pkg) ? { needsAgeException: true as const } : {}) });
   for (const pkg of induced) {
     if (dated.some((entry) => versionKey(entry) === versionKey(pkg))) continue;
     const eligibleAt = await dateOf(pkg);

@@ -8,7 +8,8 @@
   with a proposed correction for each. It only reads, and runs from this repository.
 - When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
-  finds without them.
+  finds without them. If the exception expires while the PR is a draft, it isn't marked ready. If the version is also
+  too new, its issue says it needs a `releaseAge` exception before `take-early`, and a label added earlier isn't spent.
 
 ### Changed
 

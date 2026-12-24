@@ -38,6 +38,14 @@ describe("youngOf", () => {
     expect(young).toEqual([{ ecosystem: "Maven", name: "g:young", version: "2", eligibleAt: "unknown" }]);
   });
 
+  it("says a version needs a release-age exception only when every move to it does", async () => {
+    const fix = unit([]).work[0]!;
+    const needing = { ...fix, to: { ...fix.to!, aged: false, needsAgeException: true as const } };
+    const youngWith = (work: SecurityUnit["work"]) => youngOf({ ...unit([]), work }, plan, { now, trusted: () => false, eligibleAt: async () => "2026-11-05T00:00:00.000Z" });
+    expect(await youngWith([needing])).toEqual([{ ecosystem: "Maven", name: "g:parent", version: "1.1", eligibleAt: "2026-11-05T00:00:00.000Z", needsAgeException: true }]);
+    expect((await youngWith([needing, { ...fix, from: "1.0.5", to: { ...fix.to!, aged: false } }]))[0]).not.toHaveProperty("needsAgeException");
+  });
+
   it("keeps a rule-chosen young target young even when its date appears past the wait", async () => {
     const chosen = unit([]);
     const fix = chosen.work[0]!;

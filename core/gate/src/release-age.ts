@@ -139,9 +139,7 @@ async function judgeYoung(change: ChangedVersion, context: AgeContext): Promise<
   const bundle = context.bundleFixes?.get(versionKey(pkg));
   if (bundle !== undefined && bundle.problem === undefined) return { justification: "bundle-fix" };
   const bundled = bundle?.problem;
-  const exceptions = context.exceptions.releaseAge.filter(
-    (entry) => (entry.ecosystem === undefined || entry.ecosystem === pkg.ecosystem) && matchesPackageName(entry.package, pkg) && entry.version === pkg.version,
-  );
+  const exceptions = exceptionsNaming(pkg, context.exceptions);
   if (exceptions.length === 0) {
     const age = ageDays(change.published, context.now)!;
     return {
@@ -159,11 +157,27 @@ async function judgeYoung(change: ChangedVersion, context: AgeContext): Promise<
 /** Whether `exception`, which names the version `change` brings, justifies it. */
 function judgeException(exception: ReleaseAgeException, change: ChangedVersion, context: AgeContext): Judged {
   const { pkg } = change;
-  if (exception.expires < context.now.toISOString().slice(0, 10)) {
-    return { justification: "unjustified", problem: `${label(pkg)}: its release-age exception expired on ${exception.expires}` };
-  }
-  const why = advisoryEvidenceProblem(exception.advisory, pkg, change.replaced, context.snapshot);
+  const why = exceptionProblem(exception, change, context.snapshot, context.now.toISOString().slice(0, 10));
   return why === undefined ? { justification: "exception", named: exception.advisory } : { justification: "unjustified", problem: `${label(pkg)}: ${why}` };
+}
+
+function exceptionsNaming(pkg: PackageVersion, exceptions: Exceptions): ReleaseAgeException[] {
+  return exceptions.releaseAge.filter(
+    (entry) => (entry.ecosystem === undefined || entry.ecosystem === pkg.ecosystem) && matchesPackageName(entry.package, pkg) && entry.version === pkg.version,
+  );
+}
+
+function exceptionProblem(exception: ReleaseAgeException, { pkg, replaced }: Pick<ChangedVersion, "pkg" | "replaced">, snapshot: Snapshot, today: string): string | undefined {
+  if (exception.expires < today) return `its release-age exception expired on ${exception.expires}`;
+  return advisoryEvidenceProblem(exception.advisory, pkg, replaced, snapshot);
+}
+
+/** Whether an unexpired `releaseAge` exception justifies a young version on the snapshot that chose it. */
+export type ExcusesAge = (change: Pick<ChangedVersion, "pkg" | "replaced">, snapshot: Snapshot) => boolean;
+
+/** `exceptions` as they stand on `today`, for choosing a version: the verdict's own rule (`exceptionProblem`). */
+export function excusesAgeOf(exceptions: Exceptions, today: string): ExcusesAge {
+  return (change, snapshot) => exceptionsNaming(change.pkg, exceptions).some((exception) => exceptionProblem(exception, change, snapshot, today) === undefined);
 }
 
 /**

@@ -96,6 +96,15 @@ describe("grantOf", () => {
     expect(grantOf(input({ comments: [reason(5, "owner", undefined, undefined, "Take-Early: actively exploited")] }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:reason" });
   });
 
+  it("doesn't spend a label the gate would reject for lack of a release-age exception, and grants it once that's there", () => {
+    const status: SubjectStatus = { kind: "waiting", young: [{ ...young("1.0.1"), needsAgeException: true }] };
+    expect(grantOf(input({ status }))).toEqual({
+      kind: "refused", noticeId: "take-early:7:age-exception",
+      reason: "the gate would reject npm lib@1.0.1 before its wait ends without a `releaseAge` exception on main; this label counts once that's merged",
+    });
+    expect(grantOf(input())).toMatchObject({ kind: "granted", grant: { labelEventId: 7 } });
+  });
+
   it("refuses on a closed, closing or package issue", () => {
     expect(grantOf(input({ state: "closed" }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:closed" });
     expect(grantOf(input({ record: { ...record, pendingClose: { id: "c", reason: "superseded", successors: [9], at: "x" } } }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:closing" });

@@ -58,6 +58,8 @@ export interface PackageVersion {
 /** A young version of a decision and when it's past the wait (UTC, ISO). */
 export interface YoungVersion extends PackageVersion {
   readonly eligibleAt: string;
+  /** The gate would reject it early without a `releaseAge` exception the repository doesn't have (`SecurityMove`). */
+  readonly needsAgeException?: true;
 }
 
 /** Where a subject stands this run. */

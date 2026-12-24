@@ -3837,6 +3837,39 @@ describe("the cooldown hold", () => {
     expect((h.context.issues as FakeIssues).calls).toEqual([]);
   });
 
+  describe("a green draft whose fix an exception let through", () => {
+    const entry = { id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2026-10-06" };
+    const reviewed = async (vulnerabilities: object[], fix = vite()) => {
+      const h = harness({ prs: [await vitePr({}, fix)], files: { "package-lock.json": LOCK, ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities }) } });
+      await track(h);
+      h.github.checks = GREEN;
+      const { reviewed: [entry] } = await secureIt(h.deps).review(h.context) as { reviewed: Array<{ outcome: string; detail?: string }> };
+      expect(h.github.prs.get(7)?.isDraft).toBe(entry!.outcome === "held");
+      return entry!;
+    };
+
+    it("stays a draft once that exception expired, saying which", async () => {
+      expect(await reviewed([entry])).toMatchObject({
+        outcome: "held", detail: "the exception for GHSA-new on vite@8.3.3 expired on 2026-10-06: renew it if you still accept it, or remove it, and review looks again",
+      });
+    });
+
+    it("stays one for a copy the new version bundles too", async () => {
+      const bundled = { ...entry, package: "brace", version: "5.0.12", paths: ["node_modules/vite/node_modules/brace"] };
+      expect(await reviewed([bundled], vite({ carries: [] }))).toMatchObject({ outcome: "held" });
+      expect(await reviewed([bundled])).toMatchObject({ outcome: "marked-ready" });
+    });
+
+    it.each([
+      ["still valid", [{ ...entry, expires: "2026-10-07" }]],
+      ["repeated by a valid one", [entry, { ...entry, ecosystem: "npm", expires: "2026-10-07" }]],
+      ["for another version", [{ ...entry, version: "8.3.1" }]],
+      ["for another path", [{ ...entry, paths: ["other/node_modules/vite"] }]],
+    ])("becomes ready when the exception is %s", async (_why, vulnerabilities) => {
+      expect(await reviewed(vulnerabilities)).toMatchObject({ outcome: "marked-ready" });
+    });
+  });
+
   it("leaves version PRs without Tracks to the owner, without migration or execution", async () => {
     for (const cooldown of [[], [{ ...HELD, signals: [] }]]) for (const isDraft of [false, true]) {
       const plan = await heldPlan(YOUNG_VITE());
