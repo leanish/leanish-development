@@ -44,6 +44,8 @@
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill
   without frontmatter that starts with blank space and then has one of those fields between two `---` lines now loses
   that block from its text.
+- Codex no longer loads the skills in the developer's `~/.agents/skills`, nor its own bundled ones, so a run can't follow
+  their instructions.
 
 ### Removed
 
