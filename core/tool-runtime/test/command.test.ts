@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { CodingAgentExitError } from "@leanish/agent-runtime/errors";
 import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner";
 import type { SkillInvocation } from "@leanish/agent-runtime/skill/runner";
 import { InMemoryWorkspace } from "@leanish/agent-runtime/working-copy/in-memory-workspace";
@@ -159,6 +160,49 @@ describe("runToolCommand", () => {
     expect(invocations).toHaveLength(1);
     expect(finalLine()).toMatchObject({ error: "agent workspace has undeclared changes against HEAD: README.md" });
   });
+
+  it("doesn't start the agent again after its CLI failed, finishes the other units, and ends in error with their result", async () => {
+    let starts = 0;
+    const runner = new FakeCodingAgentRunner("codex");
+    runner.register("fix", () => {
+      starts++;
+      throw new CodingAgentExitError("CodexRunner: 'codex' exited with code 1: spend cap reached; stderr tail: long echo", "spend cap reached");
+    });
+    const { fake, finalLine } = machine({ runner: () => runner });
+    const run = async (context: ToolRunContext) => {
+      const before = context.agentFailure();
+      const units: string[] = [];
+      for (const name of ["first", "second"]) {
+        await context.agent({ entrypoint: "fix", input: { package: name } }).catch((error: Error) => { units.push(error.message); });
+      }
+      return { before: before ?? "none", units: [...units, "published without the agent"] };
+    };
+    expect(await runToolCommand(handlers(run), ["run", "leanish/widget", "--config", "/config/agent.yaml"], fake)).toBe(1);
+    expect(starts).toBe(1);
+    expect(finalLine()).toMatchObject({
+      status: "error",
+      error: "the coding agent failed: spend cap reached",
+      result: { before: "none", units: [
+        expect.stringContaining("exited with code 1: spend cap reached"),
+        "the coding agent wasn't started again: it already failed in this run (spend cap reached)",
+        "published without the agent",
+      ] },
+    });
+  });
+
+  it("goes on using the agent after an answer it refused", async () => {
+    let starts = 0;
+    const runner = new FakeCodingAgentRunner("codex");
+    runner.register("fix", () => ({ responseText: ++starts === 1 ? "no JSON here" : '```json\n{"summary": "fixed"}\n```' }));
+    const { fake, finalLine } = machine({ runner: () => runner });
+    const run = async (context: ToolRunContext) => {
+      await context.agent({ entrypoint: "fix", input: { package: "first" } }).catch(() => undefined);
+      return { second: await context.agent({ entrypoint: "fix", input: { package: "second" } }) };
+    };
+    expect(await runToolCommand(handlers(run), ["run", "leanish/widget", "--config", "/config/agent.yaml"], fake)).toBe(0);
+    expect(finalLine()).toMatchObject({ status: "ok", result: { second: { summary: "fixed" } } });
+  });
+
   it.each(["secure-it", "bump-it"] as const)("summarizes %s's PR and advisory requests once on success and failure", async (tool) => {
     for (const fail of [false, true]) {
       const { fake, log } = machine({ fetch: async (input) => {

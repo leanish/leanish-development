@@ -4,6 +4,7 @@ import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import { InMemoryWorkspace } from "@leanish/agent-runtime/working-copy/in-memory-workspace";
+import { AgentUnavailableError } from "../src/agent-unavailable.ts";
 import { stateOf, withMarker } from "../src/own-pr.ts";
 import { planBlock } from "../src/plan-blocks.ts";
 import { closeAndDelete, publishUpdate, type PublicationContext } from "../src/publication.ts";
@@ -215,6 +216,19 @@ describe("reviewOpenPullRequests", () => {
     const told = { ...steps(), closed: async (pr: GitHubPullRequest) => { closed.push(pr.number); } };
     expect(await reviewOpenPullRequests(context(exhausted), told)).toMatchObject([{ outcome: "closed" }]);
     expect(closed).toEqual([7]);
+  });
+
+  it("gives the attempt back when the agent wasn't started, but not when it failed", async () => {
+    const failing = (error: Error) => ({ ...steps(), adapt: async () => { throw error; } });
+    const skipped = new FakeGitHub(ownPr());
+    skipped.checks = RED;
+    expect(await reviewOpenPullRequests(context(skipped), failing(new AgentUnavailableError("out of credits")))).toMatchObject([{ outcome: "deferred" }]);
+    expect(stateOf(skipped.prs.get(7)!.body)?.adaptations).toBe(0);
+
+    const failed = new FakeGitHub(ownPr());
+    failed.checks = RED;
+    expect(await reviewOpenPullRequests(context(failed), failing(new Error("out of credits")))).toMatchObject([{ outcome: "error" }]);
+    expect(stateOf(failed.prs.get(7)!.body)?.adaptations).toBe(1);
   });
 
   it("reports one PR's error and goes on to the next", async () => {

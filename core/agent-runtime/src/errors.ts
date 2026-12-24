@@ -1,5 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/src/errors.ts at c6282df; see PROVENANCE.md.
-// Local changes: only the base and the entry-point errors every host shares; parameter properties written as fields.
+// Local changes: only the base and the entry-point errors every host shares, plus CodingAgentExitError; parameter
+// properties written as fields.
 
 /**
  * Common base — every runtime-thrown error extends this so callers can
@@ -12,6 +13,17 @@ export class RuntimeError extends Error {
   constructor(message: string) {
     super(message);
     this.name = new.target.name;
+  }
+}
+
+/** The coding agent's CLI ended with a failing exit code: no login or quota, say, rather than an answer that was refused. */
+export class CodingAgentExitError extends RuntimeError {
+  /** Why, as short as the CLI said it; may be empty. */
+  readonly reason: string;
+
+  constructor(message: string, reason: string) {
+    super(message);
+    this.reason = reason;
   }
 }
 

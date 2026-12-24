@@ -1,10 +1,11 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/spawn-capture.ts at c6282df; see PROVENANCE.md.
-// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), optional stdin text, and
-// termination signals listened for before the spawn.
+// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), optional stdin text,
+// termination signals listened for before the spawn, and a failing exit's last stderr line first, in a CodingAgentExitError.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { setImmediate } from "node:timers/promises";
 
+import { CodingAgentExitError } from "../errors.ts";
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
 import type { SkillInvocationResult } from "./runner.ts";
 import { tail } from "./tail.ts";
@@ -108,7 +109,8 @@ export function withoutAmbientCredentials(
  *     started, orphaned ones included, is gone before this settles, so a
  *     caller cleaning up never races a write. Ctrl-C/SIGTERM/SIGHUP reaching
  *     this process while it runs are passed on to the group;
- *   - non-zero exit rejects with the exit code + a stderr tail;
+ *   - non-zero exit rejects with a `CodingAgentExitError`: the exit code, stderr's last line (where a CLI that echoes
+ *     its input says why) and a stderr tail; a process killed by a signal, with a plain error;
  *   - success resolves to `{ responseText, stderrTail? }`.
  *
  * The git-backed `LocalGitWorkspace` deliberately does *not* use this: it
@@ -220,11 +222,10 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
-          reject(
-            new Error(
-              `${options.label}: '${options.bin}' exited with code ${code}; stderr tail: ${redactor.redact(tail(stderr))}`,
-            ),
-          );
+          const redacted = redactor.redact(stderr);
+          const reason = tail(redacted.trim().split("\n").at(-1)!.trim());
+          const message = `${options.label}: '${options.bin}' exited with code ${code}${reason === "" ? "" : `: ${reason}`}; stderr tail: ${tail(redacted)}`;
+          reject(code === null ? new Error(message) : new CodingAgentExitError(message, reason));
           return;
         }
         resolve({

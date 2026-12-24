@@ -15,6 +15,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
+import { CodingAgentExitError } from "@leanish/agent-runtime/errors";
 import { createGitHubClient } from "@leanish/agent-runtime/github/github-client";
 import { guardDir } from "@leanish/agent-runtime/guard-dir";
 import { claudeCodeRunnerOptions, codexRunnerOptions, type IsolationPolicy, isolationPolicy } from "@leanish/agent-runtime/isolation";
@@ -37,6 +38,7 @@ import type { Workspace } from "@leanish/agent-runtime/working-copy/workspace";
 import { readSettings } from "@leanish/gate/gate";
 import { workingTree } from "@leanish/gate/tree";
 
+import { AgentUnavailableError } from "./agent-unavailable.ts";
 import { assertAgentWorkspace } from "./agent-workspace.ts";
 import { type CodingAgent, defaultConfigPath, parseToolConfig, repoOf, type ToolConfig, type ToolRepo } from "./config.ts";
 import { keepingExceptions } from "./exception-cleanup.ts";
@@ -75,8 +77,13 @@ export interface ToolRunContext {
   readonly login: string;
   /** How the agent is isolated; `runSandboxed` runs repository code the same way. */
   readonly isolation: IsolationPolicy;
-  /** Runs a skill with write access and the read-only token; restoredFiles declares dependency restores to its guard only. */
+  /**
+   * Runs a skill with write access and the read-only token; restoredFiles declares dependency restores to its guard only.
+   * Once its CLI has failed, it isn't started again in the command: every later call is an `AgentUnavailableError`.
+   */
   readonly agent: <TInput, TOutput>(call: { readonly entrypoint: string; readonly input: TInput; readonly restoredFiles?: ReadonlyArray<FileState> }) => Promise<TOutput>;
+  /** Why the agent isn't available any more in this command (its CLI failed); undefined while it is. */
+  readonly agentFailure: () => string | undefined;
 }
 
 export interface ToolHandlers {
@@ -195,6 +202,7 @@ export async function runToolCommand(handlers: ToolHandlers, argv: ReadonlyArray
       usageRecorder: report.usageRecorder,
       modelPrices: prices,
     };
+    let agentFailure: string | undefined;
     const context: ToolRunContext = {
       fetch,
       config,
@@ -212,21 +220,29 @@ export async function runToolCommand(handlers: ToolHandlers, argv: ReadonlyArray
       trust,
       login,
       isolation,
+      agentFailure: () => agentFailure,
       agent: async (call) => {
+        if (agentFailure !== undefined) throw new AgentUnavailableError(agentFailure);
         await m.assertAgentWorkspace(workingCopy, call.input, call.restoredFiles);
-        return keepingExceptions(workingTree(workingCopy.path), () => runSkill(skillContext, {
-          entrypoint: call.entrypoint,
-          input: call.input,
-          workingCopies: [workingCopy],
-          codingAgent: config.agent.codingAgent,
-          model: config.agent.model,
-          effort: config.agent.effort,
-          access: "write",
-          credentials: { env: { GH_TOKEN: read }, secrets: [{ name: "GH_TOKEN", value: read }] },
-        }));
+        try {
+          return await keepingExceptions(workingTree(workingCopy.path), () => runSkill(skillContext, {
+            entrypoint: call.entrypoint,
+            input: call.input,
+            workingCopies: [workingCopy],
+            codingAgent: config.agent.codingAgent,
+            model: config.agent.model,
+            effort: config.agent.effort,
+            access: "write",
+            credentials: { env: { GH_TOKEN: read }, secrets: [{ name: "GH_TOKEN", value: read }] },
+          }));
+        } catch (err) {
+          if (err instanceof CodingAgentExitError) agentFailure = err.reason === "" ? err.message : err.reason;
+          throw err;
+        }
       },
     };
     const result = command === "run" ? await handlers.run(context) : await handlers.review(context);
+    if (agentFailure !== undefined) return finish(1, "error", { error: `the coding agent failed: ${agentFailure}`, result });
     return finish(0, "ok", { result });
   } catch (err) {
     const message = (err as Error).message;

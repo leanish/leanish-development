@@ -305,7 +305,7 @@ echo '{"answer": "too late"}'
   it("propagates non-zero exit codes as errors with stderr tail", async () => {
     const dir = await mkdtemp(join(tmpdir(), "agent-runtime-failing-codex-"));
     const failingBin = join(dir, "codex");
-    await writeFile(failingBin, `#!/bin/sh\necho "codex boom" >&2\nexit 9\n`);
+    await writeFile(failingBin, `#!/bin/sh\nprintf 'the echoed prompt\ncodex boom\n\n' >&2\nexit 9\n`);
     await chmod(failingBin, 0o755);
 
     const runner = new CodexRunner({ bin: failingBin });
@@ -316,6 +316,10 @@ echo '{"answer": "too late"}'
         renderedArguments: "x: 1",
         workingCopies: [],
       }),
-    ).rejects.toThrowError(/exited with code 9.*codex boom/);
+    ).rejects.toMatchObject({
+      name: "CodingAgentExitError",
+      reason: "codex boom",
+      message: expect.stringMatching(/exited with code 9: codex boom; stderr tail: the echoed prompt/),
+    });
   });
 });
