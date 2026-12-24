@@ -45,6 +45,8 @@
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill
   without frontmatter that starts with blank space and then has one of those fields between two `---` lines now loses
   that block from its text.
+- `@leanish/agent-runtime`'s Claude Code runner unsets `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` for the agent. With
+  it set in your environment, a run with several working copies loaded the `.claude/rules` of the ones after the first.
 
 ### Removed
 
