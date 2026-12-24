@@ -772,7 +772,9 @@ describe("secure-it run", () => {
     it("takes a fix with an excepted advisory only on the base branch whose exceptions cover it, and changes no other's issue", async () => {
       const files: Record<string, string> = { "package-lock.json": LOCK };
       const h = harness({ files });
-      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x" } };
+      const releaseSha = "9".repeat(40);
+      const releaseFiles = { "package-lock.json": LOCK };
+      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x", headSha: releaseSha } };
       const manifest = { _npmUser: { name: "maintainer" }, dist: {} };
       const env = scanned(OLD);
       // The only version that fixes the finding has an advisory of its own.
@@ -787,28 +789,30 @@ describe("secure-it run", () => {
         for (const entry of report.results[0]!.packages) if (entry.package.name === "vite" && entry.package.version === "8.3.3") entry.vulnerabilities = [{ id: "GHSA-new", summary: "its own" }];
         return { ...result, stdout: JSON.stringify(report) };
       };
-      const tool = secureIt({ ...h.deps, gate: async () => ({ ...env, fetch, run }), scan: readScanState, candidates: securityCandidates });
-      const runOn = (context: ToolRunContext, excepted: boolean) => {
+      const tool = secureIt({ ...h.deps, gate: async () => ({ ...env, fetch, run }), scan: readScanState, candidates: securityCandidates,
+        trees: { ...h.deps.trees, commit: async (_wc, sha) => tree(sha, sha === releaseSha ? releaseFiles : files) } });
+      const runOnMain = (excepted: boolean) => {
         files[".github/supply-chain-exceptions.json"] = JSON.stringify({ vulnerabilities: excepted
           ? [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2027-01-01" }] : [] });
-        return tool.run(context);
+        return tool.run(h.context);
       };
       const { issues, calls } = issuesOf(h);
 
-      expect(await runOn(h.context, true)).toMatchObject({ outcome: "published" });
-      await runOn(release, false);
+      expect(await runOnMain(true)).toMatchObject({ outcome: "published" });
+      await tool.run(release);
       expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "main", body: expect.stringContaining("vite@8.3.3 was chosen with GHSA-new") }]);
       expect(recordOf(issues.get(1)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "decision", moves: [{ name: "vite", to: "8.3.3" }] } });
       expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))).toMatchObject({ base: "release/1.x", subject: { kind: "package", name: "vite" } });
+      expect(issues.get(2)!.body).toContain(`no version above 8.3.1 fixes ${GHSA}`);
 
       calls.length = 0;
-      expect(await runOn(h.context, true)).toMatchObject({ outcome: "already-open" });
-      await runOn(release, false);
+      expect(await runOnMain(true)).toMatchObject({ outcome: "already-open" });
+      await tool.run(release);
       expect(calls).toEqual([]);
 
       // main drops its exception: its decision promises nothing any more, its package is blocked, and the other branch's issue stays.
       const other = issues.get(2);
-      await runOn(h.context, false);
+      await runOnMain(false);
       expect(issues.get(1)!.body).toContain("**Blocked:** the fix couldn't be assessed this run.");
       expect(recordOf(issues.get(3)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "package", name: "vite" } });
       expect(issues.get(2)).toEqual(other);
