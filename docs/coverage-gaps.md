@@ -59,7 +59,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### secure-it's issues
 
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
-- **They don't record the base branch.** Run secure-it on one stable base per repository, across configurations and machines with the same login. Otherwise one base can close the other's issues, or reuse its dismissals and labels.
+- **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run warns with the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
 - **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it.
 - **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
@@ -102,6 +102,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **When a lookup of a reviewed advisory fails,** bump-it can choose a version that the gate later refuses, or keep the current one. If there is none to keep, the whole routine fails until the lookup works.
 - **An incomplete list of versions can be just a note:** an action with too many releases, a Maven package that no repository lists, or an npm transitive.
 - **Publisher checks can be stricter while planning** than at the end, and refuse a move that the gate would accept.
+- **bump-it's deferred majors mix the branches that share a `dirs.state`.** Which ones go first next time is kept per repository, so a run on one branch reorders the next on another. To keep them apart, give each branch's configuration its own `dirs.state`.
 - **Copies from npm mirrors** skip bump-it's check for deprecated versions in a major.
 - **Majors computed late in a run** don't recheck the PRs that the run already handled.
 - **A version or name that makes an invalid branch name,** with `..` or ending in `.lock`, fails that update.

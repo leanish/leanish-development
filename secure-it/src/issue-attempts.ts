@@ -5,7 +5,8 @@
  * Every write re-reads the issue and changes only that attempt, so a run never writes back a record it read earlier.
  * The issue's text is rendered again from the run's assessment, so what it says about the attempt follows its record.
  * An attempt whose PR was closed without merging gives its label back: the label event it consumed is removed, so the
- * issue no longer shows an authorization nothing can use.
+ * issue no longer shows an authorization nothing can use. A PR a person moved to another base branch is no longer the
+ * attempt's: merging it there fixes nothing here.
  */
 import type { GitHubClient, GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { GitHubIssues } from "@leanish/tool-runtime/github-issues";
@@ -63,15 +64,20 @@ export async function endAttempt(client: AttemptClient, number: number, id: stri
   const record = recordOf((await client.issues.getIssue({ repo: client.repo, number })).body, client);
   const attempt = record?.attempts.find((entry) => entry.id === id);
   if (attempt === undefined || attempt.outcome !== undefined || attempt.pr !== undefined) return;
-  const pr = (await client.github.findPullRequests({ repo: client.repo, branch: attempt.branch })).find(client.ours);
+  const pr = await publishedFrom(client, attempt.branch);
   await settleAttempt(client, number, id, pr === undefined ? { outcome: "failed" } : { pr: pr.number, ...ended(pr) }, assessment);
+}
+
+/** The tool's PR from `branch` into the client's base branch, open or not. */
+async function publishedFrom(client: AttemptClient, branch: string): Promise<GitHubPullRequest | undefined> {
+  return (await client.github.findPullRequests({ repo: client.repo, branch })).find((pr) => client.ours(pr) && pr.baseRef === client.base);
 }
 
 /**
  * Attempts a previous run left running, settled from what GitHub shows: a PR from the attempt's branch (open, closed or
  * merged, kept after its branch is deleted) is attached, and ends the attempt when it's closed; an attempt that never
- * got one was interrupted, and only a new label authorizes another. A closed attempt's label whose removal failed is
- * removed again. Called before any disposition of this run.
+ * got one, or whose PR now targets another base branch, was interrupted, and only a new label authorizes another. A
+ * closed attempt's label whose removal failed is removed again. Called before any disposition of this run.
  */
 export async function recoverAttempts(client: AttemptClient, tracked: ReadonlyArray<TrackedIssue & { readonly labels: ReadonlyArray<string> }>, assessment: Assessment): Promise<string[]> {
   const notes: string[] = [];
@@ -90,9 +96,9 @@ export async function recoverAttempts(client: AttemptClient, tracked: ReadonlyAr
       }
       if (attempt.outcome !== undefined) continue;
       const pr = attempt.pr === undefined
-        ? (await client.github.findPullRequests({ repo: client.repo, branch: attempt.branch })).find(client.ours)
+        ? await publishedFrom(client, attempt.branch)
         : await client.github.getPullRequest({ repo: client.repo, number: attempt.pr });
-      const patch: AttemptPatch = pr === undefined ? { outcome: "interrupted" } : { pr: pr.number, ...ended(pr) };
+      const patch: AttemptPatch = pr === undefined || pr.baseRef !== client.base ? { outcome: "interrupted" } : { pr: pr.number, ...ended(pr) };
       if (attempt.pr === pr?.number && patch.outcome === undefined) continue;
       await settleAttempt(client, issue.number, attempt.id, patch, assessment);
       notes.push(`#${issue.number}: attempt ${attempt.id} ${describe(patch)}`);

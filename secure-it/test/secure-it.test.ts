@@ -236,7 +236,7 @@ async function track(h: Harness): Promise<void> {
     const number = trackedIssueOf(pr.body);
     if (number !== undefined && recordOf(issues.issues.get(number)?.body ?? "", SEAL) !== undefined) continue;
     const subject = { kind: "decision" as const, moves: decisionMoves(plan) };
-    const record: IssueRecord = { version: 1, subject, openedAt: BASE_SHA, findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: BASE_SHA, findings: [], absences: [], attempts: [] };
     const body = ISSUE_WRITER.render({ subject, findings: [], status: { kind: "eligible", trusted: [] } }, record, BASE_SHA).body;
     if (number !== undefined) {
       issues.issues.set(number, { number, url: `https://github.com/acme/widget/issues/${number}`, title: "secure-it: fix", body, state: "open", stateReason: null, author: "leanish", labels: [ISSUE_LABEL] });
@@ -531,6 +531,27 @@ describe("secure-it run", () => {
     expect(blocked.agentCalls[0]?.input["moves"]).toMatchObject([{ name: "left-pad" }]);
   });
 
+  it("fixes the same finding on two base branches, one run each, with a PR into and an issue for each", async () => {
+    const h = harness();
+    // One repository: its PRs and issues are the same ones for both branches' runs.
+    const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x" } };
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "published" });
+    expect(await secureIt(h.deps).run(release)).toMatchObject({ outcome: "published" });
+    const prs = [...h.github.prs.values()];
+    expect(prs.map((pr) => pr.baseRef)).toEqual(["main", "release/1.x"]);
+    expect(new Set(prs.map((pr) => pr.headRef)).size).toBe(2);
+    const { issues, calls } = h.context.issues as FakeIssues;
+    expect(prs.map((pr) => trackedIssueOf(pr.body))).toEqual([1, 2]);
+    expect(recordOf(issues.get(1)!.body, SEAL)?.base).toBe("main");
+    expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))?.base).toBe("release/1.x");
+    // Each run finds only its own, and writes nothing.
+    calls.length = 0;
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
+    expect(await secureIt(h.deps).run(release)).toMatchObject({ outcome: "already-open" });
+    expect([h.github.prs.size, issues.size, h.workspace.publications.length]).toEqual([2, 2, 2]);
+    expect(calls).toEqual([]);
+  });
+
   it("batches non-major packages, verifies them, and opens one security PR carrying the plan", async () => {
     const h = harness({ fixes: [vite(), vite({ name: "left-pad", from: "1.0.0", locations: ["node_modules/left-pad"], severity: "LOW", to: { version: "1.0.1", line: "1", aged: true, major: false, blockers: [] } })] });
     const result = await secureIt(h.deps).run(h.context);
@@ -619,12 +640,12 @@ describe("secure-it run", () => {
     expect(planOf(changed.github.prs.get(7)!.body)?.moves[0]?.to).toBe("8.3.3");
   });
 
-  it("stops reconciling when the default branch moved while the run computed its plan", async () => {
+  it("stops reconciling when the base branch moved while the run computed its plan", async () => {
     const h = harness({ prs: [await vitePr({}, vite({ to: { version: "8.3.2", line: "8", aged: true, major: false, blockers: [] } }))] });
     h.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
     const prepare = h.workspace.prepareBranch.bind(h.workspace);
     h.workspace.prepareBranch = async (workingCopy, args) => prepare({ ...workingCopy, headSha: "f".repeat(40) }, args);
-    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "failed", detail: expect.stringContaining("the default branch moved while secure-it ran") });
+    expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "failed", detail: expect.stringContaining("the base branch moved while secure-it ran") });
     expect(h.reverted).toEqual([]);
     expect(h.agentCalls).toEqual([]);
   });
@@ -748,6 +769,55 @@ describe("secure-it run", () => {
       expect(recordOf(after[0]!.body, SEAL)?.pendingClose).toBeUndefined();
     });
 
+    it("takes a fix with an excepted advisory only on the base branch whose exceptions cover it, and changes no other's issue", async () => {
+      const files: Record<string, string> = { "package-lock.json": LOCK };
+      const h = harness({ files });
+      const releaseSha = "9".repeat(40);
+      const releaseFiles = { "package-lock.json": LOCK };
+      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x", headSha: releaseSha } };
+      const manifest = { _npmUser: { name: "maintainer" }, dist: {} };
+      const env = scanned(OLD);
+      // The only version that fixes the finding has an advisory of its own.
+      const fetch = fakeFetch({
+        "https://registry.npmjs.org/vite": { body: { time: { "8.3.1": OLD, "8.3.3": OLD }, versions: { "8.3.1": manifest, "8.3.3": manifest } } },
+        "https://registry.npmjs.org/vite/8.3.1": { body: {} }, "https://registry.npmjs.org/vite/8.3.3": { body: {} }, "https://registry.npmjs.org/left-pad/1.0.0": { body: {} },
+      });
+      const run: GateEnvironment["run"] = async (command, args, options) => {
+        const result = await env.run(command, args, options);
+        if (args[0] === "--version") return result;
+        const report = JSON.parse(result.stdout) as { results: Array<{ packages: Array<{ package: { name: string; version: string }; vulnerabilities: object[] }> }> };
+        for (const entry of report.results[0]!.packages) if (entry.package.name === "vite" && entry.package.version === "8.3.3") entry.vulnerabilities = [{ id: "GHSA-new", summary: "its own" }];
+        return { ...result, stdout: JSON.stringify(report) };
+      };
+      const tool = secureIt({ ...h.deps, gate: async () => ({ ...env, fetch, run }), scan: readScanState, candidates: securityCandidates,
+        trees: { ...h.deps.trees, commit: async (_wc, sha) => tree(sha, sha === releaseSha ? releaseFiles : files) } });
+      const runOnMain = (excepted: boolean) => {
+        files[".github/supply-chain-exceptions.json"] = JSON.stringify({ vulnerabilities: excepted
+          ? [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2027-01-01" }] : [] });
+        return tool.run(h.context);
+      };
+      const { issues, calls } = issuesOf(h);
+
+      expect(await runOnMain(true)).toMatchObject({ outcome: "published" });
+      await tool.run(release);
+      expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "main", body: expect.stringContaining("vite@8.3.3 was chosen with GHSA-new") }]);
+      expect(recordOf(issues.get(1)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "decision", moves: [{ name: "vite", to: "8.3.3" }] } });
+      expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))).toMatchObject({ base: "release/1.x", subject: { kind: "package", name: "vite" } });
+      expect(issues.get(2)!.body).toContain(`no version above 8.3.1 fixes ${GHSA}`);
+
+      calls.length = 0;
+      expect(await runOnMain(true)).toMatchObject({ outcome: "already-open" });
+      await tool.run(release);
+      expect(calls).toEqual([]);
+
+      // main drops its exception: its decision promises nothing any more, its package is blocked, and the other branch's issue stays.
+      const other = issues.get(2);
+      await runOnMain(false);
+      expect(issues.get(1)!.body).toContain("**Blocked:** the fix couldn't be assessed this run.");
+      expect(recordOf(issues.get(3)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "package", name: "vite" } });
+      expect(issues.get(2)).toEqual(other);
+    });
+
     it("says so with nothing to fix too: a failed sync as an error, one that didn't settle as a note", async () => {
       const failed = harness({ fixes: [] });
       issuesOf(failed).forbidden.add("createIssue");
@@ -810,8 +880,8 @@ describe("secure-it run", () => {
       const issue = issuesOf(h).issues.get(1)!;
       issuesOf(h).issues.set(1, { ...issue, state: "closed" });
       const pr = [...h.github.prs.values()].find((entry) => trackedIssueOf(entry.body) === 1)!;
-      const client = { issues: h.context.issues, github: h.github, repo: REPO, trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => undefined };
-      expect(await reviewDisposition(client, pr, planOf(pr.body)!, new EarlyPrs({ issues: h.context.issues, repo: REPO, trust: TEST_TRUST }))).toEqual({ kind: "proceed", permit: { early: false, young: [], granted: [], issue: 1 } });
+      const client = { issues: h.context.issues, github: h.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => undefined };
+      expect(await reviewDisposition(client, pr, planOf(pr.body)!, new EarlyPrs({ issues: h.context.issues, repo: REPO, base: "main", trust: TEST_TRUST }))).toEqual({ kind: "proceed", permit: { early: false, young: [], granted: [], issue: 1 } });
     });
 
     it("leaves a PR that says it was taken early once its issue is transferred away (301): nothing confirms its grant", async () => {
@@ -824,8 +894,8 @@ describe("secure-it run", () => {
       issues.getIssue = async () => {
         throw new GitHubApiError("getIssue", "moved", 301);
       };
-      const client = { issues, github: h.github, repo: REPO, trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => undefined };
-      expect(await reviewDisposition(client, pr, planOf(pr.body)!, new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST }))).toMatchObject({ kind: "leave" });
+      const client = { issues, github: h.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => undefined };
+      expect(await reviewDisposition(client, pr, planOf(pr.body)!, new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST }))).toMatchObject({ kind: "leave" });
     });
 
     it("goes on when an open PR's issue was transferred away (301): it's no issue of this decision's, and nothing defers", async () => {
@@ -917,6 +987,21 @@ describe("secure-it run", () => {
       const body = issuesOf(h).issues.get(1)!.body;
       expect(body).toContain("**Taken early.**");
       expect(body).not.toContain("Taking it early");
+    });
+
+    it("takes a decision early only on the base branch whose issue has the label", async () => {
+      const h = harness({ fixes: [young] });
+      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x" } };
+      await flow(h).run(h.context);
+      await flow(h).run(release);
+      issuesOf(h).permissions.set("owner", "admin");
+      issuesOf(h).comment(2, "owner", "take-early: the 1.x line is exposed");
+      issuesOf(h).label(2, "owner", "take-early");
+      await flow(h).run(h.context);
+      expect([h.agentCalls, h.github.prs.size]).toEqual([[], 0]);
+      expect(await flow(h).run(release)).toMatchObject({ outcome: "published" });
+      expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "release/1.x", body: expect.stringContaining("Tracks #2, taken early.") }]);
+      expect(recordOf(issuesOf(h).issues.get(1)!.body, SEAL)).toMatchObject({ attempts: [] });
     });
 
     it("says what to check, and runs nothing, when recording an early attempt is refused as forbidden", async () => {
@@ -1947,7 +2032,7 @@ describe("secure-it review", () => {
     const lost = harness({ prs: [await vitePr()], baseSha: NEW_BASE, problems: ["vite at node_modules/vite is 8.3.1, not 8.3.3"] });
     await track(lost);
     lost.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
-    expect(await secureIt(lost.deps).review(lost.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: expect.stringContaining("after merging the default branch") }] });
+    expect(await secureIt(lost.deps).review(lost.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "error", detail: expect.stringContaining("after merging the base branch") }] });
     expect(lost.github.prs.get(7)?.state).toBe("open");
 
     const merged = harness({ prs: [await vitePr()], baseSha: NEW_BASE });
@@ -2469,7 +2554,7 @@ describe("the cooldown hold", () => {
     const plan = planOf(pr.body)!;
     const young = granted ?? (plan.cooldown ?? []).map(({ ecosystem, name, version, eligibleAt }) => ({ ecosystem, name, version, eligibleAt }));
     const subject = { kind: "decision" as const, moves: decisionMoves(plan) };
-    const record: IssueRecord = { version: 1, subject, openedAt: BASE_SHA, findings: [], absences: [], attempts: [] };
+    const record: IssueRecord = { version: 2, base: "main", subject, openedAt: BASE_SHA, findings: [], absences: [], attempts: [] };
     const issue = await issues.createIssue({ repo: REPO, title: "secure-it: vite", body: ISSUE_WRITER.render({ subject, findings: [], status: { kind: "waiting", young } }, record, BASE_SHA).body, labels: [ISSUE_LABEL] });
     issues.permissions.set("owner", "admin");
     const reason = issues.comment(issue.number, "owner", "take-early: tested");
@@ -3535,8 +3620,8 @@ describe("the cooldown hold", () => {
     expect(aged.github.calls.some((call) => call.startsWith("headChecks"))).toBe(false);
     expect(recordOf(issues.issues.get(1)!.body, SEAL)!.attempts).toMatchObject([{ pr: 7, outcome: "pr-closed" }]);
     // Recovery retries the label cleanup after graduation recorded the attempt's end. No subject assessed: only records change.
-    const NO_SUBJECTS = { sha: "f".repeat(40), at: "2026-10-07T06:00:00.000Z", complete: true, subjects: [] };
-    const client = { issues, github: aged.github, repo: REPO, trust: TEST_TRUST, clean: (body: string) => body, ours: () => true };
+    const NO_SUBJECTS = { base: "main", sha: "f".repeat(40), at: "2026-10-07T06:00:00.000Z", complete: true, subjects: [] };
+    const client = { issues, github: aged.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true };
     // The label's removal fails the first time: the attempt's end is recorded anyway, and the next recovery returns it.
     await recoverAttempts(client, await syncedIssues(aged), NO_SUBJECTS);
     expect(recordOf(issues.issues.get(1)!.body, SEAL)!.attempts).toMatchObject([{ pr: 7, outcome: "pr-closed" }]);
@@ -3559,7 +3644,7 @@ describe("the cooldown hold", () => {
     const pr = ownPr({ headRef: "secure-it/2026-10-05-security-young-npm-vite", body: marked(withPlanSection("Fixes vite.", { ...plan, cooldown: [{ ...HELD, signals: [] }] }), { head: HEAD_SHA, base: BASE_SHA, adaptations: 0 }) });
     const h = harness({ prs: [pr] });
     const tracked = await early(h, pr);
-    const client = { issues: h.context.issues, github: h.github, repo: REPO, trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => "2026-10-13T00:00:00.000Z" };
+    const client = { issues: h.context.issues, github: h.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => "2026-10-13T00:00:00.000Z" };
     const previous = planOf(tracked.body)!;
     const covered = { ecosystem: "npm" as const, name: "vite", version: "8.3.3" };
     expect(await reviewExecution(client, tracked, previous, previous, [covered])).toEqual({ kind: "proceed" });
@@ -3581,8 +3666,8 @@ describe("the cooldown hold", () => {
     expect(takenEarlyOf(tracked.body)).toBe(false);
     const issues = h.context.issues as FakeIssues;
     if (!label) await issues.removeLabel({ repo: REPO, number: 1, label: "take-early" });
-    const client = { issues, github: h.github, repo: REPO, trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => (aged ? "2026-10-06T00:00:00.000Z" : "2026-10-13T00:00:00.000Z") };
-    const shared = new EarlyPrs({ issues, repo: REPO, trust: TEST_TRUST });
+    const client = { issues, github: h.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true, now: NOW, trusted: () => false, retire: async () => "closed" as const, eligibleAt: async () => (aged ? "2026-10-06T00:00:00.000Z" : "2026-10-13T00:00:00.000Z") };
+    const shared = new EarlyPrs({ issues, repo: REPO, base: "main", trust: TEST_TRUST });
     expect(await reviewDisposition(client, tracked, planOf(tracked.body)!, shared)).toEqual(outcome);
     let reads = 0;
     const getIssue = issues.getIssue.bind(issues);

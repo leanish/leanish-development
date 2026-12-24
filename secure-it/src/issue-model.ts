@@ -84,8 +84,10 @@ export interface SubjectAssessment {
   readonly status: SubjectStatus;
 }
 
-/** What one run established about the default branch. */
+/** What one run established about its base branch. */
 export interface Assessment {
+  /** The base branch assessed: only its own issues are read against this. */
+  readonly base: string;
   /** The commit assessed. */
   readonly sha: string;
   /**
@@ -154,7 +156,12 @@ export interface Absence {
 
 /** What an issue's hidden block records. */
 export interface IssueRecord {
-  readonly version: 1;
+  readonly version: typeof RECORD_VERSION;
+  /**
+   * The base branch it was opened for. Two branches can share a decision or a finding while one is fixed and the other
+   * isn't, so an issue belongs to one: no other branch's run reads its history, or changes it.
+   */
+  readonly base: string;
   readonly subject: Subject;
   /** The assessed commit the issue was opened at. */
   readonly openedAt: string;
@@ -182,7 +189,13 @@ export interface Shown {
 
 export const SHOWN_PENDING = "pending";
 
-export const RECORD_VERSION = 1;
+/**
+ * 2 since records name their base branch: a release before that reads a newer record as unreadable, instead of taking it
+ * for its own branch's and writing it back without the branch.
+ */
+export const RECORD_VERSION = 2;
+/** The version of the records that didn't name a branch. */
+const BRANCHLESS_VERSION = 1;
 
 /** A subject's stable identity: its kind and exact moves (sorted), or its package. Never the advisories or the dates. */
 export function subjectId(subject: Subject): string {
@@ -225,18 +238,23 @@ export function parseRecord(payload: unknown): IssueRecord | undefined {
     return finding === undefined ? undefined : { finding, at: value["at"] };
   });
   const attempts = arrayOf(payload["attempts"], parseAttempt);
-  if (subject === undefined || findings === undefined || absences === undefined || attempts === undefined || !isText(payload["openedAt"])) return undefined;
+  if (subject === undefined || findings === undefined || absences === undefined || attempts === undefined || !isText(payload["base"]) || !isText(payload["openedAt"])) return undefined;
   const grant = payload["grant"] === undefined ? undefined : parseGrant(payload["grant"]);
   const pendingClose = payload["pendingClose"] === undefined ? undefined : parsePendingClose(payload["pendingClose"]);
   const shown = payload["shown"] === undefined ? undefined : parseShown(payload["shown"]);
   if ((payload["grant"] !== undefined && grant === undefined) || (payload["pendingClose"] !== undefined && pendingClose === undefined)
     || (payload["shown"] !== undefined && shown === undefined)) return undefined;
   return {
-    version: RECORD_VERSION, subject, openedAt: payload["openedAt"], findings, absences, attempts,
+    version: RECORD_VERSION, base: payload["base"], subject, openedAt: payload["openedAt"], findings, absences, attempts,
     ...(grant === undefined ? {} : { grant }),
     ...(pendingClose === undefined ? {} : { pendingClose }),
     ...(shown === undefined ? {} : { shown }),
   };
+}
+
+/** Whether `payload` is a whole record from before records named their branch. */
+export function isBranchlessRecord(payload: unknown): boolean {
+  return isObject(payload) && payload["version"] === BRANCHLESS_VERSION && parseRecord({ ...payload, version: RECORD_VERSION, base: "unknown" }) !== undefined;
 }
 
 function parseSubject(value: unknown): Subject | undefined {

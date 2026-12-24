@@ -17,7 +17,7 @@ import { defused, planPayload, planSection, TooLargeError } from "@leanish/tool-
 import { literal } from "@leanish/tool-runtime/pr-text";
 import { canonicalJson, type RecordTrust, recordSignature, signatureMatches } from "@leanish/tool-runtime/record-signature";
 
-import { type IssueRecord, type ObservedFinding, parseRecord, type SubjectAssessment, subjectPackages } from "./issue-model.ts";
+import { isBranchlessRecord, type IssueRecord, type ObservedFinding, parseRecord, type SubjectAssessment, subjectPackages } from "./issue-model.ts";
 
 const HEADING = "## secure-it";
 /** Cleaned detail before quoting, including the cut marker; fences can expand it to 3,004 of a section's 43,000 characters. */
@@ -50,11 +50,14 @@ export function hasLabel(labels: ReadonlyArray<string>, name: string): boolean {
 }
 
 /**
- * What reads and writes an issue's record for one repository: how records are trusted there. Every client that reads
- * or writes records is one, so the repository a record is checked against is always the one the client works on.
+ * What reads and writes an issue's record for one repository and base branch: how records are trusted there. Every
+ * client that reads or writes records is one, so the repository and the branch a record is checked against are always
+ * the ones the client works on.
  */
 export interface IssueSeal {
   readonly repo: string;
+  /** The base branch whose issues these are: a record of any other is never read as this run's, nor written. */
+  readonly base: string;
   readonly trust: RecordTrust;
 }
 
@@ -98,6 +101,7 @@ function signedPayload(seal: IssueSeal, record: unknown): unknown {
  * change it. With signed records, the signature follows on its own line.
  */
 function sealed(seal: IssueSeal, body: string, record: IssueRecord): string {
+  if (record.base !== seal.base) throw new Error(`the issue's record is ${record.base}'s, not ${seal.base}'s; refusing to write it`);
   const written = planPayload(body);
   if (written === undefined || canonicalJson(written) !== canonicalJson(record)) throw new Error("preparing the issue's text changed its record; refusing to write it");
   if (seal.trust.mode === "trusted-editors") return body;
@@ -137,26 +141,45 @@ export function withTrackedIssue(body: string, issue: number): string {
 /** The hidden marker a notice comment ends with, so each notice is posted once however often a run retries. */
 export const noticeMarker = (id: string): string => `<!-- leanish:notice ${id} -->`;
 
+/** What the record an issue body carries is to a run on one base branch. */
+export type RecordReading =
+  | { readonly kind: "own"; readonly record: IssueRecord }
+  /** Another base branch's: its runs keep the issue. */
+  | { readonly kind: "other-base" }
+  /** From before records named their branch: nothing says whose it is, so no run takes it. */
+  | { readonly kind: "branchless" }
+  | { readonly kind: "unreadable" };
+
+/** The record an issue body carries when it's one of `seal`'s base branch (`readRecord`); undefined otherwise. */
+export function recordOf(body: string, seal: IssueSeal): IssueRecord | undefined {
+  const reading = readRecord(body, seal);
+  return reading.kind === "own" ? reading.record : undefined;
+}
+
 /**
- * The record an issue body carries, or undefined when it has none this release reads. A body with a block anywhere but
+ * Reads the record an issue body carries: unreadable when it has none this release reads. A body with a block anywhere but
  * at the end of its secure-it section, or with more than one, is ambiguous: a person pasted one, so none is read. With
  * signed records, it also needs exactly one signature that verifies over the record as written, for `seal`'s
  * repository; with `trusted-editors`, a signature is ignored.
  */
-export function recordOf(body: string, seal: IssueSeal): IssueRecord | undefined {
+export function readRecord(body: string, seal: IssueSeal): RecordReading {
+  const unreadable: RecordReading = { kind: "unreadable" };
   const heading = body.indexOf(HEADING);
   const first = body.indexOf(BLOCK_OPENING);
-  if (heading === -1 || first < heading || body.indexOf(BLOCK_OPENING, first + 1) !== -1) return undefined;
+  if (heading === -1 || first < heading || body.indexOf(BLOCK_OPENING, first + 1) !== -1) return unreadable;
   // The block ends the secure-it section: another heading before it means it sits in someone else's.
-  if (/\n#{1,6} /.test(body.slice(heading + HEADING.length, first))) return undefined;
+  if (/\n#{1,6} /.test(body.slice(heading + HEADING.length, first))) return unreadable;
   const written = planPayload(body);
   if (seal.trust.mode === "signed") {
     // Over the payload as written, not as parsed: parsing keeps only the fields it knows.
     const signatures = [...body.matchAll(SIGNATURE)];
-    if (written === undefined || signatures.length !== 1) return undefined;
-    if (!signatureMatches(seal.trust.key, "issue-record", signedPayload(seal, written), signatures[0]![1]!)) return undefined;
+    if (written === undefined || signatures.length !== 1) return unreadable;
+    if (!signatureMatches(seal.trust.key, "issue-record", signedPayload(seal, written), signatures[0]![1]!)) return unreadable;
   }
-  return parseRecord(written);
+  if (isBranchlessRecord(written)) return { kind: "branchless" };
+  const record = parseRecord(written);
+  if (record === undefined) return unreadable;
+  return record.base === seal.base ? { kind: "own", record } : { kind: "other-base" };
 }
 
 const BLOCK_OPENING = "<!-- leanish:plan";
@@ -167,8 +190,9 @@ function render(assessment: SubjectAssessment, record: IssueRecord, sha: string)
   // the one essential line that may give way, cut shorter (visibly) until the decision fits, never below MIN_DETAIL_CHARS.
   for (const limit of detailLimits(assessment.status)) {
     const essential = essentialLines(assessment, record, limit);
-    const people = [...essential, "", ...progressLines(record), "", ...findingLines(assessment.findings), "", `_Assessed at \`${sha.slice(0, 12)}\`._`].join("\n");
-    const section = planSection({ heading: HEADING, people, payload: record, name: "secure-it's issue record" });
+    const people = [...essential, "", ...progressLines(record), "", ...findingLines(assessment.findings)].join("\n").trimEnd();
+    const footer = `_Assessed ${literal(record.base)} at \`${sha.slice(0, 12)}\`._`;
+    const section = planSection({ heading: HEADING, people, footer, payload: record, name: "secure-it's issue record" });
     // planSection cuts from the end when it must: what a label would authorize has to survive whole.
     missing = essential.filter((line) => line !== "" && !section.includes(line)).length;
     if (missing === 0) return { title: titleOf(assessment), body: section };
@@ -240,9 +264,9 @@ function essentialLines(assessment: SubjectAssessment, record: IssueRecord, deta
     }
     case "waiting":
       // Taken early only while an attempt's PR stands (open or merged); one still running hasn't published yet. An
-      // attempt that ended before publishing, or whose PR was closed, changed nothing: the decision waits again, its
-      // attempts listed below.
-      if (record.attempts.some((attempt) => attempt.pr !== undefined && attempt.outcome !== "pr-closed")) {
+      // attempt that ended before publishing, or whose PR was closed or moved to another branch (`interrupted` with its
+      // PR), changed nothing here: the decision waits again, its attempts listed below.
+      if (record.attempts.some((attempt) => attempt.pr !== undefined && attempt.outcome !== "pr-closed" && attempt.outcome !== "interrupted")) {
         lines.push("**Taken early.** A `take-early` authorization let secure-it carry out these moves in a PR before the wait ends; see the attempts below. The versions selected before their wait ended are listed after the moves.");
         break;
       }

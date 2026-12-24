@@ -16,7 +16,7 @@
  */
 import { versionKey } from "@leanish/gate/package-version";
 
-import { type Assessment, type FindingKey, type IssueRecord, keyOf, type PackageVersion, sameFinding, SHOWN_PENDING, type SubjectAssessment, subjectId } from "./issue-model.ts";
+import { type Assessment, type FindingKey, type IssueRecord, keyOf, type PackageVersion, RECORD_VERSION, sameFinding, SHOWN_PENDING, type SubjectAssessment, subjectId } from "./issue-model.ts";
 import { hasLabel, type IssueWriter, TAKE_EARLY_LABEL } from "./issue-text.ts";
 
 /** An issue the tool opened, with its record read back. */
@@ -182,7 +182,7 @@ function currentInstances({ assessment, writer, wanted, bySubject, records, note
         return undefined;
       }
       if (anyUnreadable) return undefined;
-      const record = withShown({ version: 1, subject: subject.subject, openedAt: assessment.sha, findings: subject.findings.map(keyOf), absences: [], attempts: [] }, subject, assessment.at);
+      const record = withShown({ version: RECORD_VERSION, base: assessment.base, subject: subject.subject, openedAt: assessment.sha, findings: subject.findings.map(keyOf), absences: [], attempts: [] }, subject, assessment.at);
       const text = writer.render(subject, record, assessment.sha);
       return { kind: "create", subject: id, title: text.title, body: text.body };
     });

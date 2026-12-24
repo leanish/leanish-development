@@ -19,7 +19,7 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 
 ## Issues decide what runs
 
-Every finding on the base branch (the default one, unless [`repos[].branch`](../docs/tool-configuration.md) names another) gets an issue, the ones an exception covers included. An issue tracks one subject:
+Every finding on the base branch (the default one, unless [`repos[].branch`](../docs/tool-configuration.md) names another) gets an issue, the ones an exception covers included. The issue belongs to that branch, which its text names: [other branches' runs](../docs/tool-configuration.md#several-branches-of-one-repository) don't go by it or change it. It tracks one subject:
 
 | Subject | What happens |
 | --- | --- |
@@ -74,7 +74,7 @@ A stale bot would close its issues and get new ones forever. Exempt the label:
 
 Someone with write, maintain or admin access comments `take-early: <reason>`, with that prefix in lower case, and then adds the `take-early` label themselves. The next run tries to fix exactly that decision and opens a draft PR with [the cooldown warning](#the-cooldown-warning). It stays a draft until the young versions it was granted are old enough; then review retires it, and the next run fixes that work again, in the batch it now belongs to.
 
-- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, or if its PR closes without merging. Trying again takes a new reason and a new label.
+- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch, or if the PR closes without merging. Trying again takes a new reason and a new label.
 - **A label covers what the issue showed when it was added.** A young version shown later needs a new one. It counts as shown once a later read of the issue confirms it was published, plus two minutes for clock differences.
 - **Every refusal is said on the issue**, once: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, or an issue that isn't a current decision.
 - **Removing the label withdraws it:** review leaves the PR to its owner. So does a moved base that changes the decision or takes a young version the label didn't cover.
@@ -82,7 +82,7 @@ Someone with write, maintain or admin access comments `take-early: <reason>`, wi
 
 If verification finds a young version that planning didn't choose, nothing is published: the issue names it, and a later run tries again. An early attempt ends there, and needs a new reason and label.
 
-**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings.
+**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings. The exception is the issues of earlier versions, which don't name their base branch: the [changelog](../CHANGELOG.md) says when to close those.
 
 ## What a run does
 
