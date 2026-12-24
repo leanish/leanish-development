@@ -5,6 +5,8 @@ tests; it doesn't replace verification of a new plan or its current-head CI. It 
 App mode is deferred). Where an agent ran, it was Codex, except in the section on Claude Code.
 Two of the fixture repositories are private; they appear as private-npm and private-gradle.
 
+On 2026-12-24 the public fixture repositories were replaced with new copies. The numbers of their pull requests, issues and commits before that date refer to the previous repositories, which are no longer public.
+
 ## Gradle wrapper generation (E2) — 2026-10-07
 
 bump-it opened the owner-approved wrapper fixture's PR #1, moving the official
