@@ -55,6 +55,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
 - **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
+- **`take-early` can miss that a carrier needs a `releaseAge` exception:** when two locked versions of it move to the same young version, and only one needed a vulnerability exception for what the new bundle brings. The attempt can then end refused; the fix still goes ahead after the wait.
 
 ### secure-it's issues
 

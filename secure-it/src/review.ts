@@ -3,7 +3,7 @@ import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch } from "@leanish/agent-runtime/types/working-copy";
 import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
-import { readSettings } from "@leanish/gate/gate";
+import { readSettings, runCompare } from "@leanish/gate/gate";
 import type { Tree } from "@leanish/gate/tree";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { isMechanical } from "@leanish/tool-runtime/edit-checks";
@@ -97,6 +97,19 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       const decided = await reviewDisposition(issues, pr, plan, early);
       if (decided.kind === "proceed") permits.set(pr.number, decided.permit);
       return decided;
+    },
+    // The gate judges again only when an exception in the PR's tree has expired: whether the PR relied on it is its call.
+    async staleChecks(pr, prepared) {
+      const head = await deps.trees.commit(context.workingCopy, pr.headSha);
+      const { exceptions } = await readSettings(head);
+      // The gate's own clock, not the run's start: a review can cross midnight, when exceptions expire.
+      const today = env.now().toISOString().slice(0, 10);
+      if (![...exceptions.vulnerabilities, ...exceptions.releaseAge, ...exceptions.identity].some((entry) => entry.expires < today)) return undefined;
+      const asked = await authorize({ kind: "review", plan: planFrom(pr), pr: pr.number });
+      if (asked.kind === "defer") return asked.reason;
+      const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
+      const { failures } = await runCompare(base, head, env, { base: await inventories.ofCommit(base), head: await inventories.ofCommit(head) });
+      return failures.length === 0 ? undefined : `an exception expired and the gate now rejects the PR: ${failures.join("; ")}`;
     },
     closed: async (pr) => {
       const plan = planOf(pr.body);

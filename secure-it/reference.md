@@ -76,7 +76,8 @@ Someone with write, maintain or admin access comments `take-early: <reason>`, wi
 
 - **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch, or if the PR closes without merging. Trying again takes a new reason and a new label.
 - **A label covers what the issue showed when it was added.** A young version shown later needs a new one. It counts as shown once a later read of the issue confirms it was published, plus two minutes for clock differences.
-- **Every refusal is said on the issue**, once: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, or an issue that isn't a current decision.
+- **Every refusal is said on the issue**, once: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, a missing `releaseAge` exception (next point), or an issue that isn't a current decision.
+- **A young version chosen through a vulnerability exception may need a second one,** a `releaseAge` exception, when the gate's own age proofs can't justify taking it early. The issue says so. A label added before that exception is merged isn't spent: it counts once it is. A version that only fixes copies bundled inside it can't have one, so it waits.
 - **Removing the label withdraws it:** review leaves the PR to its owner. So does a moved base that changes the decision or takes a young version the label didn't cover.
 - **Who can forge a grant:** anyone who can edit issues, GitHub's Triage role included, can change the hidden record. Signed, an edited record reads as none, and it blocks new issues until a person restores it or closes the issue. With `records: trusted-editors` it's trusted, so give Triage only to people you'd trust with this label.
 
@@ -192,7 +193,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 
 **When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing.
 
-**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them.
+**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. If the PR's tree has an expired exception, the gate judges it again first, since its checks may have run while the exception was valid. A PR the gate now rejects stays a draft (`held`, saying why); renewing or removing the exception on base makes review plan again. One already marked ready stays ready: rerun its checks before merging it after the exception's date.
 
 **A PR taken early** stays a draft while any granted version is young, even if the gate's cooldown holds nothing. Green CI, or only the `cooldown` job red, reads as `held`. Once every version is old enough, review closes it and returns the label (`graduated`), and the next run plans again. If a person marks it ready, it's theirs, and review leaves it alone.
 

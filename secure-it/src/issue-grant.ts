@@ -106,6 +106,11 @@ export function grantOf(input: GrantInput): GrantDecision {
   if (recorded !== undefined && (reason.id === recorded.reasonCommentId || Date.parse(reason.createdAt) <= Date.parse(recorded.at))) {
     return refused(`a new label needs a new \`${TAKE_EARLY_LABEL}: <reason>\` comment, written after the earlier authorization`, "reason-reused");
   }
+  // Last, since it promises the label counts, and before the grant is recorded, so it isn't spent.
+  const unexcused = input.status.young.filter((young) => young.needsAgeException === true);
+  if (unexcused.length > 0) {
+    return refused(`the gate would reject ${unexcused.map(describe).join(", ")} before its wait ends without a \`releaseAge\` exception on ${input.record.base}; this label counts once that's merged`, "age-exception");
+  }
   return {
     kind: "granted",
     grant: { labelEventId: label.id, reasonCommentId: reason.id, actor, at: label.createdAt, young: input.status.young.map(({ ecosystem, name, version }) => ({ ecosystem, name, version })) },

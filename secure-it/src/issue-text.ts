@@ -296,6 +296,13 @@ function essentialLines(assessment: SubjectAssessment, record: IssueRecord, deta
   }
   if (status.kind === "waiting") {
     lines.push("", "Selected before their wait ended:", ...status.young.map((young) => `- ${literal(`${young.ecosystem} ${young.name}@${young.version}`)}, ${young.eligibleAt === "unknown" ? "whose publication date can't be read" : `past it on ${literal(young.eligibleAt)}`}`));
+    const unexcused = status.young.filter((young) => young.needsAgeException === true);
+    if (unexcused.length > 0) {
+      lines.push(
+        "",
+        `Before taking it early, ${unexcused.map((young) => literal(`${young.name}@${young.version}`)).join(", ")} also needs a \`releaseAge\` exception in \`.github/supply-chain-exceptions.json\`, naming an advisory of the package itself that it fixes. A version that only fixes copies bundled inside it can't have one: it has to wait.`,
+      );
+    }
     lines.push(
       "",
       `To take it early: someone with write access comments \`${TAKE_EARLY_LABEL}: <reason>\`, then adds the \`${TAKE_EARLY_LABEL}\` label. It covers exactly the moves above; if they change, this issue is superseded and the label doesn't carry over.`,

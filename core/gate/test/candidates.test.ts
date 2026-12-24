@@ -282,6 +282,21 @@ describe("securityCandidates", () => {
       expect(moves(found.fixes)).toEqual([["lib@1.0.0", undefined, "no version above 1.0.0 fixes GHSA-a"]]);
     });
 
+    it("says when a young one still needs a release-age exception, and stops once a valid one is there", async () => {
+      const young = { lib: { "1.0.0": OLD, "1.0.1": YESTERDAY } };
+      const releaseAge = { package: "lib", version: "1.0.1", advisory: "GHSA-a", reason: "exploited", expires: "2026-10-07" };
+      const chosen = async (ages: object[], affectedNow: Record<string, string[]> = affected) => {
+        const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception], releaseAge: ages }) });
+        return (await securityCandidates(head, environment(affectedNow, young))).fixes[0]?.to;
+      };
+      expect(await chosen([])).toMatchObject({ version: "1.0.1", aged: false, needsAgeException: true });
+      expect(await chosen([{ ...releaseAge, expires: "2026-10-06" }])).toMatchObject({ needsAgeException: true });
+      expect(await chosen([{ ...releaseAge, advisory: "GHSA-new" }])).toMatchObject({ needsAgeException: true });
+      expect(await chosen([releaseAge])).not.toHaveProperty("needsAgeException");
+      // The rule's own young fix: the gate proves it without any exception.
+      expect(await chosen([], { "lib@1.0.0": ["GHSA-a"] })).toEqual({ version: "1.0.1", line: "1", aged: false, major: false, blockers: [] });
+    });
+
     it("needs every advisory the version brings covered", async () => {
       const found = await securityCandidates(await excepting(exception), environment({ ...affected, "lib@1.0.1": ["GHSA-new", "GHSA-more"] }, registry));
       expect(found.fixes[0]?.to).toBeUndefined();
@@ -1062,6 +1077,25 @@ describe("securityCandidates, bundled copies", () => {
       notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover: no version without an advisory of its own fixes this"],
     });
     expect(await fixWith(["node_modules/brace"])).toMatchObject({ to: undefined, problem: "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace" });
+  });
+
+  it("says a young carrier taken through an exception needs a release-age one, which a fix of only bundled copies can't have", async () => {
+    const env = withArchives(environment({ "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, { ...registry, carrier: { ...registry.carrier, "1.1.0": YESTERDAY } }, [], carrierManifests));
+    const exceptions = {
+      vulnerabilities: [{ id: "GHSA-new", package: "brace", version: "5.0.12", paths: ["node_modules/carrier/node_modules/brace"], reason: "not reachable", expires: "2026-12-31" }],
+      releaseAge: [{ package: "carrier", version: "1.1.0", advisory: "GHSA-brace", reason: "exploited", expires: "2026-12-31" }],
+    };
+    const withExceptions = await tree({}, { ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) }, { name: "app", dependencies: { carrier: "^1.0.0" } }, {
+      "node_modules/carrier": { version: "1.0.0", resolved: carrierTarball("1.0.0"), integrity: archives["1.0.0"].integrity },
+      "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
+    });
+    expect((await securityCandidates(withExceptions, env)).fixes[0]).toMatchObject({ name: "carrier", to: { version: "1.1.0", aged: false, needsAgeException: true } });
+
+    // It fixes an advisory of its own too, which the gate's ordinary proof accepts whatever the bundle brings.
+    const ownFix = withArchives(environment({ "carrier@1.0.0": ["GHSA-own"], "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, { ...registry, carrier: { ...registry.carrier, "1.1.0": YESTERDAY } }, [], carrierManifests));
+    const proved = (await securityCandidates(withExceptions, ownFix)).fixes.find((fix) => fix.name === "carrier")!;
+    expect(proved.to).toMatchObject({ version: "1.1.0", aged: false });
+    expect(proved.to).not.toHaveProperty("needsAgeException");
   });
 
   it("makes a carrier move whose identity can't be read that fix's problem, not the run's", async () => {

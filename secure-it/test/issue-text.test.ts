@@ -205,6 +205,13 @@ describe("an early attempt on a waiting decision", () => {
     expect(body([{ ...attempt, pr: 9 }])).toContain("The versions selected before their wait ended are listed after the moves.");
   });
 
+  it("says which versions need a release-age exception before they can be taken early", () => {
+    const needing: SubjectAssessment = { ...assessment, status: { kind: "waiting", young: [{ ecosystem: "npm", name: "lib", version: "1.0.1", eligibleAt: "2026-11-10T00:00:00.000Z", needsAgeException: true }] } };
+    const text = ISSUE_WRITER.render(needing, { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] }, "a".repeat(40)).body;
+    expect(text).toContain("Before taking it early, `lib@1.0.1` also needs a `releaseAge` exception in `.github/supply-chain-exceptions.json`");
+    expect(body([])).not.toContain("releaseAge");
+  });
+
   it("says when a version's publication date can't be read, instead of a date", () => {
     const unknown: SubjectAssessment = { ...assessment, status: { kind: "waiting", young: [{ ecosystem: "npm", name: "lib", version: "1.0.1", eligibleAt: "unknown" }] } };
     const text = ISSUE_WRITER.render(unknown, { version: 2, base: "main", subject, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] }, "a".repeat(40)).body;
