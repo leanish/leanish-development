@@ -30,7 +30,7 @@ describe("withWiki", () => {
       expect(docs).toMatchObject({ name: "docs", skipped: [] });
       return docs.pages;
     });
-    expect(pages).toEqual(["docs/Home.md", "docs/guides/Réglages.asciidoc"]);
+    expect(pages).toEqual(["Home.md", "guides/Réglages.asciidoc"]);
     expect(existsSync(dirname(copy))).toBe(false);
   });
 
@@ -60,13 +60,13 @@ describe("withWiki", () => {
     const { docs, files } = await gathered(url);
     expect(files).toEqual(["Home.md"]);
     expect([...docs.skipped].sort()).toEqual([
-      "docs/.claude/skills/a/SKILL.md: a hidden file",
-      "docs/.md: a hidden file",
-      "docs/Claude.md: instructions for coding agents",
-      "docs/Large.md: larger than 1 MiB",
-      "docs/Latin.md: not UTF-8 text",
-      "docs/Link.md: a link, not a file",
-      "docs/sub/AGENTS.md: instructions for coding agents",
+      ".claude/skills/a/SKILL.md: a hidden file",
+      ".md: a hidden file",
+      "Claude.md: instructions for coding agents",
+      "Large.md: larger than 1 MiB",
+      "Latin.md: not UTF-8 text",
+      "Link.md: a link, not a file",
+      "sub/AGENTS.md: instructions for coding agents",
     ]);
   });
 
@@ -75,20 +75,20 @@ describe("withWiki", () => {
     const url = wikiWith({ "Guides.md": "x", "guides.md/A.md": "x", "home.md": "x", "Home.md": "x" });
     const { docs, files } = await gathered(url);
     expect(files).toEqual(["Guides.md", "Home.md"]);
-    expect(docs.skipped).toEqual(["docs/guides.md/A.md: its name clashes with another page's on this disk", "docs/home.md: its name clashes with another page's on this disk"]);
+    expect(docs.skipped).toEqual(["guides.md/A.md: its name clashes with another page's on this disk", "home.md: its name clashes with another page's on this disk"]);
   });
 
   it("accounts for the pages over the limit", async () => {
     const url = wikiWith(Object.fromEntries(Array.from({ length: 502 }, (_, i) => [`${1000 + i}.md`, "x"])));
     const { docs } = await gathered(url);
     expect(docs.pages).toHaveLength(500);
-    expect(docs.skipped).toEqual(["docs/1500.md: beyond the first 500 pages", "docs/1501.md: beyond the first 500 pages"]);
+    expect(docs.skipped).toEqual(["1500.md: beyond the first 500 pages", "1501.md: beyond the first 500 pages"]);
   }, 60_000);
 
   it.each([
     ["doesn't exist", () => join(tempDir(), "none.wiki.git"), "does the wiki exist"],
     ["is empty", () => wikiWith({}), "has no pages"],
-    ["has no page to read", () => wikiWith({ "AGENTS.md": "x", "logo.png": "x" }), "no pages that can be read (docs/AGENTS.md: instructions for coding agents)"],
+    ["has no page to read", () => wikiWith({ "AGENTS.md": "x", "logo.png": "x" }), "no pages that can be read (AGENTS.md: instructions for coding agents)"],
   ])("fails when the wiki %s", async (_, make, message) => {
     const use = vi.fn<(docs: ExternalDocs) => Promise<void>>();
     const failure = await withWiki("docs", make(), use).catch((err: Error) => err.message);

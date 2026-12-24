@@ -7,7 +7,7 @@ import { parseArgs, promisify } from "node:util";
 
 import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
-import { startRunReport } from "@leanish/agent-runtime/report/run-report";
+import { type StartedRunReport, startRunReport } from "@leanish/agent-runtime/report/run-report";
 import { ClaudeCodeRunner } from "@leanish/agent-runtime/skill/claude-code-runner";
 import { runSkill } from "@leanish/agent-runtime/skill/run-skill";
 import type { CodingAgentRunner } from "@leanish/agent-runtime/skill/runner";
@@ -15,6 +15,8 @@ import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
+import type { ExternalDocs } from "./external-docs.ts";
+import { projectNames } from "./projects.ts";
 import { type Audit, markdownReport } from "./report.ts";
 
 export const USAGE = "usage: document-it [directory] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
@@ -60,33 +62,62 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
   try {
     const workingCopy = await checkoutAt(options.directory);
     const agent = runner(options.readDeny);
-    const audit = await runSkill<object, Audit>(
-      {
-        entrypoints: ["verify-docs"],
-        supportSkills: [],
-        skillLoader: new SkillLoader({ skillsDirs: [SKILLS_DIR] }),
-        runnerFor: () => agent,
-        validator: new SchemaValidator(),
-        logger: new ConsoleLogger({ minLevel: "warn", stream: stderr }),
-        usageRecorder: report.usageRecorder,
-      },
-      {
-        entrypoint: "verify-docs",
-        input: {},
-        workingCopies: [workingCopy],
-        codingAgent: agent.codingAgent,
-        access: "read-only",
-        model: options.model,
-        ...(options.effort !== undefined ? { effort: options.effort } : {}),
-      },
-    );
-    if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+    const audit = await runAudit([workingCopy], {}, { ...options, agent, report, stderr });
     await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
     await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length } });
     return 0;
   } catch (err) {
     return fail(1, err);
   }
+}
+
+interface AuditRun extends Pick<Options, "readDeny" | "model" | "effort"> {
+  readonly agent: CodingAgentRunner;
+  readonly report: Pick<StartedRunReport, "usageRecorder">;
+  readonly stderr: NodeJS.WritableStream;
+}
+
+/** Audits the documentation in the first directory; the agent can read the others too. */
+async function runAudit(workingCopies: readonly [WorkingCopy, ...WorkingCopy[]], input: object, run: AuditRun): Promise<Audit> {
+  const { agent } = run;
+  const audit = await runSkill<object, Audit>(
+    {
+      entrypoints: ["verify-docs"],
+      supportSkills: [],
+      skillLoader: new SkillLoader({ skillsDirs: [SKILLS_DIR] }),
+      runnerFor: () => agent,
+      validator: new SchemaValidator(),
+      logger: new ConsoleLogger({ minLevel: "warn", stream: run.stderr }),
+      usageRecorder: run.report.usageRecorder,
+    },
+    {
+      entrypoint: "verify-docs",
+      input,
+      workingCopies,
+      codingAgent: agent.codingAgent,
+      access: "read-only",
+      model: run.model,
+      ...(run.effort !== undefined ? { effort: run.effort } : {}),
+    },
+  );
+  if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+  return audit;
+}
+
+/** Audits pages published outside the repositories against the `projects` they describe. */
+export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyArray<WorkingCopy>, run: AuditRun): Promise<Audit> {
+  const names = projectNames(projects.map(({ path }) => path));
+  const input = { projects: projects.map(({ path }, i) => ({ name: names[i], directory: path })) };
+  // The pages first: they are what's audited, and no project comes before another.
+  const audit = await runAudit([docs.workingCopy, ...projects], input, run);
+  return { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(docs.pages, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
+}
+
+/** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
+function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
+  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page))));
+  return pages.filter((page) => !mentioned.has(page));
 }
 
 function parseOptions(argv: ReadonlyArray<string>): Options {

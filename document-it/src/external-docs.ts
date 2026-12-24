@@ -23,10 +23,9 @@ const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /** One source's pages, copied. */
 export interface ExternalDocs {
-  /** What the report calls the source, e.g. `widget-wiki`; its pages are `widget-wiki/Home.md`. */
   readonly name: string;
   readonly workingCopy: WorkingCopy;
-  /** The copied pages, by the names the report gives them. */
+  /** The copied pages, as paths from the working copy. */
   readonly pages: ReadonlyArray<string>;
   /** The pages that weren't copied, each with why. */
   readonly skipped: ReadonlyArray<string>;
@@ -73,8 +72,8 @@ async function copyWiki(name: string, url: string, parent: string): Promise<Exte
     const reason = pages.length === MAX_PAGES
       ? `beyond the first ${MAX_PAGES} pages`
       : whyNotCopied(path, mode!, Number(size)) ?? copyPage(await git("cat-file", "blob", object!), join(directory, path));
-    if (reason === undefined) pages.push(`${name}/${path}`);
-    else skipped.push(`${name}/${path}: ${reason}`);
+    if (reason === undefined) pages.push(path);
+    else skipped.push(`${path}: ${reason}`);
   }
   if (pages.length === 0) throw new Error(withoutCredentials(`${url} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.join("; ")})`}`));
   return { name, workingCopy: { projectId: name, path: directory, branch: "HEAD", headSha: headSha.trim() }, pages, skipped };
