@@ -39,9 +39,8 @@ externalDocs:
   });
 
   it.each([
-    [{ type: "confluence", email: "a@example.com", secret: "s" }, 'type must be github-wiki, the only one supported; got "confluence"'],
-    [{ type: "website" }, 'type must be github-wiki, the only one supported; got "website"'],
-    [{ secret: "s" }, "unknown field(s): secret"],
+    [{ type: "gitlab-wiki" }, 'type must be github-wiki; got "gitlab-wiki"'],
+    [{ branch: "main" }, "unknown field(s): branch"],
     [{ name: undefined }, "name must be a non-empty string"],
     [{ name: " " }, "name must be a non-empty string"],
     [{ url: "http://github.com/leanish/widget/wiki" }, "url must be like"],

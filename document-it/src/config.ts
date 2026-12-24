@@ -40,7 +40,7 @@ export function parseExternalDocs(text: string, where: string, home = homedir())
 function source(value: unknown, where: string, home: string): ExternalDocsSource {
   // Before the fields, which depend on the type.
   const type = typeof value === "object" && value !== null && "type" in value ? value.type : undefined;
-  if (type !== "github-wiki") throw new Error(`${where}: type must be github-wiki, the only one supported; got ${JSON.stringify(type)}`);
+  if (type !== "github-wiki") throw new Error(`${where}: type must be github-wiki; got ${JSON.stringify(type)}`);
   const fields = object(value, where, ["name", "type", "url", "covers"]);
   const url = string(fields["url"], `${where}: url`);
   if (!WIKI_URL.test(url)) throw new Error(`${where}: url must be like https://github.com/owner/repo/wiki`);
