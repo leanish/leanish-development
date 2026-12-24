@@ -3,7 +3,7 @@ import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch } from "@leanish/agent-runtime/types/working-copy";
 import type { SecurityFix } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
-import { readSettings } from "@leanish/gate/gate";
+import { readSettings, runCompare } from "@leanish/gate/gate";
 import type { Tree } from "@leanish/gate/tree";
 import type { ToolRunContext } from "@leanish/tool-runtime/command";
 import { isMechanical } from "@leanish/tool-runtime/edit-checks";
@@ -11,8 +11,6 @@ import type { FileState } from "@leanish/tool-runtime/git-copies";
 import { assertPublishable, closeAndDelete, ownOpenPullRequests, publishUpdate } from "@leanish/tool-runtime/publication";
 import { type BaseMerge, reviewOpenPullRequests, type ReviewSteps } from "@leanish/tool-runtime/review";
 import { isTrustedPackage } from "@leanish/gate/config";
-import type { Exceptions } from "@leanish/gate/exceptions";
-import { matchesPackageName } from "@leanish/gate/package-version";
 import { assertNoPlanMarker } from "@leanish/tool-runtime/plan-blocks";
 
 import { type PlannedUnit, youngOf } from "./issue-assessment.ts";
@@ -33,7 +31,7 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
   const inventories = deps.gradle(context);
   const publication = publicationOf(context, deps);
   // Trusted packages as the base branch configures them: their young versions in a PR need no grant.
-  const { config, exceptions } = await readSettings(await deps.trees.commit(context.workingCopy, context.workingCopy.headSha));
+  const { config } = await readSettings(await deps.trees.commit(context.workingCopy, context.workingCopy.headSha));
   const trusted = (pkg: { readonly ecosystem: SecurityFix["ecosystem"]; readonly name: string }) => isTrustedPackage(config.trustedPackages, pkg);
   const branches = new Set<string>();
   const open = await ownOpenPullRequests(context.github, RULES, context.repo.repo, context.base, context.login, branches);
@@ -100,7 +98,18 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       if (decided.kind === "proceed") permits.set(pr.number, decided.permit);
       return decided;
     },
-    staleChecks: (pr) => expiredException(planFrom(pr), exceptions, context.now),
+    // The gate judges again only when an exception in the PR's tree has expired: whether the PR relied on it is its call.
+    async staleChecks(pr, prepared) {
+      const head = await deps.trees.commit(context.workingCopy, pr.headSha);
+      const { exceptions } = await readSettings(head);
+      const today = context.now.toISOString().slice(0, 10);
+      if (![...exceptions.vulnerabilities, ...exceptions.releaseAge, ...exceptions.identity].some((entry) => entry.expires < today)) return undefined;
+      const asked = await authorize({ kind: "review", plan: planFrom(pr), pr: pr.number });
+      if (asked.kind === "defer") return asked.reason;
+      const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
+      const { failures } = await runCompare(base, head, env, { base: await inventories.ofCommit(base), head: await inventories.ofCommit(head) });
+      return failures.length === 0 ? undefined : `an exception expired and the gate now rejects the PR: ${failures.join("; ")}`;
+    },
     closed: async (pr) => {
       const plan = planOf(pr.body);
       if (plan !== undefined) await reviewClosed(issues, pr, plan);
@@ -217,27 +226,6 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
   };
   const reviewed = await reviewOpenPullRequests({ ...publication }, steps);
   return { outcome: "reviewed", reviewed, notes };
-}
-
-/**
- * The exception naming a version `plan` brings that expired, if any: the checks may have passed while it was valid. A
- * carrier's bundled copies count by their path, since the plan doesn't list everything its bundle brings. An entry
- * another unexpired one repeats doesn't count.
- */
-function expiredException(plan: ChangePlan, exceptions: Exceptions, now: Date): string | undefined {
-  const today = now.toISOString().slice(0, 10);
-  for (const move of plan.moves) {
-    const names = (entry: { readonly package: string; readonly version: string; readonly ecosystem?: string | undefined }) =>
-      (entry.ecosystem === undefined || entry.ecosystem === move.ecosystem) && matchesPackageName(entry.package, move) && entry.version === move.to;
-    const brought = exceptions.vulnerabilities.filter((entry) => entry.paths.some((path) => move.locations.some((location) =>
-      (path === location && names(entry)) || (move.carries !== undefined && path.startsWith(`${location}/`)))));
-    const expired = brought.find((entry) => entry.expires < today
-      && !brought.some((other) => other.expires >= today && other.id === entry.id && other.package === entry.package && other.version === entry.version));
-    if (expired !== undefined) {
-      return `the exception for ${expired.id} on ${expired.package}@${expired.version} expired on ${expired.expires}: renew it if you still accept it, or remove it, and review looks again`;
-    }
-  }
-  return undefined;
 }
 
 /** What a reviewed PR would publish, with the npm files its preparation wrote, which verification expects. */

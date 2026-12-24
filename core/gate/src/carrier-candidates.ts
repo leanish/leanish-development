@@ -19,7 +19,7 @@ import type { LockedPackage } from "./npm-lock.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import { type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { compatibleLine, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote } from "./young-fixes.ts";
+import { candidateVersions, compatibleLine, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote, youngFixProblem } from "./young-fixes.ts";
 
 /** A bundled package a carrier move replaces. */
 export interface CarriedPackage {
@@ -182,7 +182,12 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
   // The gate never holds a trusted carrier, whatever its age (`aged` is the gate's view, as in security-candidates.ts); leaving
   // malware, the choice is past the wait anyway (`leaveMalware`).
   const aged = choice.aged || isTrustedPackage(context.config.trustedPackages, pkg);
-  const needsAgeException = choice.excepted !== undefined && !aged && !context.excusesAge({ pkg: { ...pkg, version: choice.version }, replaced: [group.version] }, choice.snapshot);
+  const change = { pkg: { ...pkg, version: choice.version }, replaced: [group.version] };
+  // The gate's proof of the carrier's own fix doesn't look at its bundle, so an exception for a bundled copy doesn't spoil it.
+  const provesItself = async () => ownSnapshot !== undefined && (await youngFixProblem(
+    change, new Map([[group.version, candidateVersions(context.config, pkg, group.version, choice.version, listed)]]), ownSnapshot, context.catalog, context.config, context.now,
+  )) === undefined;
+  const needsAgeException = choice.excepted !== undefined && !aged && !context.excusesAge(change, choice.snapshot) && !(await provesItself());
   return {
     from: group.version,
     locations,

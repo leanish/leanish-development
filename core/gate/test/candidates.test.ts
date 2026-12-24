@@ -1090,6 +1090,12 @@ describe("securityCandidates, bundled copies", () => {
       "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
     });
     expect((await securityCandidates(withExceptions, env)).fixes[0]).toMatchObject({ name: "carrier", to: { version: "1.1.0", aged: false, needsAgeException: true } });
+
+    // It fixes an advisory of its own too, which the gate's ordinary proof accepts whatever the bundle brings.
+    const ownFix = withArchives(environment({ "carrier@1.0.0": ["GHSA-own"], "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, { ...registry, carrier: { ...registry.carrier, "1.1.0": YESTERDAY } }, [], carrierManifests));
+    const proved = (await securityCandidates(withExceptions, ownFix)).fixes.find((fix) => fix.name === "carrier")!;
+    expect(proved.to).toMatchObject({ version: "1.1.0", aged: false });
+    expect(proved.to).not.toHaveProperty("needsAgeException");
   });
 
   it("makes a carrier move whose identity can't be read that fix's problem, not the run's", async () => {

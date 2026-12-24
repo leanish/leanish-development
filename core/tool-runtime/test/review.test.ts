@@ -65,7 +65,7 @@ describe("reviewOpenPullRequests", () => {
 
   it("keeps a green draft one when what its checks relied on ran out, and leaves a ready PR as it is", async () => {
     const github = new FakeGitHub(ownPr());
-    const stale = { ...steps(), staleChecks: () => "an exception expired" };
+    const stale = { ...steps(), staleChecks: async () => "an exception expired" };
     expect((await reviewOpenPullRequests(context(github), stale))[0]).toMatchObject({ outcome: "held", detail: "an exception expired" });
     expect(github.prs.get(7)?.isDraft).toBe(true);
     expect((await reviewOpenPullRequests(context(new FakeGitHub(ownPr({ isDraft: false }))), stale))[0]?.outcome).toBe("already-ready");

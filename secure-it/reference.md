@@ -142,10 +142,10 @@ fixes that work afresh, in the batch it now belongs to.
   result, and a later run tries again): no write access, no reason before the label, a reason edited since, a decision
   that now takes a young version the label didn't cover, a version that needs a `releaseAge` exception (below), or a label on an issue that isn't a current decision (closed,
   superseded, a package without a decision).
-- **A young version chosen through a vulnerability exception needs a second one.** The gate's age proofs don't read
-  those, so it would reject the version early without a `releaseAge` exception too. The issue says so, and a label
-  added before that exception is merged isn't spent: it counts once it is. A version that only fixes copies bundled
-  inside it can't have one: it waits.
+- **A young version chosen through a vulnerability exception usually needs a second one.** The gate's age proofs don't
+  read those, so it would reject the version early without a `releaseAge` exception too. The issue says so when it
+  applies, and a label added before that exception is merged isn't spent: it counts once it is. A version that only
+  fixes copies bundled inside it can't have one: it waits.
 - **Removing the label withdraws it:** review leaves the PR to its owner and says so on the issue. So does a moved
   base that changes the decision or takes a young version the label didn't cover. Whether a PR was taken early is
   read from its issue's attempt, not from the gate's cooldown.
@@ -443,9 +443,10 @@ The tick from [`core/tool-runtime`](../core/tool-runtime), with secure-it's step
   them. Trusted packages don't cause a gate hold. Verification refuses any non-trusted young version no grant covers
   among those the comparison sees as new; a Maven version already on the base elsewhere isn't one (see
   [coverage gaps](../docs/coverage-gaps.md)).
-- **A green draft whose vulnerability exception expired** stays a draft (`held`, naming the exception): its checks ran
-  while it was valid. It goes on once the exception is renewed or removed on the base, which recomputes the plan. A PR
-  already marked ready stays ready: rerun its checks before merging it after the exception's date.
+- **A green draft with an expired exception in its tree** is judged by the gate again before it's marked ready, since
+  its checks may have run while the exception was valid. If the gate rejects it now, it stays a draft (`held`, saying
+  why). Renewing or removing the exception on the base makes review evaluate the plan again. A PR already marked ready
+  stays ready: rerun its checks before merging it after the exception's date.
 - **A version-fix PR without `Tracks`** is left to its owner; review does not migrate, rebase, adapt or mark it ready.
   Floor-removal PRs intentionally track no issue and retain their separate review path.
 

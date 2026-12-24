@@ -103,6 +103,8 @@ describe("grantOf", () => {
       reason: "the gate would reject npm lib@1.0.1 before its wait ends without a `releaseAge` exception on main; this label counts once that's merged",
     });
     expect(grantOf(input())).toMatchObject({ kind: "granted", grant: { labelEventId: 7 } });
+    // A label that wouldn't count anyway is told that first.
+    expect(grantOf(input({ status, comments: [] }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:reason" });
   });
 
   it("refuses on a closed, closing or package issue", () => {
