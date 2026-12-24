@@ -769,6 +769,51 @@ describe("secure-it run", () => {
       expect(recordOf(after[0]!.body, SEAL)?.pendingClose).toBeUndefined();
     });
 
+    it("takes a fix with an excepted advisory only on the base branch whose exceptions cover it, and changes no other's issue", async () => {
+      const files: Record<string, string> = { "package-lock.json": LOCK };
+      const h = harness({ files });
+      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x" } };
+      const manifest = { _npmUser: { name: "maintainer" }, dist: {} };
+      const env = scanned(OLD);
+      // The only version that fixes the finding has an advisory of its own.
+      const fetch = fakeFetch({
+        "https://registry.npmjs.org/vite": { body: { time: { "8.3.1": OLD, "8.3.3": OLD }, versions: { "8.3.1": manifest, "8.3.3": manifest } } },
+        "https://registry.npmjs.org/vite/8.3.1": { body: {} }, "https://registry.npmjs.org/vite/8.3.3": { body: {} }, "https://registry.npmjs.org/left-pad/1.0.0": { body: {} },
+      });
+      const run: GateEnvironment["run"] = async (command, args, options) => {
+        const result = await env.run(command, args, options);
+        if (args[0] === "--version") return result;
+        const report = JSON.parse(result.stdout) as { results: Array<{ packages: Array<{ package: { name: string; version: string }; vulnerabilities: object[] }> }> };
+        for (const entry of report.results[0]!.packages) if (entry.package.name === "vite" && entry.package.version === "8.3.3") entry.vulnerabilities = [{ id: "GHSA-new", summary: "its own" }];
+        return { ...result, stdout: JSON.stringify(report) };
+      };
+      const tool = secureIt({ ...h.deps, gate: async () => ({ ...env, fetch, run }), scan: readScanState, candidates: securityCandidates });
+      const runOn = (context: ToolRunContext, excepted: boolean) => {
+        files[".github/supply-chain-exceptions.json"] = JSON.stringify({ vulnerabilities: excepted
+          ? [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2027-01-01" }] : [] });
+        return tool.run(context);
+      };
+      const { issues, calls } = issuesOf(h);
+
+      expect(await runOn(h.context, true)).toMatchObject({ outcome: "published" });
+      await runOn(release, false);
+      expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "main", body: expect.stringContaining("vite@8.3.3 was chosen with GHSA-new") }]);
+      expect(recordOf(issues.get(1)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "decision", moves: [{ name: "vite", to: "8.3.3" }] } });
+      expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))).toMatchObject({ base: "release/1.x", subject: { kind: "package", name: "vite" } });
+
+      calls.length = 0;
+      expect(await runOn(h.context, true)).toMatchObject({ outcome: "already-open" });
+      await runOn(release, false);
+      expect(calls).toEqual([]);
+
+      // main drops its exception: its decision promises nothing any more, its package is blocked, and the other branch's issue stays.
+      const other = issues.get(2);
+      await runOn(h.context, false);
+      expect(issues.get(1)!.body).toContain("**Blocked:** the fix couldn't be assessed this run.");
+      expect(recordOf(issues.get(3)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "package", name: "vite" } });
+      expect(issues.get(2)).toEqual(other);
+    });
+
     it("says so with nothing to fix too: a failed sync as an error, one that didn't settle as a note", async () => {
       const failed = harness({ fixes: [] });
       issuesOf(failed).forbidden.add("createIssue");

@@ -73,6 +73,8 @@ core/tool-runtime/run.sh secure-it review acme/widget --config ~/.config/leanish
 - secure-it's issues belong to the branch they were opened for, which their text names. A run goes by its own branch's
   alone, and changes no other: a finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts
   only on the branch of its issue.
+- The gate's settings and exceptions are each branch's own files. A fix that needs an exception for an advisory it brings
+  is planned only on the branches whose exceptions cover it; on the others, the finding's issue says it's blocked.
 - Never two at once: the runs share the repository's checkout in `dirs.state`, and `run.sh`'s lock, which is per tool and
   repository, refuses the second one. Name the repository with the same casing every time: the lock goes by it.
 - A branch name no run covers any more keeps its open issues, and a renamed branch starts over

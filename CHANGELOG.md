@@ -8,13 +8,6 @@
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them.
 
-## 0.12.2 - 2026-12-24
-
-### Added
-
-- A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
-  versions, with each version and where it is. Bundled copies don't count. It changes no move.
-
 ### Changed
 
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
@@ -34,8 +27,18 @@
   4. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
-  where records are signed, still keeps new issues from opening until it's closed or its record is restored. An ordinary PR whose plan doesn't change can keep naming its old
-  issue.
+  where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
+  ordinary PR whose plan doesn't change can keep naming its old issue.
+
+## 0.12.2 - 2026-12-24
+
+### Added
+
+- A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
+  versions, with each version and where it is. Bundled copies don't count. It changes no move.
+
+### Changed
+
 - When a major adapts after a failed check, bump-it's table shows the copies npm moved between folders by path, as
   separate rows, instead of grouping them.
 - Errors from `@leanish/agent-runtime`'s checks of a run's folders and environment name the runner that failed,
