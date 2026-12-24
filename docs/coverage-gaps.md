@@ -99,7 +99,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.
-- **secure-it only raises a plain root override** (`"lib": "1.0.0"`). If a scoped one (`"parent": { "lib": … }`) or one for a range (`"lib@^1"`) keeps a package from its fix, the fix fails and the run says so. Move it by hand.
+- **secure-it only raises a plain root override** (`"lib": "1.0.0"`). If a scoped one (`"parent": { "lib": … }`) or one for a range (`"lib@^1"`) keeps a package from its fix, the fix fails and the run reports it. Move the override by hand.
 - **npm aliases without a version** (`"compat": "npm:lib"`) can't be updated by the tools.
 - **When a lookup of a reviewed advisory fails,** bump-it can choose a version that the gate later refuses, or keep the current one. If there is none to keep, the whole routine fails until the lookup works.
 - **An incomplete list of versions can be just a note:** an action with too many releases, a Maven package that no repository lists, or an npm transitive.
