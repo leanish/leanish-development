@@ -39,6 +39,8 @@
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
   the start of the `codex app-server` that reads the quota.
+- `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter. It used to
+  take the frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter".
 
 ### Removed
 

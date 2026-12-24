@@ -20,7 +20,8 @@ import type { LoadedSkill } from "./skill.ts";
  * Each `SKILL.md` starts with YAML frontmatter (between two `---` lines)
  * containing the skill's `description`, `inputSchema`, `outputSchema`, and
  * optional `compatibleCodingAgents`. The body that follows is the prompt
- * the coding agent sees.
+ * the coding agent sees. Spaces and blank lines before the frontmatter are
+ * accepted.
  *
  * **Multi-directory search** — the loader walks `skillsDirs` in order
  * and returns the first match. Agents pass `[<agent-pkg>/skills,
@@ -124,23 +125,38 @@ export function parseSkillFile(raw: string, name: string, path: string): LoadedS
   };
 }
 
+const FRONTMATTER_FIELDS = ["name", "description", "inputSchema", "outputSchema", "compatibleCodingAgents"] as const;
+
 interface FrontmatterSplit {
   readonly frontmatter: string;
   readonly body: string;
 }
 
 function extractFrontmatter(raw: string): FrontmatterSplit | undefined {
-  // Frontmatter starts with exactly `---` on the first line, followed by LF or CRLF. Otherwise the file is read as body text.
-  const opener = /^---\r?\n/;
-  const openerMatch = opener.exec(raw);
-  if (openerMatch === null || openerMatch.index !== 0) return undefined;
+  const openerMatch = /^([ \t\r\n]*)---\r?\n/.exec(raw);
+  if (openerMatch === null) return undefined;
   const rest = raw.slice(openerMatch[0].length);
   const closerMatch = /\r?\n---[ \t]*(?:\r?\n|$)/.exec(rest);
   if (closerMatch === null) return undefined;
+  const frontmatter = rest.slice(0, closerMatch.index);
+  // After blank space, `---` can also be a Markdown rule in a skill without frontmatter, whose text must not be lost.
+  if (openerMatch[1] !== "" && !hasFrontmatterField(frontmatter)) return undefined;
   return {
-    frontmatter: rest.slice(0, closerMatch.index),
+    frontmatter,
     body: rest.slice(closerMatch.index + closerMatch[0].length),
   };
+}
+
+function hasFrontmatterField(block: string): boolean {
+  let parsed: unknown;
+  try {
+    // "error" keeps the parser from printing warnings about what may be plain text.
+    parsed = parseYaml(block, { logLevel: "error" });
+  } catch {
+    return false;
+  }
+  if (typeof parsed !== "object" || parsed === null) return false;
+  return FRONTMATTER_FIELDS.some((field) => Object.hasOwn(parsed, field));
 }
 
 function parseSchemaField(value: unknown, field: string, name: string): object | undefined {
