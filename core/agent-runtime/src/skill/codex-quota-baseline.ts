@@ -1,7 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-quota-baseline.ts at c6282df; see PROVENANCE.md.
 import type { Redactor } from "../logger/redactor.ts";
 import type { RateLimitSnapshot, RateLimitWindowName, RateLimitWindowReading } from "../usage/quota.ts";
-import { killGroup, scrubbedProcessEnv, spawnGroup, withoutAmbientCredentials } from "./spawn-capture.ts";
+import { killGroup, runInGroup, scrubbedProcessEnv, withoutAmbientCredentials } from "./spawn-capture.ts";
 
 /**
  * The account's quota right before a Codex run, read through `codex app-server`
@@ -41,11 +41,8 @@ const ACCOUNT_ID = 2;
 const RATE_LIMITS_ID = 3;
 
 export function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaBaseline> {
-  return new Promise((resolve, reject) => {
-    const { child, group, stopForwarding } = spawnGroup(options.bin, ["app-server"], {
-      cwd: options.cwd,
-      env: { ...withoutAmbientCredentials(scrubbedProcessEnv()), ...options.env },
-    });
+  const env = { ...withoutAmbientCredentials(scrubbedProcessEnv()), ...options.env };
+  return runInGroup(options.bin, ["app-server"], { cwd: options.cwd, env }, (child, group) => new Promise((resolve, reject) => {
     let markExited: () => void = () => {};
     const exited = new Promise<void>((done) => {
       markExited = done;
@@ -68,7 +65,6 @@ export function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaB
       const grace = setTimeout(() => void killGroup(group), EXIT_GRACE_MS);
       void exited.then(async () => {
         clearTimeout(grace);
-        stopForwarding();
         await killGroup(group);
         if ("value" in result) resolve(result.value);
         else reject(new Error(options.redactor.redact(result.error)));
@@ -130,7 +126,7 @@ export function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaB
       }
     });
     send({ id: INITIALIZE_ID, method: "initialize", params: { clientInfo: { name: "agent-runtime", version: "1" } } });
-  });
+  }));
 }
 
 /** `account/read`'s account type and plan; empty when it erred or answered something else. */

@@ -1,8 +1,9 @@
 // New in this repository, for termination-signals.test.ts.
 // Starts the CLI at argv[3] and raises a real SIGTERM on itself at an exact point of the run, so the test doesn't depend
-// on timing. The CLI's pid, if it got one, goes to stdout. A run that outlives the signal ends with exit code 7.
-// argv[2] says where: `capture` and `quota-baseline` right after spawn() returns (or throws), before their next
-// statement; `timeout` right before a timed-out CLI is killed.
+// on timing. The CLI's pid, if it got one, goes to stdout. A run that outlives the signal ends with exit code 7, or 1 if
+// it failed. argv[2] says where: `before-spawn` right before spawn(); `capture` and `quota-baseline` right after it
+// returns (or throws), before their next statement; `timeout` right before a timed-out CLI is killed; `twice` as
+// `capture`, and again right before the first signal's kill.
 import childProcess from "node:child_process";
 import { readFile, writeSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -17,17 +18,18 @@ const realKill = process.kill.bind(process);
 const raise = (): void => void realKill(process.pid, "SIGTERM");
 
 childProcess.spawn = ((...spawnArgs: Parameters<typeof realSpawn>) => {
+  if (mode === "before-spawn") raise();
   try {
     const child = realSpawn(...spawnArgs);
     if (child.pid !== undefined) writeSync(1, `${child.pid}\n`);
     return child;
   } finally {
-    if (mode !== "timeout") raise();
+    if (mode !== "timeout" && mode !== "before-spawn") raise();
   }
 }) as typeof realSpawn;
 syncBuiltinESMExports();
 
-if (mode === "timeout") {
+if (mode === "timeout" || mode === "twice") {
   process.kill = (pid, signal) => {
     if (pid < 0 && signal === "SIGKILL") {
       process.kill = realKill;
@@ -47,6 +49,6 @@ const run =
   mode === "quota-baseline"
     ? readQuotaBaseline({ bin, cwd, env: {}, timeoutMs, redactor: NOOP_REDACTOR })
     : spawnCapture({ bin, args: args.map((arg) => arg.replace("<NUL>", "\0")), cwd, env: {}, timeoutMs, captureCapBytes: 1024, label: "Test" });
-await run.catch(() => {});
+await run;
 await new Promise((done) => setTimeout(done, 100));
 process.exitCode = 7;

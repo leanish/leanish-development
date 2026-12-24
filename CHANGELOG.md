@@ -8,16 +8,39 @@
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them.
 
+### Changed
+
+- secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
+  that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
+  other, no longer close each other's issues or share dismissals and `take-early` authorizations;
+  [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
+  early attempt whose PR a person moved to another base branch ends instead of following that PR.
+  Upgrade: secure-it can't tell which branch the issues opened by earlier versions belong to, so it no longer goes by
+  them. In this order:
+  1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
+  2. Install this release on all of them. An earlier release can't read the new records, and opens no issue while one is
+     open.
+  3. Close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
+     don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
+     release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
+     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
+  4. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
+
+  An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
+  where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
+  ordinary PR whose plan doesn't change can keep naming its old issue.
+
 ### Fixed
 
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
-  the `codex app-server` that reads the quota.
+  the start of the `codex app-server` that reads the quota.
 
 ### Removed
 
 - `@leanish/agent-runtime` no longer exports `forwardTerminationSignals` (from `skill/spawn-capture`), which could only
-  start listening once the process ran. `spawnGroup`, from the same module, starts the process and forwards the signals.
+  kill a process whose id was known when it was called. Use `runInGroup`, from the same module, instead of calling
+  `spawn` yourself: it starts the process and forwards the signals until the promise your callback returns settles.
 
 ## 0.12.2 - 2026-12-24
 

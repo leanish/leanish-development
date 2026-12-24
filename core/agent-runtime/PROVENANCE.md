@@ -48,7 +48,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/codex-model.ts` | `core/runtime/src/skill/codex-model.ts` | copied | — |
 | `src/skill/codex-permissions.ts` | `core/runtime/src/skill/codex-permissions.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor; working-copy `.git` pointer files read-only; the path checks both runners make are in `runner-isolation.ts` |
 | `src/skill/codex-prompt.ts` | — | new | replaces the source's `slash-command-prompt.ts`, whose `/<skill>` Codex reads as plain text |
-| `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | starts the server with `spawnGroup` |
+| `src/skill/codex-quota-baseline.ts` | `core/runtime/src/skill/codex-quota-baseline.ts` | copied | starts the server with `runInGroup` |
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
 | `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
@@ -61,7 +61,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | — |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
-| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `spawnGroup` replaces `forwardTerminationSignals`, listening before the spawn and until caught signals are handled |
+| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
 | `src/skill/tail.ts` | `core/runtime/src/skill/tail.ts` | copied | — |
@@ -121,7 +121,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/spawn-capture-env.test.ts` | `core/runtime/test/unit/spawn-capture-env.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the per-line stdout callback and stdin covered; timeout tests synchronize startup and assert process state |
 | `test/stage-skills.test.ts` | `core/runtime/test/unit/stage-skills.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/synthesize-fixture.test.ts` | `core/runtime/test/unit/synthesize-fixture.test.ts` at `17883e3` | copied | imports this package's modules from `../src/` instead of `../../src/` |
-| `test/termination-signals.test.ts` | — | new | a signal right after a spawn, before a timeout's kill and during a failed spawn; listener cleanup |
+| `test/termination-signals.test.ts` | — | new | a signal around a spawn, before a timeout's kill, during a failed spawn, and a second one before the first's kill; listener cleanup |
 | `test/usage-totals.test.ts` | `core/runtime/test/unit/usage-totals.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/validate-compat.test.ts` | `core/runtime/test/unit/validate-compat.test.ts` at `17883e3` | adapted | imports this package's modules from `../src/` instead of `../../src/`; the skills as arguments instead of a descriptor, and the `buildRuntime` cases left in the incubator; support skills, schema and load failures, and every issue reported |
 | `test/wc-mount.test.ts` | `core/runtime/test/unit/wc-mount.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |

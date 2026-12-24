@@ -125,7 +125,7 @@ export const decisionIdOf = (plan: ChangePlan) => subjectId({ kind: "decision", 
 export function attemptClient(execution: Execution): AttemptClient {
   const { context } = execution;
   return {
-    issues: context.issues, github: context.github, repo: context.repo.repo, trust: context.trust, clean: issueCleaner(context),
+    issues: context.issues, github: context.github, repo: context.repo.repo, base: context.base, trust: context.trust, clean: issueCleaner(context),
     // Closed, merged and edited PRs included: bookkeeping, never a reason to act on a PR.
     ours: (pr) => comesFromTool(RULES, pr, context.repo.repo, context.login),
   };

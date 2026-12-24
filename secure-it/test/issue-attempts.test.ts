@@ -21,17 +21,17 @@ const decision = (pr?: number): SubjectAssessment => ({
   findings: [{ ecosystem: "npm", name: "vite", ids: ["GHSA-1"], versions: ["8.3.1"], reviewed: true, malicious: false, severity: "HIGH" }],
   status: { kind: "eligible", trusted: [], ...(pr === undefined ? {} : { pr: { number: pr, url: `https://github.com/acme/widget/pull/${pr}` } }) },
 });
-const assessed = (subject: SubjectAssessment): Assessment => ({ sha: SHA, at: "2026-11-03T00:00:00.000Z", complete: true, subjects: [subject] });
+const assessed = (subject: SubjectAssessment): Assessment => ({ base: "main", sha: SHA, at: "2026-11-03T00:00:00.000Z", complete: true, subjects: [subject] });
 
 function issueWith(attemptPr: number, shown: SubjectAssessment): { issues: FakeIssues; client: Parameters<typeof settleAttempt>[0] } {
   const issues = new FakeIssues();
   const record: IssueRecord = {
-    version: 1, subject: shown.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "vite", ids: ["GHSA-1"] }], absences: [],
+    version: 2, base: "main", subject: shown.subject, openedAt: SHA, findings: [{ ecosystem: "npm", name: "vite", ids: ["GHSA-1"] }], absences: [],
     attempts: [{ id: "a1", grantEventId: 5, branch: "secure-it/take-early-5", startedAt: "2026-11-01T00:00:00.000Z", pr: attemptPr }],
   };
   const body = ISSUE_WRITER.render(shown, record, SHA).body;
   issues.issues.set(1, { number: 1, url: "https://github.com/acme/widget/issues/1", title: "secure-it: vite", body, state: "open", stateReason: null, author: "leanish", labels: [ISSUE_LABEL] });
-  return { issues, client: { issues, github: new FakeGitHub(), repo: "acme/widget", trust: TEST_TRUST, clean: (text: string) => text, ours: () => true } };
+  return { issues, client: { issues, github: new FakeGitHub(), repo: "acme/widget", base: "main", trust: TEST_TRUST, clean: (text: string) => text, ours: () => true } };
 }
 
 describe("records someone else wrote", () => {

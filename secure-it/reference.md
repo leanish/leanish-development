@@ -22,10 +22,13 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 
 ## Issues decide what runs
 
-Every finding a run sees on the default branch, one a valid exception covers included, is tracked by an issue the tool
-opens with the write PAT (it needs **Issues: read and write**, see [adopting the tools](../docs/adopting-tools.md)),
-except where a person [dismissed](#dismissing-findings) it: a dismissed finding shows again only in an issue whose
-subject also has a finding not dismissed, or once it came back after it was gone. An issue tracks one subject:
+Every finding a run sees on its base branch (`branch`, or the repository's default one), one a valid exception covers
+included, is tracked by an issue the tool opens with the write PAT (it needs **Issues: read and write**, see
+[adopting the tools](../docs/adopting-tools.md)), except where a person [dismissed](#dismissing-findings) it: a
+dismissed finding shows again only in an issue whose subject also has a finding not dismissed, or once it came back
+after it was gone. An issue belongs to that branch, which its text names: no
+[other branch's runs](../docs/tool-configuration.md#several-branches-of-one-repository) go by it or change it. It tracks
+one subject:
 
 - **A decision:** the exact moves a unit would make. Past the release-age wait, or a trusted package's ordinary fix
   (said as a trusted exception), a run tries to fix it right away. Its PR says `Tracks #N.`, never a closing keyword. A PR
@@ -129,8 +132,9 @@ It stays a draft until those granted versions are past the wait; then review ret
 fixes that work afresh, in the batch it now belongs to.
 
 - **One label, one attempt**, recorded on the issue before anything executes. An attempt that the agent couldn't
-  apply, that failed, or that a crash interrupted ends; so does one whose PR closed without merging, which also takes
-  the label off. Only a new reason and a new label authorize another, and a retry never reduces the decision.
+  apply, that failed, or that a crash interrupted ends; so does one whose PR a person moved to another base branch, or
+  whose PR closed without merging, which also takes the label off. Only a new reason and a new label authorize
+  another, and a retry never reduces the decision.
 - **A label covers what the issue showed when it was added.** A young version the issue shows only later (the same
   moves now bring in another, say) needs a new reason and label. It counts as shown only once a later read of the
   issue confirms it was published (plus two minutes for clock skew); until then no label authorizes anything there.
@@ -154,12 +158,13 @@ Review leaves a version-fix PR without a `Tracks` line to its owner; a run still
 kind and topic alone, keeping it, refreshing only its plan notes, when the plan is unchanged, or redoing it, then with
 a `Tracks` line, when the plan changed. Before upgrading from 0.10.x, close secure-it's open version-fix PRs by hand,
 keeping any human changes you need: the first run assesses the findings and opens the corresponding issues. Don't close secure-it's issues to
-start over: closing an issue dismisses its tracked findings. A new advisory finding can open a new issue; a dismissed
+start over: closing an issue dismisses its tracked findings. The exception is an issue that doesn't name its base
+branch, opened by an earlier version; the [changelog](../CHANGELOG.md) says when to close those. A new advisory finding can open a new issue; a dismissed
 finding can open one again after a complete assessment records it absent and it later returns.
 
 ## What a run does
 
-1. **Finds what fails.** It runs `candidates --rule security` on the default branch's head. The Gradle inventory runs
+1. **Finds what fails.** It runs `candidates --rule security` on the base branch's head. The Gradle inventory runs
    the build, so it runs sandboxed (see [Isolation](#isolation)).
 2. **Groups actionable fixes.**
    - Every non-major package goes in one routine security batch, across npm, Gradle and Actions.
@@ -239,7 +244,7 @@ finding can open one again after a complete assessment records it absent and it 
      commits and refresh the plan section if its notes changed; its review owns further work. The unit reports
      `already-open`. Other major units still proceed. An already-open malware unit is left to review without
      planning other work.
-   - One with a different plan, while its head is still the tool's: that PR is reconciled. The default branch is
+   - One with a different plan, while its head is still the tool's: that PR is reconciled. The base branch is
      prepared as a clean base checkout for the new plan, so nothing the old plan did lingers. After verification,
      the tool appends the verified tree to the existing PR history as a normal commit.
    - One someone else pushed to: their PR is kept. An ordinary eligible fix goes in a PR of its own; an early
@@ -426,7 +431,7 @@ The tick from [`core/tool-runtime`](../core/tool-runtime), with secure-it's step
   recorded cooldown holds nothing. A date that can't be read keeps it waiting, with its time reported as unknown.
   Green CI, or only the gate's `cooldown` job failing in its hold step after a passing comparison, is `held`; other
   failures are adapted as usual. Once all granted versions aged, review closes the draft before branch, base or CI
-  work (`graduated`), ends its attempt and returns its label. The next run plans afresh from the default branch.
+  work (`graduated`), ends its attempt and returns its label. The next run plans afresh from the base branch.
   A person who marked it ready owns it: review leaves it alone, including at graduation. While it is young, review
   proceeds only while its grant stands (see [Issues](#issues-decide-what-runs)); verification admits only that grant's
   versions and trusted packages. The recorded cooldown is evidence, not authorization.

@@ -3,6 +3,7 @@
 // termination signals listened for before the spawn.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import { setImmediate } from "node:timers/promises";
 
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
 import type { SkillInvocationResult } from "./runner.ts";
@@ -118,14 +119,11 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
-  return new Promise((resolve, reject) => {
-    const { child, group, stopForwarding } = spawnGroup(options.bin, options.args, {
-      cwd: options.cwd,
-      env: {
-        ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
-        ...options.env,
-      },
-    });
+  const env = {
+    ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
+    ...options.env,
+  };
+  return runInGroup(options.bin, options.args, { cwd: options.cwd, env }, (child, group) => new Promise((resolve, reject) => {
     // A process that ends without reading it all breaks the pipe: its exit code says what happened, not this error.
     child.stdin.on("error", () => {});
     child.stdin.end(options.stdin ?? "");
@@ -192,7 +190,6 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      stopForwarding();
       // Wait for the process itself, not its stdio: a grandchild may keep the
       // pipes open after the CLI is gone. Then for the rest of its group.
       const cliGone = exited ? Promise.resolve() : new Promise<void>((done) => child.once("exit", () => done()));
@@ -204,7 +201,6 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
 
     child.on("error", (err) => {
       clearTimeout(timer);
-      stopForwarding();
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         reject(
           new Error(
@@ -219,7 +215,6 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
     child.on("close", (code) => {
       clearTimeout(timer);
       if (timedOut) return;
-      stopForwarding();
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
@@ -236,7 +231,7 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
         });
       });
     });
-  });
+  }));
 }
 
 /** How long to wait for a killed group's members to disappear before giving up. */
@@ -268,25 +263,17 @@ export async function killGroup(group: number | undefined): Promise<void> {
 
 const FORWARDED_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
-/** A CLI started by `spawnGroup`. */
-export interface SpawnedGroup {
-  readonly child: ChildProcessWithoutNullStreams;
-  /** The group's id, which is the CLI's pid; undefined when it couldn't start (`child` then emits 'error'). */
-  readonly group: number | undefined;
-  /** Stops passing termination signals on, once those that already arrived are handled. */
-  readonly stopForwarding: () => void;
-}
-
 /**
- * Starts `bin` in its own process group, so ending the run ends everything it started. A detached group doesn't get
- * the terminal's Ctrl-C, so until `stopForwarding`, a termination signal reaching this process kills the group, then
- * is raised again with the listener gone so this process reacts as it would have.
+ * Starts `bin` in its own process group and settles as `run` does; `run` must leave the group dead. A detached group
+ * doesn't get the terminal's Ctrl-C, so until then, a termination signal reaching this process kills the group, then is
+ * raised again with the listener gone so this process reacts as it would have.
  */
-export function spawnGroup(
+export async function runInGroup<T>(
   bin: string,
   args: ReadonlyArray<string>,
   options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
-): SpawnedGroup {
+  run: (child: ChildProcessWithoutNullStreams, group: number | undefined) => Promise<T>,
+): Promise<T> {
   let group: number | undefined;
   const listener = (signal: NodeJS.Signals): void => {
     signalGroup(group, "SIGKILL");
@@ -296,18 +283,19 @@ export function spawnGroup(
   const stop = (): void => {
     for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, listener);
   };
-  // Node drops a signal it already caught if the listener goes before the event loop's next poll. That poll is certain only
-  // between two setImmediate callbacks: the first can run before it.
-  const stopForwarding = (): void => void setImmediate(() => setImmediate(stop));
-
   // Before spawn(): with no listener, a signal arriving as it returns ends this process at once and leaves the CLI running.
   for (const signal of FORWARDED_SIGNALS) process.on(signal, listener);
   try {
     const child = spawn(bin, [...args], { ...options, stdio: ["pipe", "pipe", "pipe"], detached: true });
     group = child.pid;
-    return { child, group, stopForwarding };
-  } catch (err) {
-    stopForwarding();
-    throw err;
+    return await run(child, group);
+  } finally {
+    // The group is dead, and its id can be reused.
+    group = undefined;
+    // Node drops a signal it caught if the last listener goes before the event loop polls again. Only between two
+    // setImmediate callbacks is there always a poll.
+    await setImmediate();
+    await setImmediate();
+    stop();
   }
 }
