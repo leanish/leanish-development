@@ -190,6 +190,20 @@ describe("runToolCommand", () => {
     });
   });
 
+  it("recognises the CLI's failure behind an error about the login", async () => {
+    const runner = new FakeCodingAgentRunner("codex");
+    runner.register("fix", () => {
+      throw new Error("CodexRunner: Codex replaced the linked login", { cause: new CodingAgentExitError("exited with code 1", "spend cap reached") });
+    });
+    const { fake, finalLine } = machine({ runner: () => runner });
+    const run = async (context: ToolRunContext) => {
+      await context.agent({ entrypoint: "fix", input: { package: "first" } }).catch(() => undefined);
+      return {};
+    };
+    expect(await runToolCommand(handlers(run), ["run", "leanish/widget", "--config", "/config/agent.yaml"], fake)).toBe(1);
+    expect(finalLine()).toMatchObject({ status: "error", error: "the coding agent failed: spend cap reached" });
+  });
+
   it("goes on using the agent after an answer it refused", async () => {
     let starts = 0;
     const runner = new FakeCodingAgentRunner("codex");

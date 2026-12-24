@@ -18,12 +18,12 @@ export class RuntimeError extends Error {
 
 /** The coding agent's CLI ended with a failing exit code: no login or quota, say, rather than an answer that was refused. */
 export class CodingAgentExitError extends RuntimeError {
-  /** Why, as short as the CLI said it; may be empty. */
+  /** Why, as the CLI said it, in at most 500 characters; may be empty. */
   readonly reason: string;
 
   constructor(message: string, reason: string) {
     super(message);
-    this.reason = reason;
+    this.reason = reason.slice(0, 500);
   }
 }
 

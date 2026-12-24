@@ -236,7 +236,9 @@ export async function runToolCommand(handlers: ToolHandlers, argv: ReadonlyArray
             credentials: { env: { GH_TOKEN: read }, secrets: [{ name: "GH_TOKEN", value: read }] },
           }));
         } catch (err) {
-          if (err instanceof CodingAgentExitError) agentFailure = err.reason === "" ? err.message : err.reason;
+          // The Codex runner's error about a login it had to save carries the run's own failure as its cause.
+          const exit = [err, (err as Error).cause].find((candidate) => candidate instanceof CodingAgentExitError);
+          if (exit !== undefined) agentFailure = exit.reason === "" ? exit.message : exit.reason;
           throw err;
         }
       },
