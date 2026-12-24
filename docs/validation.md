@@ -1255,3 +1255,34 @@ Released as v0.12.1 (086dce5), rc.2 plus its release metadata (#533). `publish-a
 `@leanish/agent-runtime` on npm for the first time; once the owner approved it there, the registry's integrity was the one
 the run had staged. The six fixtures and the adopters moved to v0.12.1 in PRs whose checks were green, this repository's
 `released-supply-chain.yml` included (#535).
+
+## Release reviews and candidates of 0.12.2 — 2026-12-24
+
+Three candidates. rc.1 (ad9b157) had the cleanup (#537–#544, #546–#549). rc.2 (220c4d2) changed only documentation (#550,
+#551). rc.3 (5727a79) added bump-it's note about packages that split into several versions (#516) and README corrections
+(#553). The fixtures' passes ran on rc.1 and again on rc.3. No gate code changed after rc.1, so its gate runs count for rc.3.
+
+- **Gate**: pinned to rc.1 on TEST_gradle, it passed the PR, and its scan of the fixture's main failed only for the
+  vulnerable snakeyaml kept there on purpose.
+- **Claude Code with Haiku medium**: no skill run failed (rc.1: 18 skill runs, $0.24, 909 s; rc.3: 19, $0.26, 1,257 s). On
+  rc.1, 19 of the 21 PRs were green at first and the other two once their checks were repeated, one of them after a dropped
+  connection. On rc.3 all 21 were green at once.
+- **Codex with Terra medium**: none of the 18 skill runs of each pass failed (rc.1: $0.45, 681 s; rc.3: $0.48, 617 s). On rc.1
+  all 21 PRs were green at once. On rc.3, 17 were, and the other four once five CI runs were repeated: Maven Central had
+  answered HTTP 429, an artifact couldn't be downloaded, or it had answered 404 for versions it has, which the gate reports
+  as versions that aren't there.
+- In every pass bump-it refused the same routine as in 0.12.0's and 0.12.1's, whose minimatch target has a known advisory.
+- **Not seen in a real run**: the note of #516, because no qualifying split was observed on the fixtures. Its tests cover it.
+- **Not repeated**: the guided setup's acceptance; its code was reorganized, covered by its tests.
+
+What each reviewer added:
+
+- **Haiku**, 13 reviews (seven of the cleanup before its PRs, five of rc.1 and one of rc.2's documentation): minor findings,
+  no blocker.
+- **Sol**, three calls on the cleanup's plan and code, and four on the candidates: two missing tests, and false statements in
+  the texts, which it blocked on: exports the CHANGELOG called internal, what the README said about problems, and what the gate's
+  README said `compare` fails on. It approved rc.3 pending its real runs. This time it also did the last review, instead of Astra.
+- **Usage**: 13 Haiku reviews, about 509,000 tokens. Sol, 7 calls: about 0.9M new input tokens, 22.7M cached and 57,000 of output.
+
+Released as v0.12.2 (7c22588), rc.3 plus its release metadata (#552). The six fixtures and the adopters moved to v0.12.2 in
+PRs whose checks were green, this repository's `released-supply-chain.yml` included (#557).
