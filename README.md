@@ -73,4 +73,4 @@ npm run check
 - Use only TypeScript syntax that Node can strip (`erasableSyntaxOnly`): the lint depends on it.
 - `npm run clean` removes test caches and coverage. `npm run clean:deps` also removes every `node_modules`.
 
-The current release is **v0.12.1** ([changelog](CHANGELOG.md)). [Apache-2.0](LICENSE).
+The current release is **v0.12.2** ([changelog](CHANGELOG.md)). [Apache-2.0](LICENSE).
