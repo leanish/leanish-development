@@ -265,7 +265,7 @@ describe("repository advisories", () => {
     const malformed = fakeFetch({ [first]: { body: { message: "nope" } } });
     await expect(fetchRepositoryAdvisories("acme/lib", { fetch: malformed, token: undefined })).rejects.toThrow("aren't a list");
     // A draft is skipped before its optional fields are read, as in v0.7.5; a published entry still fails on a malformed one.
-    const draft = { ...SNAPPY_ADVISORIES[0], ghsa_id: "GHSA-draft", state: "draft", withdrawn_at: 1 };
+    const draft = { ...SNAPPY_ADVISORIES[0], ghsa_id: "GHSA-draft", state: "draft", withdrawn_at: 1, vulnerabilities: "malformed" };
     const withDraft = fakeFetch({ [first]: { body: [draft, SNAPPY_ADVISORIES[1]] } });
     expect((await fetchRepositoryAdvisories("acme/lib", { fetch: withDraft, token: undefined }))!.map((advisory) => advisory.ghsaId)).toEqual(["GHSA-6gp7-6wmv-gxqw"]);
     const malformedPublished = fakeFetch({ [first]: { body: [{ ...draft, state: "published" }] } });
@@ -278,6 +278,14 @@ describe("repository advisories", () => {
     expect(requests.every((request) => new URL(request.url).hostname === "api.github.com")).toBe(true);
     const endless = fakeFetch({ [first]: { body: [], headers: { link: `<${first}>; rel="next"` } } });
     await expect(fetchRepositoryAdvisories("acme/lib", { fetch: endless, token: undefined })).rejects.toThrow("run past 20 pages");
+  });
+
+  it("fetches again, and caches the answer, when a cached entry is corrupt", async () => {
+    const written: unknown[][] = [];
+    const cache = { read: async () => [{ state: "published" }], write: async (_repo: string, entries: ReadonlyArray<unknown>) => { written.push([...entries]); } };
+    const fetch = fakeFetch({ [`${API}/acme/lib/security-advisories?state=published&per_page=100`]: { body: [SNAPPY_ADVISORIES[1]] } });
+    expect((await fetchRepositoryAdvisories("acme/lib", { fetch, token: undefined, cache }))!.map((advisory) => advisory.ghsaId)).toEqual(["GHSA-6gp7-6wmv-gxqw"]);
+    expect(written).toEqual([[SNAPPY_ADVISORIES[1]]]);
   });
 
   it("reads the next page from a Link header as before, and a long run of `<` in linear time", () => {

@@ -336,6 +336,7 @@ describe("createGitHubClient", () => {
 
   it.each([
     ["GraphQL errors on HTTP 200", { errors: [{ message: "nope" }] }],
+    ["GraphQL errors next to the state it asked for", { errors: [{ message: "nope" }], data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } }],
     ["no mutation data", { data: {} }],
     ["a PR still draft", { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } } }],
   ])("rejects %s", async (_name, body) => {

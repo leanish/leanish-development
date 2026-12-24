@@ -100,6 +100,19 @@ describe("tool wrapper generation", () => {
     execFileSync("git", ["rm", "--cached", "build.gradle.kts"], { cwd: f.context.workingCopy.path });
     await expect(generateWrapper(f.context, f.sha, move, f.run)).rejects.toThrow("other repository files: build.gradle.kts");
   });
+  it("rejects files generated inside a submodule, which the scratch copy holds as an empty directory", async () => {
+    const f = await fixture(async (dir) => {
+      await mkdir(join(dir, "module"), { recursive: true });
+      await writeFile(join(dir, "module", "generated.txt"), "added");
+    });
+    const { path, gitDir, headSha } = f.context.workingCopy;
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: path, encoding: "utf8" }).trim();
+    git("update-index", "--add", "--cacheinfo", `160000,${headSha},module`);
+    git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "submodule");
+    const sha = git("rev-parse", "HEAD");
+    const context = { ...f.context, workingCopy: { ...f.context.workingCopy, gitDir, headSha: sha } };
+    await expect(generateWrapper(context, sha, move, f.run)).rejects.toThrow("wrapper generation populated repository directory module");
+  });
   it("stops after a failed task and refuses generated symlinks", async () => {
     const failed = await fixture();
     let calls = 0;

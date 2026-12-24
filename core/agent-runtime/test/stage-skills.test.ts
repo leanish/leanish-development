@@ -1,13 +1,13 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/stage-skills.test.ts at c6282df; see PROVENANCE.md.
-// Local changes: imports this package's modules from `../src/` instead of `../../src/`.
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+// Local changes: imports this package's modules from `../src/` instead of `../../src/`; reinstalling into the same directory is covered.
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { SkillLoader } from "../src/skill/skill-loader.ts";
-import { stageSkills } from "../src/skill/stage-skills.ts";
+import { stageSkills, writePluginDir } from "../src/skill/stage-skills.ts";
 
 const ASK_SKILL_FILE = `---
 name: ask
@@ -116,6 +116,20 @@ describe("stageSkills (byte-identical via fs.cp)", () => {
     } finally {
       await staged.cleanup();
     }
+  });
+
+  it("drops a skill left out of a reinstall, keeping the directory's other files", async () => {
+    const ask = await loader.loadEntrypoint("ask");
+    const karpathy = await loader.load("karpathy-guidelines");
+    const dir = await mkdtemp(join(tmpdir(), "agent-runtime-reinstall-"));
+    const plugin = { dir, pluginName: "seat", description: "Test" };
+    await writePluginDir({ ...plugin, skills: [ask, karpathy] });
+    await writeFile(join(dir, "notes.md"), "mine\n");
+
+    await writePluginDir({ ...plugin, skills: [ask] });
+
+    expect(await readdir(join(dir, "skills"))).toEqual(["ask"]);
+    expect(await readFile(join(dir, "notes.md"), "utf8")).toBe("mine\n");
   });
 
   it("cleans up the staged dir on cleanup()", async () => {

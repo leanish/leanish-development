@@ -1,7 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/claude-code-runner.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: imports this package's modules from `../src/` instead of `../../src/`; stub binaries speak stream-json;
 // write access, usage and failure reasons are covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start;
-// the Haiku window tests reuse one stub.
+// the Haiku window tests reuse one stub; removing the session's saved outputs is covered.
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
@@ -426,6 +426,37 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
     } finally {
       for (const dir of await readdir(stagingParentDir)) await chmod(join(stagingParentDir, dir), 0o700);
     }
+  });
+
+  describe("the session's saved outputs", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it.each([
+      ["the project directory once it's empty", false, []],
+      ["only its own while another session uses the project directory", true, ["other-session"]],
+    ] as const)("don't outlive the run: removes %s", async (_name, shared, left) => {
+      const home = await mkdtemp(join(tmpdir(), "claude-runner-home-"));
+      vi.stubEnv("HOME", home);
+      // The stub writes where `homedir()` points: never the real home.
+      expect(homedir()).toBe(home);
+      const projects = join(home, ".claude", "projects");
+      const { bin, record } = await makeStub([result(ANSWER)], {
+        script: `
+while [ "$1" != "--session-id" ]; do shift; done
+project="${projects}/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$project/$2/tool-results"
+echo output > "$project/$2/tool-results/1.txt"
+[ -s "$project/$2/tool-results/1.txt" ] && echo "SAVED=yes" >> "$(dirname "$0")/record"
+${shared ? 'mkdir "$project/other-session"' : ""}`,
+      });
+      await new ClaudeCodeRunner({ confinement: "sandbox", bin }).run(call());
+      expect(await readFile(record, "utf8")).toContain("SAVED=yes");
+      const directories = await readdir(projects);
+      expect(directories).toHaveLength(shared ? 1 : 0);
+      expect((await Promise.all(directories.map((directory) => readdir(join(projects, directory))))).flat()).toEqual(left);
+    });
   });
 
   it("needs a confinement named, at runtime too", () => {

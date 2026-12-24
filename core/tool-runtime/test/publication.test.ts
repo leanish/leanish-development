@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_BODY_CHARS, MAX_TITLE_CHARS } from "@leanish/agent-runtime/github/github-client";
+import { GitHubApiError, MAX_BODY_CHARS, MAX_TITLE_CHARS } from "@leanish/agent-runtime/github/github-client";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
 import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch, WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
@@ -195,6 +195,23 @@ describe("publication", () => {
     workspace.setPublishUnchanged();
     expect(await publishNew(context(new FakeGitHub(), workspace), fresh, CONTENT)).toBeUndefined();
     await expect(publishNew(context(github), existing, CONTENT)).rejects.toThrow("exists already");
+  });
+
+  it("takes the PR a lost response had opened, and creates it again only when there's none", async () => {
+    const opened = new FakeGitHub();
+    const create = opened.createPullRequest.bind(opened);
+    opened.createPullRequest = async (args) => {
+      await create(args);
+      throw new GitHubApiError("createPullRequest", "network error");
+    };
+    const adopted = await publishNew(context(opened), fresh, CONTENT);
+    expect([...opened.prs.values()].map((pr) => pr.number)).toEqual([adopted!.number]);
+    expect(opened.calls.filter((call) => call.startsWith("createPullRequest"))).toHaveLength(1);
+
+    const failed = new FakeGitHub();
+    failed.fail("createPullRequest");
+    const retried = await publishNew(context(failed), fresh, CONTENT);
+    expect([...failed.prs.values()].map((pr) => pr.number)).toEqual([retried!.number]);
   });
 
   it("hands publishBranch the verified tree, and publishes nothing when nothing was verified", async () => {
@@ -482,6 +499,19 @@ describe("publication", () => {
     expect(github.prs.get(7)?.state).toBe("closed");
     expect(github.calls).toContain("createComment 7 fixed on main already");
     expect(workspace.deletions).toHaveLength(1);
+  });
+
+  it("leaves a PR a person marked ready right before a drafts-only close", async () => {
+    const github = new FakeGitHub(ownPr({ isDraft: true }));
+    const workspace = new InMemoryWorkspace();
+    github.before("getPullRequest", () => github.prs.set(7, { ...github.prs.get(7)!, isDraft: false }));
+    expect(await closeAndDelete(context(github, workspace), 7, HEAD_SHA, "held too long", { onlyDraft: true })).toBe("not-draft");
+    expect(github.prs.get(7)?.state).toBe("open");
+    expect(github.calls.filter((call) => /closePullRequest|createComment/.test(call))).toEqual([]);
+    expect(workspace.deletions).toEqual([]);
+
+    const draft = new FakeGitHub(ownPr({ isDraft: true }));
+    expect(await closeAndDelete(context(draft), 7, HEAD_SHA, "held too long", { onlyDraft: true })).toBe("closed");
   });
 
   it("lists the tool's open PRs oldest first, and clears a leftover branch but not one with an open PR", async () => {

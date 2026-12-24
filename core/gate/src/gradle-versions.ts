@@ -57,7 +57,6 @@ export function compareGradleVersions(left: string, right: string): number {
   if (a.length === b.length) return 0;
   const longer = a.length > b.length ? a : b;
   const extra = longer[Math.min(a.length, b.length)]!;
-  // An extra numeric part is higher; an extra non-numeric part is lower.
   const longerIsHigher = extra.numeric;
   return (a.length > b.length) === longerIsHigher ? 1 : -1;
 }

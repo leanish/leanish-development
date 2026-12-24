@@ -246,6 +246,16 @@ describe("runSkill usage", () => {
     await expect(runSkill(failing.ctx, CALL)).rejects.toThrowError(/cli broke/);
   });
 
+  it("still gives the recorder the record, and the caller the answer, when the logger throws", async () => {
+    const { ctx, records } = contextWith(new ScriptedRunner({}));
+    const down = () => {
+      throw new Error("logger down");
+    };
+    const brokenLogger: SkillContext["logger"] = { debug: down, info: down, warn: down, error: down, with: () => brokenLogger };
+    await expect(runSkill({ ...ctx, logger: brokenLogger }, CALL)).resolves.toEqual({ ok: true });
+    expect(records).toHaveLength(1);
+  });
+
   it("records a fake runner's call as synthetic, costing nothing", async () => {
     const runner = new FakeCodingAgentRunner("codex");
     runner.register("probe", () => ({ responseText: VALID }));

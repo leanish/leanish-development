@@ -554,6 +554,14 @@ describe("publisher identity", () => {
     expect(await changes(base, head, attested)).toEqual([]);
     await expect(changes(base, head, rewritten((entries) => [...entries, entries[1]]))).rejects.toThrow(/unrecognized provenance/);
     await expect(changes(base, head, rewritten((entries) => [entries[0], { ...entries[1], predicateType: SLSA_V02 }]))).rejects.toThrow(/unrecognized provenance/);
+    // Refused for the type itself, even when the statement also carries what the entry's type would read.
+    const readable = (entry: Record<string, unknown>) => {
+      const { dsseEnvelope } = entry["bundle"] as { dsseEnvelope: { payload: string } };
+      const statement = JSON.parse(Buffer.from(dsseEnvelope.payload, "base64").toString("utf8")) as { predicate: object };
+      const predicate = { ...statement.predicate, invocation: { configSource: { uri: "git+https://github.com/acme/lib@refs/heads/main", entryPoint: ".github/workflows/release.yml" } } };
+      return { predicateType: SLSA_V02, bundle: { dsseEnvelope: { payload: Buffer.from(JSON.stringify({ ...statement, predicate })).toString("base64") } } };
+    };
+    await expect(changes(base, head, rewritten((entries) => [entries[0], readable(entries[1]!)]))).rejects.toThrow(/unrecognized provenance/);
   });
 
   it("compares a source's repository and workflow apart, not as the text they join into", async () => {

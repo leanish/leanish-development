@@ -71,6 +71,7 @@ describe("grantOf", () => {
     // Nothing recorded what the issue showed: fail closed.
     const { shown: _shown, ...unknown } = record;
     expect(grantOf(input({ record: unknown }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:young-shown" });
+    expect(grantOf(input({ record: { ...record, shown: { ...record.shown!, since: "not a time" } } }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:young-shown" });
     // While the issue is being rewritten with a newcomer, nothing authorizes anything.
     expect(grantOf(input({ record: { ...record, shown: { ...record.shown!, since: "pending" } } }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:young-pending" });
     // A label added after that run covers both.
@@ -139,6 +140,7 @@ describe("grantOf", () => {
     // A new label reusing the spent grant's reason, or one written before that grant: refused.
     const reused = input({ record: { ...record, grant, attempts: [attempt({ outcome: "pr-closed" })] }, events: [labeled(7), { id: 8, event: "unlabeled", actor: "owner", createdAt: LABELED_AT, label: "take-early" }, labeled(9, "owner", "2026-11-04T10:00:00Z")] });
     expect(grantOf(reused)).toMatchObject({ kind: "refused", noticeId: "take-early:9:reason-reused" });
+    expect(grantOf({ ...reused, comments: [reason(5), reason(6, "owner", "2026-11-03T08:00:30Z")] })).toMatchObject({ kind: "refused", noticeId: "take-early:9:reason-reused" });
     // A new label while the earlier attempt still runs: refused.
     const replacing = input({ record: { ...record, grant, attempts: [attempt()] }, events: [labeled(7), { id: 8, event: "unlabeled", actor: "owner", createdAt: LABELED_AT, label: "take-early" }, labeled(9)] });
     expect(grantOf(replacing)).toMatchObject({ kind: "refused", noticeId: "take-early:9:running" });

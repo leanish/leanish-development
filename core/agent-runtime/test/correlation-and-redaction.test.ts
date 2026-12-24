@@ -1,5 +1,5 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/correlation-and-redaction.test.ts at c6282df; see PROVENANCE.md.
-// Local changes: imports this package's modules from `../src/` instead of `../../src/`.
+// Local changes: imports this package's modules from `../src/` instead of `../../src/`; a secret that's part of another is covered.
 import { PassThrough } from "node:stream";
 
 import { describe, expect, it } from "vitest";
@@ -38,6 +38,14 @@ describe("logger correlation", () => {
 });
 
 describe("logger redaction", () => {
+  it("masks the longer secret whole when a shorter one is part of it, whatever their order", () => {
+    const short = { name: "SHORT", value: "tok-123" };
+    const long = { name: "LONG", value: "tok-123-456" };
+    for (const entries of [[short, long], [long, short]]) {
+      expect(new Redactor(entries).redact("a tok-123-456 b tok-123")).toBe("a <redacted:LONG> b <redacted:SHORT>");
+    }
+  });
+
   it("substring-replaces known secret values with <redacted:NAME>", () => {
     const stream = new PassThrough();
     const read = capture(stream);

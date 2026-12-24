@@ -1,5 +1,5 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/spawn-capture-env.test.ts at c6282df; see PROVENANCE.md.
-// Local changes: imports from `../src/`; the per-line stdout callback is covered; timeout tests synchronize startup and assert process state.
+// Local changes: imports from `../src/`; the per-line stdout callback is covered (a throwing one too); timeout tests synchronize startup and assert process state.
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -223,6 +223,23 @@ describe("spawnCapture's stdout lines", () => {
       onStdoutLine: (line) => lines.push(line),
     })).rejects.toThrow(/exited with code 3/);
     expect(lines).toEqual(["one", "two <redacted:TOKEN>", "three"]);
+  });
+
+  it("hands over the next lines and returns the run's result when the line consumer throws", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "spawn-capture-consumer-"));
+    const bin = join(dir, "lines");
+    await writeFile(bin, "#!/bin/sh\nprintf 'one\\ntwo\\n'\n");
+    await chmod(bin, 0o755);
+    const lines: string[] = [];
+    const result = await spawnCapture({
+      bin, args: [], cwd: dir, env: {}, timeoutMs: 10_000, captureCapBytes: 100, label: "Test",
+      onStdoutLine: (line) => {
+        lines.push(line);
+        throw new Error("consumer broke");
+      },
+    });
+    expect(result.responseText).toBe("one\ntwo\n");
+    expect(lines).toEqual(["one", "two"]);
   });
 
   it("decodes characters split across reads and cuts a runaway line short, dropping its rest", async () => {
