@@ -30,6 +30,8 @@ node document-it/src/cli.ts ../widget > audit.md
 - **It can't write files, run commands, browse the web or read outside the directory.** Claude Code sets those limits, and document-it also denies the usual places for credentials in your home.
 - **A subdirectory costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
-- **Published pages, such as a wiki, aren't checked.** An audit that takes over 30 minutes is stopped.
+- **It checks files, not web pages.** The agent is told to look at READMEs, `docs/` and comments. It may also check other documentation in the directory, such as `AGENTS.md` or a site's sources, but that isn't guaranteed. A published site is never opened.
+- **A GitHub wiki is a separate repository.** Alone, it has no code to compare with. Clone it inside the directory so the agent can see both.
+- **An audit that takes over 30 minutes is stopped.**
 
 What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`.
