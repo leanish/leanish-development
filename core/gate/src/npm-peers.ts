@@ -46,6 +46,8 @@ export interface PeerSources {
    * plans them as one unit judges against all of them. Undefined for a companion, which moves only its own copy.
    */
   identity(name: string, from: string, to: string, replaced?: ReadonlyArray<string>): Promise<ReadonlyArray<string>>;
+  /** The advisory groups a planned target may bring, at the locations that move to it, because exceptions cover them. */
+  excepted?(name: string, version: string, locations: ReadonlyArray<string>, snapshot: Snapshot): ReadonlySet<string>;
   line(name: string, version: string): string;
   isTrusted(name: string): boolean;
   readonly now: Date;
@@ -297,7 +299,10 @@ async function optionsFor(node: Node, anchors: ReadonlyArray<PeerMove>, moves: R
   for (const version of targets.length > 0 ? targets : [node.from, ...node.candidates]) {
     if (!node.manifests.has(version)) continue;
     try {
-      if (version !== node.from && !fixes(snapshot, pkg(node, node.from), node.from, [], version)) continue;
+      // Another lockfile's copy may move to another version, which this one's exceptions don't have to cover.
+      const landing = targets.length > 0 ? moves.filter((move) => move.name === node.name && move.to === version).flatMap((move) => move.locations) : undefined;
+      const excepted = landing === undefined ? undefined : sources.excepted?.(node.name, version, landing, snapshot);
+      if (version !== node.from && !fixes(snapshot, pkg(node, node.from), node.from, [], version, excepted)) continue;
       // Rule targets already satisfy their age rule (security fixes may be young); companions must be aged.
       if (targets.length === 0 && version !== node.from) {
         if (!await isAged(node.name, version, sources) && version !== forced) continue;
