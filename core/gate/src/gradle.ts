@@ -61,7 +61,8 @@ export interface GradleConfiguration {
   readonly id: string;
   readonly kind: "project" | "buildscript" | "settings";
   readonly resolved: ReadonlyArray<Coordinates>;
-  readonly unresolved: ReadonlyArray<{ readonly requested: string; readonly failure: string }>;
+  /** `rateLimited`: a repository answered 429 (too many requests), so it may well resolve later. */
+  readonly unresolved: ReadonlyArray<{ readonly requested: string; readonly failure: string; readonly rateLimited?: true }>;
   readonly declared: ReadonlyArray<DeclaredDependency>;
   /** Declared/inherited constraints with nonempty group and name, including grouped projects; absent in older inventories. */
   readonly constraints?: ReadonlyArray<DeclaredConstraint>;
@@ -384,7 +385,7 @@ function parseConfiguration(raw: unknown, where: string): GradleConfiguration {
     }),
     unresolved: list("unresolved").map((entry) => {
       const item = isObject(entry) ? entry : {};
-      return { requested: text(item["requested"], "requested"), failure: optional(item["failure"], "failure") ?? "unknown failure" };
+      return { requested: text(item["requested"], "requested"), failure: optional(item["failure"], "failure") ?? "unknown failure", ...flag(item["rateLimited"], "rateLimited") };
     }),
     declared: list("declared").map((entry) => {
       const item = isObject(entry) ? entry : {};
@@ -431,9 +432,9 @@ function parseVersionConstraint(raw: unknown): { readonly versionConstraint?: Gr
   return { versionConstraint: { strictVersion, requiredVersion, preferredVersion, rejectedVersions, branch } };
 }
 
-function flag<Name extends "strict" | "moved">(value: unknown, name: Name): { [key in Name]?: true } {
+function flag<Name extends "strict" | "moved" | "rateLimited">(value: unknown, name: Name): { [key in Name]?: true } {
   if (value === undefined) return {};
-  if (value !== true) throw new Error(`Gradle inventory: a declaration's ${name} flag must be true when present`);
+  if (value !== true) throw new Error(`Gradle inventory: a ${name} flag must be true when present`);
   return { [name]: true } as { [key in Name]?: true };
 }
 
@@ -494,16 +495,25 @@ export function ignoresResolution(ignored: ReadonlyArray<string>, location: stri
   return ignored.includes(location);
 }
 
-/** Configurations that didn't fully resolve, unless config ignores them. */
+/** Configurations that didn't fully resolve, unless config ignores them. What a repository's rate limit left out is one problem. */
 export function gradleResolutionProblems(inventory: GradleInventory, ignored: ReadonlyArray<string>): string[] {
   const problems: string[] = [];
+  const rateLimited = new Set<string>();
   for (const build of inventory.builds) {
     for (const configuration of build.configurations) {
       const location = gradleLocation(build.build, configuration.id);
       if (ignoresResolution(ignored, location)) continue;
       if (configuration.error !== undefined) problems.push(`Gradle ${location} didn't resolve: ${configuration.error}`);
-      for (const missing of configuration.unresolved) problems.push(`Gradle ${location} couldn't resolve ${missing.requested}: ${missing.failure}`);
+      for (const missing of configuration.unresolved) {
+        if (missing.rateLimited) rateLimited.add(missing.requested);
+        else problems.push(`Gradle ${location} couldn't resolve ${missing.requested}: ${missing.failure}`);
+      }
     }
+  }
+  if (rateLimited.size > 0) {
+    const others = rateLimited.size > 1 ? ` and ${rateLimited.size - 1} more` : "";
+    problems.push(`Gradle couldn't resolve ${[...rateLimited][0]}${others}, because a repository answered 429 (too many requests). `
+      + "Run it again later. In GitHub Actions, run the whole workflow, because its failed jobs alone would reuse this result");
   }
   return problems;
 }

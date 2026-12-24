@@ -10,7 +10,7 @@ import type { Located } from "./findings.ts";
 import type { Fetch } from "./http.ts";
 import { label, type PackageVersion, uniqueVersions } from "./package-version.ts";
 import type { ChangedVersion } from "./release-age.ts";
-import { pomUrl } from "./source-repos.ts";
+import { pomUrl, rateLimitHint } from "./source-repos.ts";
 
 /** Publish times from POM `Last-Modified`, each version asked once per run. */
 export class MavenDates {
@@ -39,7 +39,7 @@ export class MavenDates {
       const url = pomUrl(repository, pkg);
       const response = await this.fetch(url, { method: "HEAD" });
       if (response.status === 404) continue;
-      if (!response.ok) throw new Error(`POM lookup ${url} failed with HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`POM lookup ${url} failed with HTTP ${response.status}${rateLimitHint(response.status)}`);
       const header = response.headers.get("last-modified");
       const date = header === null ? undefined : new Date(header);
       if (date === undefined || Number.isNaN(date.getTime())) throw new Error(`${url} has no valid Last-Modified header`);
