@@ -107,6 +107,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Majors computed late in a run** don't recheck the PRs that the run already handled.
 - **A version or name that makes an invalid branch name,** with `..` or ending in `.lock`, fails that update.
 - **A PR description has a length limit,** and a held one can lose table rows or be refused earlier than GitHub would.
+- **bump-it's notes about split packages count toward that limit too.** A routine whose plan barely fit can go over it and fail visibly. The other units go on.
 - **With Claude Code, a very large input fails before it starts:** about 1 MB on macOS, and 128 KB on Linux.
 
 ### Publishing @leanish/agent-runtime
