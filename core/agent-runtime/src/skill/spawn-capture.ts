@@ -1,6 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/spawn-capture.ts at c6282df; see PROVENANCE.md.
-// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), and optional stdin text.
-import { spawn } from "node:child_process";
+// Local changes: an optional per-line stdout callback (decoded across chunks, each line bounded), optional stdin text, and
+// termination signals listened for before the spawn.
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
@@ -118,18 +119,13 @@ export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocat
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
   return new Promise((resolve, reject) => {
-    const child = spawn(options.bin, [...options.args], {
+    const { child, group, stopForwarding } = spawnGroup(options.bin, options.args, {
       cwd: options.cwd,
       env: {
         ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
         ...options.env,
       },
-      stdio: ["pipe", "pipe", "pipe"],
-      // Its own process group (id = its pid), so ending the run ends everything it started.
-      detached: true,
     });
-    const group = child.pid;
-    const stopForwarding = forwardTerminationSignals(group);
     // A process that ends without reading it all breaks the pipe: its exit code says what happened, not this error.
     child.stdin.on("error", () => {});
     child.stdin.end(options.stdin ?? "");
@@ -272,21 +268,46 @@ export async function killGroup(group: number | undefined): Promise<void> {
 
 const FORWARDED_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
+/** A CLI started by `spawnGroup`. */
+export interface SpawnedGroup {
+  readonly child: ChildProcessWithoutNullStreams;
+  /** The group's id, which is the CLI's pid; undefined when it couldn't start (`child` then emits 'error'). */
+  readonly group: number | undefined;
+  /** Stops passing termination signals on, once those that already arrived are handled. */
+  readonly stopForwarding: () => void;
+}
+
 /**
- * A detached group doesn't get the terminal's Ctrl-C, so while the CLI runs,
- * a termination signal reaching this process kills the group, then is raised
- * again with the listener gone so this process reacts as it would have.
- * Returns the function that stops forwarding.
+ * Starts `bin` in its own process group, so ending the run ends everything it started. A detached group doesn't get
+ * the terminal's Ctrl-C, so until `stopForwarding`, a termination signal reaching this process kills the group, then
+ * is raised again with the listener gone so this process reacts as it would have.
  */
-export function forwardTerminationSignals(group: number | undefined): () => void {
+export function spawnGroup(
+  bin: string,
+  args: ReadonlyArray<string>,
+  options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv },
+): SpawnedGroup {
+  let group: number | undefined;
   const listener = (signal: NodeJS.Signals): void => {
-    stop();
     signalGroup(group, "SIGKILL");
+    stop();
     process.kill(process.pid, signal);
   };
   const stop = (): void => {
     for (const signal of FORWARDED_SIGNALS) process.removeListener(signal, listener);
   };
+  // Node drops a signal it already caught if the listener goes before the event loop's next poll. That poll is certain only
+  // between two setImmediate callbacks: the first can run before it.
+  const stopForwarding = (): void => void setImmediate(() => setImmediate(stop));
+
+  // Before spawn(): with no listener, a signal arriving as it returns ends this process at once and leaves the CLI running.
   for (const signal of FORWARDED_SIGNALS) process.on(signal, listener);
-  return stop;
+  try {
+    const child = spawn(bin, [...args], { ...options, stdio: ["pipe", "pipe", "pipe"], detached: true });
+    group = child.pid;
+    return { child, group, stopForwarding };
+  } catch (err) {
+    stopForwarding();
+    throw err;
+  }
 }

@@ -1,9 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-quota-baseline.ts at c6282df; see PROVENANCE.md.
-import { spawn } from "node:child_process";
-
 import type { Redactor } from "../logger/redactor.ts";
 import type { RateLimitSnapshot, RateLimitWindowName, RateLimitWindowReading } from "../usage/quota.ts";
-import { forwardTerminationSignals, killGroup, scrubbedProcessEnv, withoutAmbientCredentials } from "./spawn-capture.ts";
+import { killGroup, scrubbedProcessEnv, spawnGroup, withoutAmbientCredentials } from "./spawn-capture.ts";
 
 /**
  * The account's quota right before a Codex run, read through `codex app-server`
@@ -44,14 +42,10 @@ const RATE_LIMITS_ID = 3;
 
 export function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaBaseline> {
   return new Promise((resolve, reject) => {
-    const child = spawn(options.bin, ["app-server"], {
+    const { child, group, stopForwarding } = spawnGroup(options.bin, ["app-server"], {
       cwd: options.cwd,
       env: { ...withoutAmbientCredentials(scrubbedProcessEnv()), ...options.env },
-      stdio: ["pipe", "pipe", "pipe"],
-      detached: true,
     });
-    const group = child.pid;
-    const stopForwarding = forwardTerminationSignals(group);
     let markExited: () => void = () => {};
     const exited = new Promise<void>((done) => {
       markExited = done;
