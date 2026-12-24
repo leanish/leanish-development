@@ -81,11 +81,18 @@ describe("withWebsite", () => {
     expect(requests.map(({ path }) => path)).not.toContain("/login");
   });
 
-  it("says why a page couldn't be read, and leaves out what isn't one", async () => {
+  it("copies a page once when a link leaves out its last slash or adds index", async () => {
+    const { docs } = await copy({ "/docs/": page('Hi <a href="/docs">a</a><a href="index">b</a>'), "/docs": page("Hi"), "/docs/index": page("Hi") });
+    expect(docs.pages).toEqual(["index.txt"]);
+    expect(docs.skipped).toEqual([]);
+  });
+
+  it("says why a page couldn't be read", async () => {
     const { docs } = await copy({
-      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a>'),
+      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a>'),
       "/docs/app": page('<div id="app"></div><script>render()</script>'),
       "/docs/big": page("a".repeat(5 * 1024 * 1024 + 1)),
+      "/docs/long": page("a".repeat(1024 * 1024 + 1)),
       "/docs/latin": { headers: { "content-type": "text/html" }, body: Buffer.from("caf\xe9", "latin1") },
       "/docs/logo.png": { headers: { "content-type": "image/png" }, body: "x" },
     });
@@ -95,6 +102,8 @@ describe("withWebsite", () => {
       `${SITE}/docs/app: it has no text; it may need JavaScript to show it`,
       `${SITE}/docs/big: larger than 5 MiB`,
       expect.stringMatching(/^https:\/\/widget\.example\/docs\/latin: .*utf-8/),
+      `${SITE}/docs/logo.png: not an HTML page (image/png)`,
+      `${SITE}/docs/long: its text is larger than 1 MiB`,
     ]);
   });
 

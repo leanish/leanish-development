@@ -9,7 +9,7 @@ import { MIMEType } from "node:util";
 import { createDocument } from "@mixmark-io/domino";
 import TurndownService from "turndown";
 
-import { copyPage, type ExternalDocs, MAX_PAGES, withTempDir } from "./external-docs.ts";
+import { copyPage, type ExternalDocs, MAX_PAGE_BYTES, MAX_PAGES, withTempDir } from "./external-docs.ts";
 import { fenced } from "./report.ts";
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
@@ -53,8 +53,9 @@ async function copySite(name: string, url: string, directory: string, limits: Li
       const link = queue.shift()!;
       try {
         const page = await fetchPage(link, { inScope, agent, request: limits.request });
-        // Two addresses can lead to one page, and not every link leads to a page.
-        if (page === undefined || (page.url.href !== link.href && seen.has(page.url.href))) continue;
+        const file = `${page.url.pathname.slice(scope.length + 1).replace(/(^|\/)$/, "$1index")}.txt`;
+        // Two addresses can lead to one page.
+        if ((page.url.href !== link.href && seen.has(page.url.href)) || addresses.has(file)) continue;
         seen.add(page.url.href);
         const { text, links } = readHtml(page.html, page.url);
         for (const next of links) {
@@ -63,8 +64,9 @@ async function copySite(name: string, url: string, directory: string, limits: Li
           queue.push(next);
         }
         if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
-        const file = `${page.url.pathname.slice(scope.length + 1).replace(/(^|\/)$/, "$1index")}.txt`;
-        const reason = copyPage(Buffer.from(text), join(directory, file));
+        const content = Buffer.from(text);
+        if (content.length > MAX_PAGE_BYTES) throw new Error("its text is larger than 1 MiB");
+        const reason = copyPage(content, join(directory, file));
         if (reason !== undefined) throw new Error(reason);
         addresses.set(file, page.url.href);
       } catch (err) {
@@ -74,7 +76,7 @@ async function copySite(name: string, url: string, directory: string, limits: Li
   } finally {
     agent.destroy();
   }
-  if (addresses.size === 0) throw new Error(`no page could be read (${skipped.join("; ") || `${url}: not an HTML page`})`);
+  if (addresses.size === 0) throw new Error(`no page could be read (${skipped.join("; ")})`);
   if (queue.length > 0) {
     const limit = addresses.size === limits.pages ? `beyond the first ${limits.pages} pages` : `not reached in ${limits.siteTimeoutMs / 60_000} minutes`;
     skipped.push(`${queue.length} more links under ${url}: ${limit}`);
@@ -87,8 +89,8 @@ interface FetchOptions extends Pick<Limits, "request"> {
   readonly agent: Agent;
 }
 
-/** The page at `url`, where its redirects lead; undefined when it isn't HTML, such as an image. */
-async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; html: string } | undefined> {
+/** The page at `url`, or where its redirects lead. */
+async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; html: string }> {
   let current = url;
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
     const response = await get(current, options);
@@ -102,7 +104,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
       }
       if (statusCode !== 200) throw new Error(`HTTP ${statusCode}`);
       const { essence, params } = new MIMEType(headers["content-type"] ?? "application/octet-stream");
-      if (!["text/html", "application/xhtml+xml"].includes(essence)) return undefined;
+      if (!["text/html", "application/xhtml+xml"].includes(essence)) throw new Error(`not an HTML page (${essence})`);
       return { url: current, html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
     } finally {
       response.destroy();

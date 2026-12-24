@@ -78,10 +78,10 @@ externalDocs:
       - ~/dev/widget-server
 ```
 
-It reads the page at `url`, and those it links to at or under that address, up to 500 pages or 5 minutes. A narrower `url` costs less and leaves out what you don't need, such as a blog, old versions or translations. The report gives each page's address and the date it was read.
+It reads the page at `url`, and those it links to at or under that address, up to 500 pages. After 5 minutes it starts no more. A narrower `url` costs less and leaves out what you don't need, such as a blog, old versions or translations. The report gives each page's address and the date it was read.
 
 - **Public pages only.** It uses HTTPS, sends no credentials or cookies, and doesn't connect to private addresses.
-- **It reads text, not images.** A page that needs JavaScript to show its text goes to "Not checked", like any other it can't read, with the reason.
+- **It reads text, not images.** A page that needs JavaScript to show its text goes to "Not checked" with the reason, like any other link it can't read, such as a PDF.
 - **It finds pages by their links,** ignoring what follows a `?`. It doesn't see a page that nothing links to, and doesn't read `robots.txt`.
 - **A page can try to mislead the agent,** as in a wiki.
 

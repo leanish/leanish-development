@@ -19,7 +19,7 @@ const PAGE_EXTENSIONS = new Set([
 ]);
 const AGENT_INSTRUCTIONS = /^(claude(\.local)?|agents(\.override)?)\.md$/i;
 export const MAX_PAGES = 500;
-const MAX_PAGE_BYTES = 1024 * 1024;
+export const MAX_PAGE_BYTES = 1024 * 1024;
 const CLONE_TIMEOUT_MS = 5 * 60 * 1000;
 const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
