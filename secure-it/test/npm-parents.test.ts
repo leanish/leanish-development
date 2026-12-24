@@ -106,6 +106,10 @@ describe("moving a parent instead of overriding its range", () => {
   it("moves no parent for a copy the root's own override holds: raising that override is needed anyway", async () => {
     const result = await parents({ parent: PARENT }, { overrides: { brace: "1.1.0" } });
     expect(result.fixes).toEqual([brace()]);
+    const moved = await parents({ parent: PARENT });
+    const overrides = new Map([["package-lock.json", repositoryOverrides({ overrides: { brace: "1.1.0" } })]]);
+    const plan = await planFor(moved.fixes, { named: undefined, lockfiles: lockfiles(), overrides, gradle: undefined, tagCommit: async () => undefined });
+    expect(plan.moves.map((move) => [move.name, move.mechanism])).toEqual([["brace", "npm-override"], ["parent", "npm-direct"]]);
   });
 
   it("keeps the override when the root's override holds the parent itself", async () => {
@@ -335,10 +339,11 @@ describe("npm parents admitting some of the copies they must", () => {
   } }]]);
   const parentVersions = (versions: Record<string, Record<string, string>>): Registry["x"] => Object.fromEntries(Object.entries(versions).map(([version, dependencies]) => [version, { time: OLD, dependencies }]));
   const BASE = { "1.0.0": { x: "~1.0.0", y: "~1.0.0", z: "~1.0.0" } };
-  const run = async (fixes: SecurityFix[], registry: Registry, options: { affected?: Record<string, string[]>; other?: string } = {}) => {
+  const run = async (fixes: SecurityFix[], registry: Registry, options: { affected?: Record<string, string[]>; other?: string; overrides?: Record<string, string> } = {}) => {
     const lockfiles = locks(options.other);
-    const result = await withParents(fixes, { lockfiles, env: environment(registry, options.affected), config: parseConfig({}), exceptions: NO_EXCEPTIONS });
-    const plan = await planFor(result, { named: undefined, lockfiles, gradle: undefined, tagCommit: async () => undefined });
+    const overrides = new Map([["package-lock.json", repositoryOverrides({ overrides: options.overrides ?? {} })]]);
+    const result = await withParents(fixes, { lockfiles, overrides, env: environment(registry, options.affected), config: parseConfig({}), exceptions: NO_EXCEPTIONS });
+    const plan = await planFor(result, { named: undefined, lockfiles, overrides, gradle: undefined, tagCommit: async () => undefined });
     return {
       result,
       notes: result.flatMap((fix) => fix.notes ?? []),
@@ -372,6 +377,12 @@ describe("npm parents admitting some of the copies they must", () => {
       ...BASE, "1.1.0": { x: "^1.1.0", y: "~1.0.0", z: "~1.0.0" }, "1.2.0": { x: "^1.1.0", y: "^1.1.0", z: "~0.9.0" },
     }) });
     expect(moves).toEqual(["parent 1.1.0 npm-direct", "x 1.1.0 npm-lock", "y 1.1.0 npm-override", "z 1.0.5 npm-lock"]);
+  });
+
+  it("doesn't ask a parent to admit a copy the root's override holds, only to still bring it", async () => {
+    const versions = parentVersions({ ...BASE, "1.1.0": { y: "^1.1.0", z: "~1.0.0" }, "1.2.0": { x: "~1.0.0", y: "^1.1.0", z: "~1.0.0" } });
+    const { moves } = await run([fixOf("x", "1.0.0", "1.1.0"), fixOf("y", "1.0.0", "1.1.0")], { parent: versions }, { overrides: { x: "1.0.0" } });
+    expect(moves).toEqual(["parent 1.2.0 npm-direct", "x 1.1.0 npm-override", "y 1.1.0 npm-lock"]);
   });
 
   it("searches again without a copy another parent can't admit", async () => {

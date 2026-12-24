@@ -142,8 +142,14 @@ export async function withRequiredYoung(execution: Execution, units: ReadonlyArr
 async function overridesOf(tree: Tree, lockfiles: ReadonlyMap<string, unknown>): Promise<Map<string, RepositoryOverrides>> {
   const overrides = new Map<string, RepositoryOverrides>();
   for (const lockfile of lockfiles.keys()) {
-    const text = await tree.read(join(dirname(lockfile), "package.json"));
-    if (text !== undefined) overrides.set(lockfile, repositoryOverrides(JSON.parse(text)));
+    const path = join(dirname(lockfile), "package.json");
+    const text = await tree.read(path);
+    if (text === undefined) continue;
+    try {
+      overrides.set(lockfile, repositoryOverrides(JSON.parse(text)));
+    } catch (err) {
+      throw new Error(`${path}: ${(err as Error).message}`);
+    }
   }
   return overrides;
 }

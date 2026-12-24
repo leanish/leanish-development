@@ -58,6 +58,8 @@ interface Obligation {
   readonly to: string;
   /** Its range admits the target today: a new version must keep admitting it, but moving gains nothing for it. */
   readonly required: boolean;
+  /** The root's override decides the copy's version: a new parent version must still bring the copy, whatever its range. */
+  readonly held?: true;
 }
 
 /**
@@ -214,7 +216,7 @@ function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<str
       const { declaredByWorkspace, dependents } = dependentsOf(lockfiles, location);
       const excluding = dependents.filter((dependent) => !satisfies(fix.to!.version, dependent.spec));
       if (declaredByWorkspace || dependents.length === 0 || excluding.length === 0 || heldByOverride(lockfiles, overrides, location, fix.to!.version)) continue;
-      const lockfile = lockfilePathOf(lockfiles, location);
+      const lockfile = lockfileOf(lockfiles, location).path;
       const packages = lockEntries(lockfiles.get(lockfile));
       const keys: string[] = [];
       for (const dependent of excluding) {
@@ -238,9 +240,10 @@ function obligationsOf(fixes: ReadonlyArray<FixWork>, lockfiles: ReadonlyMap<str
       for (const location of fix.locations) {
         const key = `${copyKey(fix.name, location)}|${fix.to!.version}`;
         if (entry.obligations.has(key)) continue;
-        if (lockfilePathOf(lockfiles, location) !== entry.lockfile) continue;
+        if (lockfileOf(lockfiles, location).path !== entry.lockfile) continue;
         if (dependentsOf(lockfiles, location).dependents.some((dependent) => dependent.path === entry.dependent.path)) {
-          entry.obligations.set(key, { fix, location, name: fix.name, to: fix.to!.version, required: true });
+          const held = heldByOverride(lockfiles, overrides, location, fix.to!.version);
+          entry.obligations.set(key, { fix, location, name: fix.name, to: fix.to!.version, required: true, ...(held ? { held } : {}) });
         }
       }
     }
@@ -359,21 +362,14 @@ class ParentSearch {
 /**
  * Whether a parent version's requirements admit an obligation's target: every edge of its manifest that would
  * install the very copy (an ordinary dependency below the parent, a peer beside it, as npm places them) admits it,
- * and there's at least one.
+ * and there's at least one. For a copy the root's override holds, having that edge is enough.
  */
-function admits(manifest: Record<string, unknown>, packages: Readonly<Record<string, unknown>>, parentPath: string, obligation: Pick<Obligation, "location" | "name" | "to">): boolean {
+function admits(manifest: Record<string, unknown>, packages: Readonly<Record<string, unknown>>, parentPath: string, obligation: Pick<Obligation, "location" | "name" | "to" | "held">): boolean {
   const key = obligation.location.slice(obligation.location.lastIndexOf("node_modules/") + "node_modules/".length);
   const copy = obligation.location.slice(obligation.location.indexOf("node_modules/"));
   const applicable = requirements(manifest).filter((edge) => edge.key === key && requiredPath(packages, parentPath, edge.key, edge.peer) === copy);
   return applicable.length > 0 && applicable.every((edge) => {
     const spec = requirementSpec(edge.key, edge.spec);
-    return spec.name === obligation.name && satisfies(obligation.to, spec.range);
+    return spec.name === obligation.name && (obligation.held === true || satisfies(obligation.to, spec.range));
   });
-}
-
-/** The lockfile path whose directory prefixes a gate location. */
-function lockfilePathOf(lockfiles: ReadonlyMap<string, unknown>, location: string): string {
-  const { lock } = lockfileOf(lockfiles, location);
-  for (const [path, candidate] of lockfiles) if (candidate === lock) return path;
-  throw new Error(`no lockfile holds ${location}`);
 }
