@@ -32,6 +32,8 @@ export interface Finding {
   readonly reviewed: boolean;
   /** Only the project's repository reports it, and every reviewed source answered; false too when one couldn't. */
   readonly repositoryOnly: boolean;
+  /** Malware by the project's repository alone: every reviewed source answered, and none calls it that. */
+  readonly repositoryMalware: boolean;
   readonly summary: string | undefined;
   readonly severity: string | undefined;
   readonly locations: ReadonlyArray<string>;
@@ -69,12 +71,13 @@ export function inherits(baseline: Evidence, key: string, reviewed: boolean): bo
 export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot): Finding[] {
   const findings: Finding[] = [];
   for (const pkg of packages) {
-    const byGroup = new Map<string, { ids: Set<string>; malicious: boolean; reviewed: boolean; unchecked: boolean; summary?: string; severity?: string }>();
+    const byGroup = new Map<string, { ids: Set<string>; malicious: boolean; reviewedMalware: boolean; reviewed: boolean; unchecked: boolean; summary?: string; severity?: string }>();
     for (const advisory of snapshot.advisories(pkg)) {
       const group = snapshot.group(advisory.id);
-      const entry = byGroup.get(group) ?? { ids: new Set<string>(), malicious: false, reviewed: false, unchecked: false };
+      const entry = byGroup.get(group) ?? { ids: new Set<string>(), malicious: false, reviewedMalware: false, reviewed: false, unchecked: false };
       for (const id of advisory.ids) entry.ids.add(id);
       entry.malicious ||= advisory.malicious;
+      entry.reviewedMalware ||= advisory.malicious && advisory.source !== "repository";
       entry.reviewed ||= advisory.source !== "repository";
       entry.unchecked ||= advisory.reviewGap !== undefined;
       entry.summary ??= advisory.summary;
@@ -91,6 +94,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         malicious: entry.malicious,
         reviewed: entry.reviewed,
         repositoryOnly: !entry.reviewed && !entry.unchecked,
+        repositoryMalware: entry.malicious && !entry.reviewedMalware && !entry.unchecked,
         summary: entry.summary,
         severity: entry.severity,
         locations: pkg.locations,

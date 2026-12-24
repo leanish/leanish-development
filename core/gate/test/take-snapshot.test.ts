@@ -414,12 +414,16 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(scanOf(NETTY, snapshot)).toMatchObject({ failures: [], warnings: [expect.stringContaining(NETTY_GHSA)] });
   });
 
-  it("counts repository malware a reviewed record confirms as reviewed, so a scan fails", async () => {
+  it("keeps the repository's malware record beside the reviewed vulnerability that confirms it, so a scan fails as that", async () => {
     const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
       [OSV_RECORD]: { body: nettyReviewed() },
     }));
-    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "osv" }]);
-    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([
+      { id: NETTY_GHSA, malicious: true, source: "repository" }, { id: NETTY_GHSA, malicious: false, source: "osv" },
+    ]);
+    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({
+      failures: [expect.stringContaining("has no exception")], warnings: [expect.stringContaining("only the package's own repository calls it malware")],
+    });
   });
 
   it("keeps repository malware with a gap when its reviewed record can't be read", async () => {
@@ -539,7 +543,7 @@ describe("reviewed records overriding wider repository ranges", () => {
     const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
       [OSV_RECORD]: { body: nettyReviewed() },
     }, { [`${NETTY.name}@${NETTY_OLD.version}`]: [{ id: NETTY_GHSA }] }));
-    expect(snapshot.advisories(NETTY_OLD)).toHaveLength(2);
+    expect(snapshot.advisories(NETTY_OLD)).toHaveLength(3);
     expect(snapshot.notes).toEqual([]);
   });
 

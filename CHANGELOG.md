@@ -14,6 +14,9 @@
 
 ### Changed
 
+- The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
+  own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
+  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
