@@ -44,27 +44,31 @@ outputSchema:
       items:
         type: object
         additionalProperties: false
-        required: [type, location, claim, correction, evidence, confidence]
+        required: [type, file, claim, correction, evidence, confidence]
         properties:
           type:
             type: string
             enum: [stale, wrong, missing]
-          location:
+          file:
             type: string
             minLength: 1
-            description: File path with a heading or line, e.g. "README.md#configuration".
+            description: The document to correct, only its path from the working directory, e.g. "README.md". The claim is looked up in it. For `missing`, the file where the text belongs, even if it doesn't exist yet.
+          place:
+            type: string
+            minLength: 1
+            description: Where in the file, e.g. a heading, a line or the member a doc comment is about.
           claim:
             type: string
             minLength: 1
-            description: What the documentation says now, one continuous passage copied exactly, so that a search finds it. For `missing`, what it leaves out.
+            description: What the documentation says now, one continuous passage copied from the file exactly as its source has it, markup and tags included, with nothing left out or joined. A finding whose claim isn't in the file is set aside. For `missing`, what it leaves out.
           correction:
             type: string
             minLength: 1
-            description: The corrected text, ready to apply at `location`. When you can't tell which of two documents is right, what to confirm before changing both.
+            description: The corrected text, ready to apply in `file`. When you can't tell which of two documents is right, what to confirm before changing both.
           evidence:
             type: string
             minLength: 1
-            description: The code that shows it, as a path with a line or symbol, and what it does, e.g. "src/client.ts#RETRIES is 3". For two documents that contradict each other, the other one, with its location and words.
+            description: The code that shows it, as a path with a line or symbol, and what it does, e.g. "src/client.ts#RETRIES is 3". For two documents that contradict each other, the other one, with its path and words.
           confidence:
             type: number
             minimum: 0

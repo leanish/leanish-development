@@ -15,6 +15,7 @@ import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
+import { withVerifiedQuotes } from "./quotes.ts";
 import { type Audit, markdownReport } from "./report.ts";
 
 export const USAGE = "usage: document-it [directory] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
@@ -60,7 +61,7 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
   try {
     const workingCopy = await checkoutAt(options.directory);
     const agent = runner(options.readDeny);
-    const audit = await runSkill<object, Audit>(
+    const answer = await runSkill<object, Omit<Audit, "unverifiedQuotes">>(
       {
         entrypoints: ["verify-docs"],
         supportSkills: [],
@@ -80,9 +81,10 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
         ...(options.effort !== undefined ? { effort: options.effort } : {}),
       },
     );
-    if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+    if (!answer.codeFound && answer.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+    const audit = await withVerifiedQuotes(answer, options);
     await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
-    await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length } });
+    await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length, unverifiedQuotes: audit.unverifiedQuotes.length } });
     return 0;
   } catch (err) {
     return fail(1, err);

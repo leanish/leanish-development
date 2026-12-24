@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 
 import { type Audit, type Finding, markdownReport } from "../src/report.ts";
 
-const finding = (location: string, confidence: number): Finding => ({ type: "wrong", location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
-const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], ...parts });
+const finding = (file: string, confidence: number): Finding => ({ type: "wrong", file, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
+const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], unverifiedQuotes: [], ...parts });
 
 it("lists the surest findings first", () => {
   expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5), finding("README.md", 1)] }))).toBe(
@@ -71,6 +71,14 @@ it("says no drift was found only when something was checked", () => {
     expect(markdownReport("widget", unchecked)).not.toContain("No drift found in what was audited.");
   }
   expect(markdownReport("widget", audit({ audited: [], notChecked: ["README.md"] }))).not.toContain("no documentation for users was found");
+});
+
+it("keeps the findings whose quote wasn't found apart, and claims nothing from them", () => {
+  const report = markdownReport("widget", audit({ unverifiedQuotes: [{ ...finding("README.md", 1), place: "Retries" }] }));
+  expect(report).toContain("Read it all.\n\n**Quotes not found:** 1.");
+  expect(report).not.toContain("No drift found");
+  expect(report).not.toContain("% sure");
+  expect(report).toMatch(/No finding could be confirmed\.\n\n## Quotes not found\n\n### README\.md: Retries\n\n\*\*The agent quoted:\*\*\n\n```text\nOld\.\n```\n\n\*\*It proposed:\*\*\n\n```text\nNew\.\n```\n$/);
 });
 
 it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {

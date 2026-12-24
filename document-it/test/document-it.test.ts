@@ -12,14 +12,14 @@ import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner"
 import { documentIt } from "../src/document-it.ts";
 import type { Audit } from "../src/report.ts";
 
-const AUDIT: Audit = {
+const ANSWER = {
   summary: "Checked README.md.",
   codeFound: true,
   audited: ["README.md"],
   notChecked: [],
   leftOut: ["AGENTS.md"],
-  findings: [{ type: "stale", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
-};
+  findings: [{ type: "stale", file: "README.md", place: "Retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
+} satisfies Omit<Audit, "unverifiedQuotes">;
 
 const fenced = (value: unknown) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
 const tempDir = () => mkdtempSync(join(tmpdir(), "document-it-"));
@@ -28,12 +28,13 @@ function checkout(): string {
   const directory = tempDir();
   const git = (...args: string[]) => execFileSync("git", ["-C", directory, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args]);
   git("init", "-q", "-b", "main");
+  writeFileSync(join(directory, "README.md"), "It retries 5 times.");
   git("commit", "-q", "--allow-empty", "--no-gpg-sign", "-m", "start");
   return directory;
 }
 
 /** Runs the command against an agent that answers `answer`. */
-async function run(argv: ReadonlyArray<string>, answer: unknown = AUDIT) {
+async function run(argv: ReadonlyArray<string>, answer: unknown = ANSWER) {
   const agent = new FakeCodingAgentRunner("claude-code", [{ entrypoint: "verify-docs", respond: () => ({ responseText: fenced(answer) }) }]);
   const denied: string[][] = [];
   const stdout = new PassThrough();
@@ -58,13 +59,24 @@ describe("documentIt", () => {
     expect(exitCode).toBe(0);
     expect(stdout).toContain(`# Documentation audit: ${basename(directory)}`);
     expect(stdout).toContain("It retries 3 times.");
-    expect(final).toMatchObject({ msg: "run finished", tool: "document-it", status: "ok", result: { findings: 1 } });
+    expect(final).toMatchObject({ msg: "run finished", tool: "document-it", status: "ok", result: { findings: 1, unverifiedQuotes: 0 } });
     expect(agent.invocations[0]).toMatchObject({ access: "read-only", workingCopies: [{ path: directory, branch: "main" }] });
   });
 
-  it("prints the skill's answer as is with --json", async () => {
+  it("prints the skill's answer, with its quotes checked, with --json", async () => {
     const { stdout } = await run([checkout(), "--json"]);
-    expect(JSON.parse(stdout)).toEqual(AUDIT);
+    expect(JSON.parse(stdout)).toEqual({ ...ANSWER, unverifiedQuotes: [] });
+  });
+
+  it("sets a finding aside when its document doesn't say what it quotes, in both formats and in the run report", async () => {
+    const directory = checkout();
+    const madeUp = { ...ANSWER.findings[0], claim: "It retries 7 times." };
+    const answer = { ...ANSWER, findings: [...ANSWER.findings, madeUp] };
+    const { exitCode, stdout, final } = await run([directory, "--json"], answer);
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({ ...ANSWER, unverifiedQuotes: [madeUp] });
+    expect(final).toMatchObject({ result: { findings: 1, unverifiedQuotes: 1 } });
+    expect((await run([directory], answer)).stdout).toContain("## Quotes not found");
   });
 
   it("passes the model, the effort and every denied path on, relative to the audited directory", async () => {
@@ -87,7 +99,7 @@ describe("documentIt", () => {
   });
 
   it("fails when the agent reports findings without code to check against", async () => {
-    const { exitCode, stdout, final } = await run([checkout()], { ...AUDIT, codeFound: false });
+    const { exitCode, stdout, final } = await run([checkout()], { ...ANSWER, codeFound: false });
     expect(exitCode).toBe(1);
     expect(stdout).toBe("");
     expect(final).toMatchObject({ status: "error", error: expect.stringContaining("no code") });
@@ -95,7 +107,7 @@ describe("documentIt", () => {
 
   it("reports a failure when the output can't be written", async () => {
     const closed = new Writable({ write: (_chunk, _encoding, done) => done(new Error("EPIPE")) });
-    const agent = new FakeCodingAgentRunner("claude-code", [{ entrypoint: "verify-docs", respond: () => ({ responseText: fenced(AUDIT) }) }]);
+    const agent = new FakeCodingAgentRunner("claude-code", [{ entrypoint: "verify-docs", respond: () => ({ responseText: fenced(ANSWER) }) }]);
     const stderr = new PassThrough();
     expect(await documentIt([checkout()], { stdout: closed, stderr, runner: () => agent })).toBe(1);
     stderr.end();
@@ -125,7 +137,7 @@ describe("the real runner", () => {
     mkdirSync(join(home, ".ssh"));
     const record = join(bin, "args");
     const answer = join(bin, "answer");
-    writeFileSync(answer, `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: fenced(AUDIT) })}\n`);
+    writeFileSync(answer, `${JSON.stringify({ type: "result", subtype: "success", is_error: false, result: fenced(ANSWER) })}\n`);
     writeFileSync(join(bin, "claude"), `#!/bin/sh\nprintf '%s\\n' "$@" > "${record}"\ncat "${answer}"\n`);
     chmodSync(join(bin, "claude"), 0o755);
     vi.stubEnv("PATH", `${bin}:${process.env["PATH"]}`);
