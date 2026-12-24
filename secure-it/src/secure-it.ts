@@ -290,6 +290,9 @@ async function runUnit(
     await refreshText(execution, pr, plan, await issueToName(execution, pr, plan));
     return { ...details, outcome: "already-open", pullRequest: pr.url };
   }
+  // Before its issue is asked: a unit that can't run must not use up a person's `take-early`.
+  const agentFailure = execution.context.agentFailure();
+  if (agentFailure !== undefined) return { ...details, outcome: "deferred", reason: `the coding agent already failed in this run (${agentFailure})` };
   const disposition = await execution.authorize({ kind: "unit", plan, ...(owned[0] === undefined ? {} : { branch: owned[0].pr.headRef }) });
   if (disposition.kind === "defer") return { ...details, outcome: "deferred", reason: disposition.reason };
   const tracked = disposition.tracked;

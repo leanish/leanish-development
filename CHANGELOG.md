@@ -34,12 +34,23 @@
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
   where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
   ordinary PR whose plan doesn't change can keep naming its old issue.
+- When the coding agent's CLI fails, such as for lack of credits or an expired login, secure-it and bump-it no longer
+  start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
+  for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
+  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason first in the message.
 
 ### Fixed
 
+- secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
+  its floor. When every parent's range allowed the fixed version, it tried to change only the lockfile, npm put the old
+  version back, and the fix failed with "did not land exactly at".
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
   the start of the `codex app-server` that reads the quota.
+- When Gradle can't resolve dependencies because a Maven repository answers 429 (too many requests), the gate says so in
+  one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
+  dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
+  still fails in both cases.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that
   has a `name`, `description`, `inputSchema`, `outputSchema` or `compatibleCodingAgents` field. It used to take the
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill
@@ -47,6 +58,8 @@
   that block from its text.
 - `@leanish/agent-runtime`'s Claude Code runner unsets `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` for the agent. With
   it set in your environment, a run with several working copies loaded the `.claude/rules` of the ones after the first.
+- Codex no longer loads the skills in the developer's `~/.agents/skills`, nor its own bundled ones, so a run can't follow
+  their instructions.
 
 ### Removed
 

@@ -188,6 +188,8 @@ launchctl bootout "gui/$(id -u)" "$PLIST"
 
 The last JSON line of stderr says `msg: "run finished"`. Its `status` and `exitCode` are about the command, and `result` about each update or PR. **An exit code of 0 can still contain blocked, failed or deferred work,** so read `result`.
 
+When the agent's CLI itself fails, such as for lack of credits or an expired login, the command doesn't start it again: work that needs it fails or waits for the next run, the rest goes on, and the command ends with exit code 1. `error` says why, and `result` is still there.
+
 launchd doesn't rotate the logs, and they can contain details of the repository and the model's answers.
 
 `skills` and `totals` have the model calls, their tokens and an estimate of what they would cost through the API, not a bill. What couldn't be measured is a lower bound or a gap, never a zero. Prices for OpenAI's Standard tier are built in; for Claude or other tiers, add a [price table](tool-configuration.md#optional-price-table).
@@ -204,7 +206,8 @@ launchd doesn't rotate the logs, and they can contain details of the repository 
 | npm: `notarget` for a young version already locked | Your npm is too old to exclude it from its own age rule. Check the version on **launchd's** PATH. Don't turn that rule off globally |
 | A version drifts past its target, or a peer override does nothing | Older releases left this to the agent: upgrade. A nested peer placement that isn't supported is reported and not published |
 | A major with peers is blocked (such as Vitest, its UI and coverage) | They'd need majors that move together, which the tools don't do. Migrate the set by hand, or wait for a compatible one |
-| The agent hit a usage limit, or answered cannot-apply | Nothing unverified was published. Wait for the quota and run again. An adaptation that started counts as one of the two |
+| `the coding agent failed: …` | Its CLI couldn't work: a usage limit, no credits or an expired login, as the message says. Nothing unverified was published. Fix that or wait for the quota, and run again. An adaptation that started counts as one of the two |
+| The agent answered cannot-apply | Nothing unverified was published, and `result` has its reason. An adaptation that started counts as one of the two |
 | It works by hand and fails in launchd | Check the service names, the PAT's expiry and approval, the unlocked keychain, the plist's absolute PATH and HOME, and the agent's login. Don't put credentials in the plist |
 | CI results unavailable or pending | Give the write PAT read access to Actions and commit statuses, and check that the workflow ran on the PR's latest commit |
 

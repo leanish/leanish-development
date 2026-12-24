@@ -54,7 +54,7 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 
 It tries the least intrusive change first:
 
-1. **Move only the locked copy** (npm), if every package that brings it already allows the fix.
+1. **Move only the locked copy** (npm), if every package that brings it already allows the fix and no override keeps it out.
 2. **Update the package that brings it,** within its own line. For npm it picks the version that allows the most fixes. For Gradle, it asks Gradle to prove each candidate, up to six per vulnerable module.
 3. **Add a floor:** an npm override, or an explicit Gradle dependency, recorded in `.github/dependency-floors.json` with the advisories it prevents.
 

@@ -26,6 +26,7 @@ import type { Logger } from "@leanish/agent-runtime/types/logger";
 import type { PreparedBranch, WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import type { Workspace } from "@leanish/agent-runtime/working-copy/workspace";
 
+import { AgentUnavailableError } from "./agent-unavailable.ts";
 import { classifyCi, failingCheckNames, onlyCooldownHolds, unreportedRequired } from "./ci-state.ts";
 import type { OwnPullRequests } from "./own-pr.ts";
 import { inspectOwnership } from "./ownership.ts";
@@ -214,7 +215,10 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
   // Counted before the agent starts: an attempt that fails or publishes nothing still uses one up.
   const attempt = state.adaptations + 1;
   await recordState(publication, pr.number, pr.headSha, { ...state, adaptations: attempt });
-  const pushed = await steps.adapt(pr, checkedOut.prepared, publication, attempt, failingCheckNames(checks));
+  const pushed = await steps.adapt(pr, checkedOut.prepared, publication, attempt, failingCheckNames(checks)).catch((err: unknown) => {
+    if (err instanceof AgentUnavailableError) return "deferred" as const;
+    throw err;
+  });
   if (pushed === "deferred") {
     // Nothing ran: the attempt counted before the agent goes back, so a deferral never uses one up.
     await recordState(publication, pr.number, pr.headSha, state);

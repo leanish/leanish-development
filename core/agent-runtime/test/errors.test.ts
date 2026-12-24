@@ -1,7 +1,7 @@
 // New in this repository.
 import { describe, expect, it } from "vitest";
 
-import { EntrypointInvocationError, EntrypointSchemaError, RuntimeError } from "../src/errors.ts";
+import { CodingAgentExitError, EntrypointInvocationError, EntrypointSchemaError, RuntimeError } from "../src/errors.ts";
 
 describe("errors", () => {
   it("keeps one RuntimeError base that a host's own errors extend", () => {
@@ -9,6 +9,10 @@ describe("errors", () => {
     const error = new HostError("boom");
     expect(error).toBeInstanceOf(RuntimeError);
     expect(error.name).toBe("HostError");
+  });
+
+  it("keeps a failed CLI's reason short", () => {
+    expect(new CodingAgentExitError("exited with code 1", "x".repeat(4000)).reason).toBe("x".repeat(500));
   });
 
   it("carries the entrypoint errors' details as own fields", () => {
