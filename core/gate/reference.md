@@ -96,7 +96,7 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, and the PR leaves that version where it was | Warns; malware fails | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that | Warns, malware included |
 | Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |

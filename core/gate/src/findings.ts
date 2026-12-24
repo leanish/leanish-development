@@ -77,7 +77,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
       const entry = byGroup.get(group) ?? { ids: new Set<string>(), malicious: false, reviewedMalware: false, reviewed: false, unchecked: false };
       for (const id of advisory.ids) entry.ids.add(id);
       entry.malicious ||= advisory.malicious;
-      entry.reviewedMalware ||= advisory.malicious && advisory.source !== "repository";
+      entry.reviewedMalware ||= advisory.malicious && advisory.source !== "repository" && advisory.repositoryMalware !== true;
       entry.reviewed ||= advisory.source !== "repository";
       entry.unchecked ||= advisory.reviewGap !== undefined;
       entry.summary ??= advisory.summary;

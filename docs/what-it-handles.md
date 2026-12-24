@@ -19,6 +19,7 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
 | Known malware, confirmed by a reviewed source | Fails, even if it was already there. No exception allows it | Fails |
+| A vulnerability that only the package's own repository calls malware | Fails if the PR brings it or moves to it, warns if the version didn't change | Fails without an exception, and warns |
 | Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only where the version didn't change | Warns |
 | A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. A proven fix is still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
