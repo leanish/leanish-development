@@ -124,11 +124,13 @@ describe("stageSkills (byte-identical via fs.cp)", () => {
     const dir = await mkdtemp(join(tmpdir(), "agent-runtime-reinstall-"));
     const plugin = { dir, pluginName: "seat", description: "Test" };
     await writePluginDir({ ...plugin, skills: [ask, karpathy] });
+    expect((await readdir(join(dir, "skills"))).sort()).toEqual(["ask", "karpathy-guidelines"]);
     await writeFile(join(dir, "notes.md"), "mine\n");
 
     await writePluginDir({ ...plugin, skills: [ask] });
 
     expect(await readdir(join(dir, "skills"))).toEqual(["ask"]);
+    expect(await readFile(join(dir, "skills", "ask", "SKILL.md"), "utf8")).toBe(ASK_SKILL_FILE);
     expect(await readFile(join(dir, "notes.md"), "utf8")).toBe("mine\n");
   });
 

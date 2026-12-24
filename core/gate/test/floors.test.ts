@@ -70,6 +70,15 @@ describe("floors file", () => {
     );
   });
 
+  it("accepts separate floors for one package on disjoint npm override paths, not overlapping ones", () => {
+    const nested = { ...guavaFloor, ecosystem: "npm", package: "child", version: "2.0.0", declaredIn: "package.json", selector: [["parent", "child"]] };
+    const other = { ...nested, version: "3.0.0", selector: [["other", "child"]] };
+    expect(parseFloors({ floors: [nested, other] })).toHaveLength(2);
+    expect(() => parseFloors({ floors: [nested, { ...other, selector: [["other", "child"], ["parent", "child"]] }] })).toThrow(
+      'duplicates an earlier floor for child in package.json (["parent","child"])',
+    );
+  });
+
   it("rejects malformed entries, security floors without advisories, and duplicates", () => {
     expect(() => parseFloors([])).toThrow('must be { "floors": [...] }');
     expect(() => parseFloors({ floors: [{ ...guavaFloor, ecosystem: "pip" }] })).toThrow("ecosystem must be npm or Maven");

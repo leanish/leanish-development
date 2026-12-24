@@ -434,28 +434,34 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
     });
 
     it.each([
-      ["the project directory once it's empty", false, []],
-      ["only its own while another session uses the project directory", true, ["other-session"]],
-    ] as const)("don't outlive the run: removes %s", async (_name, shared, left) => {
+      ["the project directory once it's empty", { shared: false, exitCode: 0 }],
+      ["the project directory after a failed run too", { shared: false, exitCode: 3 }],
+      ["only its own while another session uses the project directory", { shared: true, exitCode: 0 }],
+    ])("don't outlive the run: removes %s", async (_name, { shared, exitCode }) => {
       const home = await mkdtemp(join(tmpdir(), "claude-runner-home-"));
       vi.stubEnv("HOME", home);
       // The stub writes where `homedir()` points: never the real home.
       expect(homedir()).toBe(home);
       const projects = join(home, ".claude", "projects");
       const { bin, record } = await makeStub([result(ANSWER)], {
+        exitCode,
         script: `
 while [ "$1" != "--session-id" ]; do shift; done
 project="${projects}/$(pwd -P | sed 's/[^A-Za-z0-9]/-/g')"
 mkdir -p "$project/$2/tool-results"
 echo output > "$project/$2/tool-results/1.txt"
 [ -s "$project/$2/tool-results/1.txt" ] && echo "SAVED=yes" >> "$(dirname "$0")/record"
-${shared ? 'mkdir "$project/other-session"' : ""}`,
+${shared ? 'mkdir -p "$project/other-session/tool-results" && echo theirs > "$project/other-session/tool-results/1.txt"' : ""}`,
       });
-      await new ClaudeCodeRunner({ confinement: "sandbox", bin }).run(call());
+      const run = new ClaudeCodeRunner({ confinement: "sandbox", bin }).run(call());
+      await (exitCode === 0 ? run : expect(run).rejects.toThrowError(/exited with code 3/));
       expect(await readFile(record, "utf8")).toContain("SAVED=yes");
       const directories = await readdir(projects);
       expect(directories).toHaveLength(shared ? 1 : 0);
-      expect((await Promise.all(directories.map((directory) => readdir(join(projects, directory))))).flat()).toEqual(left);
+      for (const directory of directories) {
+        expect(await readdir(join(projects, directory))).toEqual(["other-session"]);
+        expect(await readFile(join(projects, directory, "other-session", "tool-results", "1.txt"), "utf8")).toBe("theirs\n");
+      }
     });
   });
 

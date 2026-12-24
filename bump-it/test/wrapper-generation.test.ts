@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -101,8 +101,9 @@ describe("tool wrapper generation", () => {
     await expect(generateWrapper(f.context, f.sha, move, f.run)).rejects.toThrow("other repository files: build.gradle.kts");
   });
   it("rejects files generated inside a submodule, which the scratch copy holds as an empty directory", async () => {
+    let before: string[] | undefined;
     const f = await fixture(async (dir) => {
-      await mkdir(join(dir, "module"), { recursive: true });
+      before ??= await readdir(join(dir, "module"));
       await writeFile(join(dir, "module", "generated.txt"), "added");
     });
     const { path, gitDir, headSha } = f.context.workingCopy;
@@ -112,6 +113,7 @@ describe("tool wrapper generation", () => {
     const sha = git("rev-parse", "HEAD");
     const context = { ...f.context, workingCopy: { ...f.context.workingCopy, gitDir, headSha: sha } };
     await expect(generateWrapper(context, sha, move, f.run)).rejects.toThrow("wrapper generation populated repository directory module");
+    expect(before).toEqual([]);
   });
   it("stops after a failed task and refuses generated symlinks", async () => {
     const failed = await fixture();

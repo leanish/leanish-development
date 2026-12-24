@@ -56,7 +56,7 @@ describe("the person's batch log", () => {
     expect(linkedFile.failed).toBe(true);
     expect(await readFile(join(state, "target"), "utf8")).toBe("");
     await rm(join(state, "logs"), { recursive: true });
-    await mkdir(join(state, "elsewhere"));
+    await mkdir(join(state, "elsewhere"), { mode: 0o700 });
     await symlink(join(state, "elsewhere"), join(state, "logs"));
     const linkedFolder = await openBatchLog(state, {}, now);
     linkedFolder.write({ event: "summary" });
@@ -104,6 +104,7 @@ describe("the person's batch log", () => {
     // Unlistable, so looking for old files fails; the day's file still opens by name.
     await chmod(join(state, "logs"), 0o300);
     try {
+      await expect(readdir(join(state, "logs"))).rejects.toMatchObject({ code: "EACCES" });
       const log = await openBatchLog(state, {}, now);
       log.write({ event: "summary" });
       log.close();
