@@ -130,7 +130,7 @@ interface FrontmatterSplit {
 }
 
 function extractFrontmatter(raw: string): FrontmatterSplit | undefined {
-  // Tolerate leading whitespace; the opening delimiter must be `---` on its own line.
+  // The opening `---` must be the file's first line: with a space or a blank line before it, the skill is read as having no frontmatter.
   const opener = /^---\r?\n/;
   const openerMatch = opener.exec(raw);
   if (openerMatch === null || openerMatch.index !== 0) return undefined;
