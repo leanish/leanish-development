@@ -40,7 +40,7 @@ const INITIALIZE_ID = 1;
 const ACCOUNT_ID = 2;
 const RATE_LIMITS_ID = 3;
 
-export function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaBaseline> {
+export async function readQuotaBaseline(options: QuotaBaselineOptions): Promise<QuotaBaseline> {
   const env = { ...withoutAmbientCredentials(scrubbedProcessEnv()), ...options.env };
   return runInGroup(options.bin, ["app-server"], { cwd: options.cwd, env }, (child, group) => new Promise((resolve, reject) => {
     let markExited: () => void = () => {};

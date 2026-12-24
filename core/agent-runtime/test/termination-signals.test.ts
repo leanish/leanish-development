@@ -70,6 +70,14 @@ describe("a termination signal", () => {
   }, 20_000);
 });
 
+it("spawnCapture rejects, rather than throws, on options it can't read", async () => {
+  const options = { bin: "true", args: [], cwd: dir, timeoutMs: 10_000, captureCapBytes: 1024, label: "Test" };
+  const unreadable = Object.defineProperty({ ...options, env: {} }, "env", { get: () => { throw new Error("no env"); } });
+  let run: Promise<unknown> | undefined;
+  expect(() => { run = spawnCapture(unreadable); }).not.toThrow();
+  await expect(run).rejects.toThrow("no env");
+});
+
 describe("spawnCapture's signal listeners", () => {
   const count = () => (["SIGINT", "SIGTERM", "SIGHUP"] as const).map((signal) => process.listenerCount(signal));
 

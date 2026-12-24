@@ -114,7 +114,7 @@ export function withoutAmbientCredentials(
  * The git-backed `LocalGitWorkspace` deliberately does *not* use this: it
  * treats the exit code as data and has no timeout / capture cap.
  */
-export function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocationResult> {
+export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillInvocationResult> {
   const redactor =
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
@@ -266,7 +266,8 @@ const FORWARDED_SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "
 /**
  * Starts `bin` in its own process group and settles as `run` does; `run` must leave the group dead. A detached group
  * doesn't get the terminal's Ctrl-C, so until then, a termination signal reaching this process kills the group, then is
- * raised again with the listener gone so this process reacts as it would have.
+ * raised again with the listener gone so this process reacts as it would have. One caught in the event loop's last turn
+ * before this settles can still be lost: Node drops it with the last listener.
  */
 export async function runInGroup<T>(
   bin: string,

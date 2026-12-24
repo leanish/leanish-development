@@ -40,7 +40,8 @@
 
 - `@leanish/agent-runtime` no longer exports `forwardTerminationSignals` (from `skill/spawn-capture`), which could only
   kill a process whose id was known when it was called. Use `runInGroup`, from the same module, instead of calling
-  `spawn` yourself: it starts the process and forwards the signals until the promise your callback returns settles.
+  `spawn` yourself: it starts the process and forwards the signals until the promise your callback returns settles,
+  which must be only once the group is dead (`killGroup`), also when it fails.
 
 ## 0.12.2 - 2026-12-24
 
