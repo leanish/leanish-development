@@ -5,6 +5,8 @@ tests; it doesn't replace verification of a new plan or its current-head CI. It 
 App mode is deferred). Where an agent ran, it was Codex, except in the section on Claude Code.
 Two of the fixture repositories are private; they appear as private-npm and private-gradle.
 
+On 2026-12-24 the public fixture repositories were replaced with new copies. The numbers of their pull requests, issues and commits before that date refer to the previous repositories, which are no longer public.
+
 ## Gradle wrapper generation (E2) — 2026-10-07
 
 bump-it opened the owner-approved wrapper fixture's PR #1, moving the official
@@ -43,12 +45,12 @@ that repository's still-needed floor.
 ## Real runs on the fixture repositories — 2026-10-12
 
 supply-chain v0.4.2 ran for real on the owner's fixture repositories, private test inputs kept out of regular
-passes. Heads, costs and details are in each one's `VALIDATION.md`:
-[gradle](https://github.com/leanish/supply-chain_TEST_gradle/blob/110e520803742822c1c4f9b4b2ea6410efb06fb2/VALIDATION.md),
-[npm-actions](https://github.com/leanish/supply-chain_TEST_npm-actions/blob/3a09768e543b9c70368de9ca516993a23ee57c22/VALIDATION.md),
-[npm-bundles](https://github.com/leanish/supply-chain_TEST_npm-bundles/blob/5122187b9d32f3a61768af6d66420734fc78bcd2/VALIDATION.md),
-[conventions](https://github.com/leanish/supply-chain_TEST_conventions/blob/b60b307d9986581ab0a54a409e20ded1b72f5a24/VALIDATION.md) and
-[bump-it-wrapper](https://github.com/leanish/supply-chain_TEST_bump-it-wrapper/blob/cb6f58daf686ed2a9ccef956f8b4f73b59bc89e0/VALIDATION.md).
+passes. Heads, costs and details were recorded in each one's `VALIDATION.md`:
+gradle,
+npm-actions,
+npm-bundles,
+conventions and
+bump-it-wrapper.
 
 - **Majors that need code.** secure-it adapted code while building a security major
   (gradle case 12: SnakeYAML 1.33 → 2.0) and during review after a later break (case 17).
@@ -66,7 +68,7 @@ passes. Heads, costs and details are in each one's `VALIDATION.md`:
 ## Strict pins on a new fixture — 2026-10-13
 
 The `strictly(...)` handling ran for real, from its branch, on
-[supply-chain_TEST_strict](https://github.com/leanish/supply-chain_TEST_strict/blob/c934362d1b6338ca4aa7b84ac265cd7dc6cf41a7/VALIDATION.md), whose
+supply-chain_TEST_strict, whose
 `EXPECTED.md` lists nine cases (strict declarations, a strict constraint, a strict pin in one configuration only, a
 strict vulnerable version, a strict parent, a strict security floor, and an inactive strict branch).
 
@@ -83,9 +85,9 @@ strict vulnerable version, a strict parent, a strict security floor, and an inac
 ## Claude Code as the agent — 2026-10-14
 
 Both tools ran with `codingAgent: claude-code` (`claude-haiku-5-5`, effort `high`) on
-[supply-chain_TEST_strict](https://github.com/leanish/supply-chain_TEST_strict), from the branch that adds it.
+supply-chain_TEST_strict, from the branch that adds it.
 
-- **bump-it** published the routine ([#4](https://github.com/leanish/supply-chain_TEST_strict/pull/4)): the plain
+- **bump-it** published the routine (#4): the plain
   declarations and the wrapper moved, every strict pin was left alone, and the PR text named its checks with their
   results and no local paths.
 - **secure-it**, first run: the agent declared the new okio, jackson-core and kotlin-stdlib floors with
@@ -94,8 +96,8 @@ Both tools ran with `codingAgent: claude-code` (`claude-haiku-5-5`, effort `high
   check refused any line containing the word. It now looks for `strictly` in a line's code only, outside strings and
   comments.
 - **secure-it**, third run: published the security batch with its floors
-  ([#5](https://github.com/leanish/supply-chain_TEST_strict/pull/5)) and the okio floor
-  ([#6](https://github.com/leanish/supply-chain_TEST_strict/pull/6)), and blocked the four strictly pinned
+  (#5) and the okio floor
+  (#6), and blocked the four strictly pinned
   coordinates as before.
 - CI passed on all three PRs.
 
@@ -1255,3 +1257,34 @@ Released as v0.12.1 (086dce5), rc.2 plus its release metadata (#533). `publish-a
 `@leanish/agent-runtime` on npm for the first time; once the owner approved it there, the registry's integrity was the one
 the run had staged. The six fixtures and the adopters moved to v0.12.1 in PRs whose checks were green, this repository's
 `released-supply-chain.yml` included (#535).
+
+## Release reviews and candidates of 0.12.2 — 2026-12-24
+
+Three candidates. rc.1 (ad9b157) had the cleanup (#537–#544, #546–#549). rc.2 (220c4d2) changed only documentation (#550,
+#551). rc.3 (5727a79) added bump-it's note about packages that split into several versions (#516) and README corrections
+(#553). The fixtures' passes ran on rc.1 and again on rc.3. No gate code changed after rc.1, so its gate runs count for rc.3.
+
+- **Gate**: pinned to rc.1 on TEST_gradle, it passed the PR, and its scan of the fixture's main failed only for the
+  vulnerable snakeyaml kept there on purpose.
+- **Claude Code with Haiku medium**: no skill run failed (rc.1: 18 skill runs, $0.24, 909 s; rc.3: 19, $0.26, 1,257 s). On
+  rc.1, 19 of the 21 PRs were green at first and the other two once their checks were repeated, one of them after a dropped
+  connection. On rc.3 all 21 were green at once.
+- **Codex with Terra medium**: none of the 18 skill runs of each pass failed (rc.1: $0.45, 681 s; rc.3: $0.48, 617 s). On rc.1
+  all 21 PRs were green at once. On rc.3, 17 were, and the other four once five CI runs were repeated: Maven Central had
+  answered HTTP 429, an artifact couldn't be downloaded, or it had answered 404 for versions it has, which the gate reports
+  as versions that aren't there.
+- In every pass bump-it refused the same routine as in 0.12.0's and 0.12.1's, whose minimatch target has a known advisory.
+- **Not seen in a real run**: the note of #516, because no qualifying split was observed on the fixtures. Its tests cover it.
+- **Not repeated**: the guided setup's acceptance; its code was reorganized, covered by its tests.
+
+What each reviewer added:
+
+- **Haiku**, 13 reviews (seven of the cleanup before its PRs, five of rc.1 and one of rc.2's documentation): minor findings,
+  no blocker.
+- **Sol**, three calls on the cleanup's plan and code, and four on the candidates: two missing tests, and false statements in
+  the texts, which it blocked on: exports the CHANGELOG called internal, what the README said about problems, and what the gate's
+  README said `compare` fails on. It approved rc.3 pending its real runs. This time it also did the last review, instead of Astra.
+- **Usage**: 13 Haiku reviews, about 509,000 tokens. Sol, 7 calls: about 0.9M new input tokens, 22.7M cached and 57,000 of output.
+
+Released as v0.12.2 (7c22588), rc.3 plus its release metadata (#552). The six fixtures and the adopters moved to v0.12.2 in
+PRs whose checks were green, this repository's `released-supply-chain.yml` included (#557).

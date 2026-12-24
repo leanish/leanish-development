@@ -2,185 +2,102 @@
 
 New here? Start with the [README](README.md).
 
-What secure-it and bump-it need to run a coding agent, without leanish-development-incubator's agent framework:
+## What's in it
 
-- **Skills:** loading `SKILL.md` entrypoints and support skills, rendering the input as YAML, and reading back the final
-  fenced JSON block, both checked against the skill's schemas (`skill/run-skill.ts`, `skill-loader.ts`,
-  `input-render.ts`, `output-parse.ts`, `validator.ts`).
-- **Runners:** Codex (`skill/codex-runner.ts`: a staged `CODEX_HOME`, the entrypoint's whole `SKILL.md` in the prompt, sent on stdin, a
-  sandbox profile per access level, the model family resolved from Codex's own catalog) and Claude Code (`claude-code-runner.ts`: inline settings with no user,
-  project or local ones loaded (an administrator's managed policy still applies), and a required confinement: `sandbox`
-  runs every command in Claude Code's sandbox with edits only in the working copies, `restricted` (for hosts without the
-  sandbox) keeps only the read tools and refuses write runs; usage and failure reasons from its stream-json events in
-  `claude-code-stream.ts`). It needs the `claude` CLI 2.1.312 or later (the lowest verified version for the per-model
-  compaction setting below); see [Adopting the tools](https://github.com/leanish/leanish-development/blob/main/docs/adopting-tools.md#prerequisites).
-- **Usage:** what each skill run consumed (tokens, quota, an API-price estimate) and the final `run finished` line
-  every command ends with (`usage/`, `report/run-report.ts`).
-- **Git and GitHub:** a workspace whose git metadata the agent can't write, publishing with lease checks
-  (`working-copy/`), and a narrow GitHub client (`github/github-client.ts`).
-- **Isolation** (`isolation.ts`, `guard/`): the agent's commands get no credentials but the read-only token they're
-  handed. They can't read the sensitive home paths, configured private paths, or the resolved file-backed Codex login
-  (its symlink target included). They use the tool's commit identity, npm without lifecycle scripts and with the
-  repository's release age, and the `gh`/`git` guards first on their PATH. The guards are guard rails, not a boundary;
-  the boundaries are the read-only token, the read-only git metadata and the credential scrub. See the
-  [security model](https://github.com/leanish/leanish-development/blob/main/docs/security-model.md#secure-it-and-bump-it).
-  The isolation is an agent-neutral `IsolationPolicy` (see below), which either runner gets through its adapter.
-- **Secrets:** `SecretStore`, with macOS Keychain as its one implementation for now (`secret-store.ts`).
+| Part | What it does | Where |
+| --- | --- | --- |
+| **Skills** | Loads `SKILL.md` files, renders the input as YAML, reads back the fenced `json` block that must end the answer and checks both against the skill's schemas | `skill/run-skill.ts`, `skill-loader.ts`, `input-render.ts`, `output-parse.ts`, `validator.ts` |
+| **Codex runner** | A staged `CODEX_HOME`, the prompt on stdin, a sandbox profile per access level, and the model family resolved from Codex's own catalog | `skill/codex-runner.ts` |
+| **Claude Code runner** | Inline settings, so no user, project or local ones load (an administrator's managed policy still applies), and a required confinement | `skill/claude-code-runner.ts`, `claude-code-stream.ts` |
+| **Usage** | Tokens, quota and an API-price estimate for each skill run, and the final line of every command | `usage/`, `report/run-report.ts` |
+| **Git and GitHub** | A workspace whose git metadata the agent can't write, publishing with lease checks, and a narrow GitHub client | `working-copy/`, `github/github-client.ts` |
+| **Isolation** | What the agent's commands can read, and with which environment | `isolation.ts`, `guard/` |
+| **Secrets** | `SecretStore`, with macOS Keychain as its only implementation | `secret-store.ts` |
 
-Most of it comes from leanish-development-incubator (private), whose runtime now consumes this package.
-[Provenance](PROVENANCE.md#provenance) records the adoption and lists every file, where it comes from and what changed.
+Most of it came from leanish-development-incubator (private), whose runtime now uses this package. [Provenance](PROVENANCE.md#provenance) lists every file, where it came from and what changed.
 
-Its exports are the modules tool-runtime, secure-it and bump-it import, plus what the incubator's runtime uses and they
-don't: `./errors`, `./skill/validate-compat`, `./types/effort`, `./logger/correlation` (`withCorrelation`,
-`getCorrelation`), `./logger/redactor` (`SecretEntry`), `./skill/skill` (`LoadedSkill`), `./skill/stage-skills` (`writePluginDir`,
-`WritePluginDirArgs`), `./usage/skill-usage-record` (`SkillUsageRecorder`, `SkillUsageRecord`, `SkillRunStart`,
-`SkillUsageOutcome`, `ModelUsageSummary`), `./usage/usage-totals` (`totalSkillUsage`, `UsageTotals`) and
-`./usage/quota` (`observeQuota`, `QuotaUsage`, `QuotaWindowObservation`, `RateLimitSnapshot`). The symbols named are
-what the incubator uses, but each exported subpath's whole module is public API: everything else it exports too (such as
-`./logger/redactor`'s `Redactor`, `./skill/stage-skills`' `stageSkills`, `./usage/quota`'s `RESET_JITTER_SECONDS` or
-`./usage/skill-usage-record`'s `toSkillUsageRecord`).
+**Public API.** Every module of an exported subpath is public. Besides what the tools import, the exports are `./errors`, `./skill/validate-compat`, `./types/effort`, `./logger/correlation`, `./logger/redactor`, `./skill/skill`, `./skill/stage-skills`, `./usage/skill-usage-record`, `./usage/usage-totals` and `./usage/quota`.
 
-Skill schemas also accept the `[object, null]` type union and a restricted constant-property
-`if`/`then` that requires one non-null object. Both tools' answers use them so that only cannot-apply may leave
-`publication` null; applied still needs the complete publication text. Other unions, general conditionals, unknown
-keywords and malformed objects are still rejected.
+**Skill schemas** also accept the `[object, null]` union, and a restricted `if`/`then` on a constant property that requires one non-null object. The tools use them so that only a `cannot-apply` answer may leave `publication` null. Other unions, general conditionals, unknown keywords and malformed objects are rejected.
 
-Both Claude Code confinements pass inline `modelSettings` with `autoCompactWindow: 100000` for canonical
-`claude-haiku-5-5`, regardless of the requested model. CLI 2.1.312 reads this flag layer even
-with `--setting-sources ""`, normalizes dated/provider IDs and resolves aliases before matching the model key.
-The runner removes the higher-precedence `CLAUDE_CODE_AUTO_COMPACT_WINDOW` from the child env. This compaction
-window is an operating control, not a hard per-request token cap; inherited compaction-disable settings still apply.
+## Claude Code settings
 
-Doctor requires 2.1.312, the lowest version where binary inspection verified this inline per-model setting with
-`--setting-sources ""` loading no user settings. The public changelog, checked 2026-10-30, gives no introduction
-version for per-model `autoCompactWindow`: it mentions `modelSettings` by 2.1.267 for `maxEffortLevel`, subagent
-`autoCompactWindow` in 2.1.296, a `CLAUDE_CODE_AUTO_COMPACT_WINDOW` parsing fix in 2.1.304, and in 2.1.312 a subagent's
-`autoCompactWindow` lowering that variable's window. This is a verification floor, not a documented minimum; an
-older CLI could silently ignore the window. The background switch needs only 2.1.4 and is not the reason for the
-floor.
+The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://github.com/leanish/leanish-development/blob/main/docs/adopting-tools.md#prerequisites)).
 
-Claude Code's child environment sets `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` after all caller overrides. Bash's
-default and maximum timeout are each `floor(timeoutMs * 12 / 14)`: 12 minutes under the default 14-minute run budget.
-Earlier work consumes that budget too. These controls were inspected in CLI 2.1.312 and apply only to the runner's
-child; the desktop batch scheduler's own `run_in_background` is unchanged.
+| Confinement | The agent can |
+| --- | --- |
+| `sandbox` | Run commands in Claude Code's sandbox and edit only the working copies. The run fails if the sandbox isn't available |
+| `restricted` | Only read, without shell or edit tools. A run that needs to write is refused before anything is staged |
+
+- **Compaction:** both pass `autoCompactWindow: 100000` for `claude-haiku-5-5`, and remove `CLAUDE_CODE_AUTO_COMPACT_WINDOW` from the environment, which would win over it. It controls when the CLI compacts; it isn't a hard limit per request.
+- **Why 2.1.312:** it's the lowest version where we verified that this per-model setting works inline with no user settings loaded. The public changelog doesn't say when it was introduced, and an older CLI could ignore it silently.
+- **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
 ## Credentials
 
-`SkillCall.credentials` gives the agent's commands their env with the secret values among it (`Credentials`, from
-`./skill/run-skill`), or a resolver for them, `() => Promise<Credentials | undefined>`. An object is used as given. A
-resolver is called once per `runSkill` call (nothing is cached across calls) after the call's checks pass (a declared
-entrypoint, its skills loaded, valid input, a working copy for a write run), its input is rendered and its runner
-found, and before the call is announced to the `usageRecorder` and its runner starts. When it throws or rejects,
-`runSkill` logs `runSkill failed` once with the reason `credentials-unresolved` and the error's class only (its
-message could quote a secret the logger can't redact yet), then fails with that same error, and nothing is started or
-recorded. `undefined`, or `null` from a resolver written without the types, means no credentials, as when the field is
-left out. So a host such as the incubator, whose target credentials are resolved per call, resolves them
-only for calls that reach a runner.
+`SkillCall.credentials` is `{ env, secrets }`, or an async function that returns it: the environment for the agent's commands, and which of its values to redact.
+
+The function runs once per `runSkill` call, after every check has passed and before the runner starts, so credentials are resolved only for calls that will run. If it fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` or `null` means no credentials.
 
 ## Isolation policy
 
-An `IsolationPolicy` says what the agent's commands may not read (`readDenied`), the env they get (`env`) and where
-the build tools' caches go (`buildCacheRoot`); `loginHome`, the Codex home whose `codex login` a run reuses, is
-optional and only the Codex adapter uses it. `isolationPolicy(settings)` builds one on a developer's machine (the
-sensitive home paths, the Codex login, the guards, the commit identity and the release age), as secure-it and bump-it
-do. Runners get it through their adapters, which check it (absolute paths, string env values) and take the runner's
-other options (binary, timeouts, staging…) separately: `codexRunnerOptions(policy, tuning?)` and
-`claudeCodeRunnerOptions(policy, confinement, tuning?)`; `assertValidPolicy(policy, entry)` is that same check, exported
-for other entries that take a policy (the tools' sandboxed commands). A policy can also be written out by hand: nothing in it
-needs settings, a home or a login.
+An `IsolationPolicy` has four fields:
 
-The incubator's host adapters compose it as follows ([provenance](PROVENANCE.md#provenance)):
+| Field | Meaning |
+| --- | --- |
+| `readDenied` | What the agent's commands may not read |
+| `env` | The environment they get |
+| `buildCacheRoot` | Where the build tools' caches go |
+| `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses |
 
-- **Local Codex:** `isolationPolicy(...)` from what its `localCodexOptions` reads: `AGENT_RUNTIME_READ_DENY`
-  as `readDeny`, `AGENT_RUNTIME_COMMAND_PATH` as `commandPath`, the developer's git identity as `commitIdentity`, its
-  release age (7 days), and its `XDG_CACHE_HOME`-based cache as `buildCacheRoot`; then
-  `new CodexRunner(codexRunnerOptions(policy))`.
-- **Local Claude Code:** `ClaudeCodeRunner` with the default options, always `restricted`: read-only operation, without
-  this policy and without requiring a working sandbox.
-- **Lambda:** no policy either. By default Codex gets only its cache, under `/tmp`, with no login, and Claude Code runs
-  `restricted`, so it runs no commands.
+`isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, your configured ones and the Codex login, its symlink target included. It sets the tool's commit identity, npm without lifecycle scripts and with the repository's release age, and the `gh` and `git` guards first on the `PATH`. You can also write a policy by hand: nothing in it needs settings, a home or a login.
 
-Write access still needs the `sandbox` confinement: a `restricted` runner refuses a write run before staging
-anything, and a `sandbox` run fails when Claude Code's sandbox is unavailable (`failIfUnavailable`).
+Pass it to a runner through `codexRunnerOptions(policy, tuning?)` or `claudeCodeRunnerOptions(policy, confinement, tuning?)`, which check it. `assertValidPolicy(policy, entry)` is that same check, for other uses.
+
+**The guards aren't a boundary.** The boundaries are the read-only token, the read-only git metadata and the credentials removed from the environment ([security model](https://github.com/leanish/leanish-development/blob/main/docs/security-model.md#secure-it-and-bump-it)).
 
 ## Run report
 
-Every command ends with one `run finished` JSON line (`report/run-report.ts`): its status and exit code, what it did,
-each skill run's usage and the totals, on every exit path, a SIGINT / SIGTERM / SIGHUP included (written, then the
-signal raised again).
+Every command ends with one `run finished` JSON line: its status and exit code, what it did, each skill run's usage and the totals. It's written on every exit path, SIGINT, SIGTERM and SIGHUP included; the signal is then raised again.
 
-A command that owns its process starts it with `startRunReport({ stream, marker?, extra?, beforeFinalLine? })`, which
-returns `identified(fields)`, the `usageRecorder` for `SkillContext`, and `end(end)`. The signal handling is in place
-until the run completes, by `end` or by a signal, through one path: `extra()` gives the host's fields as they stand
-then; `beforeFinalLine(record)` gives lines written right before the final one, in the same write; `end` resolves
-once the line is flushed, and a second `end`, or one racing a signal, writes nothing more. When `extra` or
-`beforeFinalLine` throws, the line is still written without what it would have added, and its `error` says why.
-When the stream fails the write (a closed pipe, a full disk), `end` still resolves and the command keeps its exit
-code: the `error` the stream emits afterwards is heard and dropped, only by the listener the write added, which goes
-once the stream reports `error` or `close` (after a successful write, at once). It hears that first event only: a
-second `error`, or one after `close`, still ends a process with no `error` listener of its own, as before 0.9.0, and so
-does an `error` a stream emits while being destroyed by something else: a stream already destroyed or errored is
-written without listening, since its write fails without a new `error`. While such a listener waits it hears the stream's
-first `error` whatever its cause, so an unrelated `error` in that window is dropped too, the notice's and the final
-line's alike. The `start` marker's failure notice is written the same way, so a stream that fails it, throws, or whose
-`on` throws doesn't end the process nor `startRunReport`.
-`marker` is for a wrapper that writes its own final line unless told otherwise: its `env` variable names the file, and
-is read and removed from the environment as reporting starts, before the command starts any child process.
-`when: "start"` writes the file as soon as reporting is in place; `when: "after-final-line"` once the final line is
-flushed (best effort: if writing it fails, the wrapper writes its own line too, a duplicate rather than none).
-secure-it and bump-it use `after-final-line` with run.sh's `TOOL_REPORT_MARKER`, and `beforeFinalLine` for their
-`GitHub API requests` line.
+**A command that owns its process** calls `startRunReport({ stream, marker?, extra?, beforeFinalLine? })`:
 
-The incubator's hosts use the report API as follows ([provenance](PROVENANCE.md#provenance)):
+| Option or result | Use |
+| --- | --- |
+| `extra()` | The host's own fields, read when the run ends |
+| `beforeFinalLine(record)` | Lines to write just before the final one, in the same write |
+| `marker` | For a wrapper that writes its own final line unless told otherwise. `env` names the variable that holds the file's path. `when: "start"` writes it once reporting is in place; `"after-final-line"`, once the line is out |
+| `identified(fields)` | Adds identifying fields |
+| `usageRecorder` | Goes in `SkillContext` |
+| `end(end)` | Ends the run, and resolves once the line is flushed. Only the first `end`, or signal, writes |
 
-- **Local (`run-local`):** `startRunReport({ stream: stderr, marker: { env: "AGENT_RUNTIME_REPORT_MARKER", when:
-  "start" }, extra: () => counts })`, with its dispatch, delayed-message and self-publish counts as `extra`;
-  `identified({ agent })` identifies the agent, and `end(...)` runs from its `finally` block. The marker file
-  holds `reported`; a wrapper only checks that it isn't empty.
-- **Lambda:** no `startRunReport`, whose signal handlers belong to a process, not to an invocation. The
-  incubator logs each skill run's usage, but no summary per invocation yet. A host that wants a
-  line per invocation creates a `RunReport` for each, passes its `usageRecorder` to the skills it runs, and logs the line
-  `finish({ ..., extra })` returns (`finishRecord` also gives the record). `writeFinalLine` writes it to a stream when
-  that's where it goes, with the same handling of a failed write: it resolves either way, saying nothing (a stream that
-  throws doesn't reject it either), so a host that must know the line went out writes it itself;
-  `reportOnTerminationSignals` stays for a host that wires signals itself.
+If `extra` or `beforeFinalLine` throws, the line goes out without its part, and its `error` says why. If the stream can't be written (a closed pipe, a full disk), `end` still resolves and the exit code doesn't change. The error that write emits is absorbed; any later one on that stream is yours to handle, and with no listener Node ends the process, as usual. If the marker can't be written after the final line, the wrapper adds its own: a duplicate rather than none.
+
+**A host that handles many calls in one process,** such as a Lambda function, shouldn't use `startRunReport`, whose signal handlers belong to a process. Create a `RunReport` per call, pass its `usageRecorder` to the skills and log what `finish({ ..., extra })` returns; `finishRecord` also gives the record. `writeFinalLine` writes it to a stream, and resolves even if the write fails, so write it yourself if you must know. `reportOnTerminationSignals` is there for a host that wires signals itself.
 
 ## Known limits
 
-secure-it and bump-it use neither of these; a host that adopts one should handle it first.
+secure-it and bump-it use neither of these. If you do, handle it first.
 
-- **`restricted` confinement:** it denies the edit and shell tools and the paths given as `readDenied` (none by
-  default). Any other read is bounded only by Claude Code's own file-tool permissions, which this package doesn't
-  verify. A host should pass an explicit read-denial policy (credentials and the other sensitive paths) and test it
-  against those files.
-- **`headChecks: "check-runs-then-jobs"`:** a 403 counts as a rate limit only with `x-ratelimit-remaining: 0` or a
-  `retry-after` header. Any other 403 is taken as a token without Checks read, and the head's CI is read from the
-  Actions jobs instead. So a rate limit GitHub sends without those headers loses every other app's check runs. The
-  result's `source` (`actions-jobs`) shows the fallback happened, but not why; a host that requires checks from other
-  apps should fail closed on it.
+- **`restricted` confinement** denies the edit and shell tools and the paths in `readDenied`, which is empty by default. Any other read is limited only by Claude Code's own permissions, which this package doesn't verify. Deny your credentials and sensitive paths explicitly, and test it.
+- **`headChecks: "check-runs-then-jobs"`** takes a 403 for a rate limit only with `x-ratelimit-remaining: 0` or `retry-after`. Any other 403 is read as a token without Checks access, and it falls back to the Actions jobs, losing every other app's checks. `source: actions-jobs` shows that it happened, not why: if you require checks from other apps, treat it as a failure.
 
 ## Publishing
 
-In this repository the package stays private at `0.0.0` and exports `src`, which the tools run directly. For npm,
-`npm run pack -- --out <absolute-dir>` (or `npm run pack -w @leanish/agent-runtime -- ...` from the root) compiles
-`src` with `tsconfig.build.json`, stages it with a generated manifest in a temporary directory, packs it and prints the
-tarball's path. The version is the root `package.json`'s unless `--version <version>` is given; without `--out` the
-tarball goes to a new temporary directory. [Releasing](https://github.com/leanish/leanish-development/blob/main/docs/releasing.md#publishing-leanishagent-runtime) says
-when it's published.
+In this repository the package is private, at `0.0.0`, and exports `src`, which the tools run directly. For npm:
+
+```sh
+npm run pack -w @leanish/agent-runtime -- --out <absolute-dir>
+```
+
+It compiles `src`, stages it with a generated manifest, packs it and prints the tarball's path. The version is the root `package.json`'s unless you pass `--version`; without `--out`, the tarball goes to a new temporary directory. [Releasing](https://github.com/leanish/leanish-development/blob/main/docs/releasing.md#publishing-leanishagent-runtime) says when it's published.
 
 The published package has:
 
-- `dist/`: every module as `.js` with its `.d.ts`; each export of this `package.json` points at them (`types` and
-  `default`), so the two export maps can't drift apart;
-- `guard/`, with `gh` and `git` executable; `guardDir()` (`./guard-dir`) returns its path from either form;
-- `README.md`, `PROVENANCE.md` and the repository's `LICENSE`;
+- `dist/`, every module as `.js` with its `.d.ts`, under the same exports as this `package.json`;
+- `guard/`, with `gh` and `git` executable; `guardDir()` (`./guard-dir`) gives its path;
+- `README.md`, `PROVENANCE.md` and the `LICENSE`;
 - the same dependencies (`ajv`, `yaml`), and no scripts or devDependencies;
-- `@types/node` (`>=24`) as an optional peer, which npm doesn't install: a JavaScript consumer goes without it, and a
-  TypeScript consumer must declare `@types/node` `>=24` itself, since the declarations name Node's types. With
-  `skipLibCheck: true`, a consumer missing it gets no error: the declarations' `NodeJS.*` references silently become
-  `any`.
+- `@types/node` (`>=24`) as an optional peer. **TypeScript consumers must install it themselves:** with `skipLibCheck: true` and without it, the `NodeJS.*` types silently become `any`.
 
-`test/packed-package.test.ts` packs it and installs the tarball into consumers outside the repository. One gets no
-`@types/node` and loads every export with plain Node. The other also installs this repository's own `@types/node`,
-packed, without the registry, and type-checks against the declarations a file that imports by name every symbol listed
-above, and `Credentials`.
+`test/packed-package.test.ts` installs the tarball in two projects outside the repository: one loads every export with plain Node, and the other type-checks the public names.

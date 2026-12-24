@@ -32,6 +32,20 @@
   where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
   ordinary PR whose plan doesn't change can keep naming its old issue.
 
+### Fixed
+
+- `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
+  that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
+  the start of the `codex app-server` that reads the quota.
+
+### Removed
+
+- `@leanish/agent-runtime` no longer exports `forwardTerminationSignals` (from `skill/spawn-capture`), which could only
+  kill a process whose id was known when it was called. Use `runInGroup`, from the same module, instead of calling
+  `spawn` yourself: it starts the process and handles the signals until the promise your callback returns settles.
+  Before that, also when it fails, your callback must call `forgetGroup`, its third argument, and right after it
+  `killGroup`.
+
 ## 0.12.2 - 2026-12-24
 
 ### Added
