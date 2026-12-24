@@ -64,10 +64,15 @@ export async function fetchPom(pkg: PackageVersion, options: SourceRepoOptions):
   for (const base of options.mavenRepositories) {
     const response = await options.fetch(pomUrl(base, pkg));
     if (response.status === 404) continue;
-    if (!response.ok) throw new Error(`POM lookup of ${pkg.name}:${pkg.version} failed with HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`POM lookup of ${pkg.name}:${pkg.version} failed with HTTP ${response.status}${rateLimitHint(response.status)}`);
     return response.text();
   }
   return undefined;
+}
+
+/** What to do about a 429, for a failed request's message. */
+export function rateLimitHint(status: number): string {
+  return status === 429 ? ": the repository is getting too many requests, so run it again later" : "";
 }
 
 export function pomUrl(base: string, pkg: PackageVersion): string {

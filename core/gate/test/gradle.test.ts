@@ -16,6 +16,7 @@ import { type Exceptions, parseExceptions, NO_EXCEPTIONS } from "../src/exceptio
 import type { Located } from "../src/findings.ts";
 import type { RunProcess } from "../src/process.ts";
 import { type Advisory, Snapshot } from "../src/snapshot.ts";
+import { fetchPom } from "../src/source-repos.ts";
 import { fakeFetch } from "./fake-fetch.ts";
 
 const NOW = new Date("2026-10-06T12:00:00Z");
@@ -139,6 +140,19 @@ describe("Gradle inventory files", () => {
       "Gradle buildSrc/:compileClasspath didn't resolve: boom",
     ]);
     expect(gradleResolutionProblems(inventory, ["buildSrc/:compileClasspath"])).toHaveLength(1);
+  });
+
+  it("reports what a repository's rate limit left out once, with what to do, beside the other failures", () => {
+    const limited = (name: string) => ({ requested: `com.acme:${name}:1.0`, failure: `Could not resolve com.acme:${name}:1.0.`, rateLimited: true });
+    const parse = (unresolved: object[]) => parseGradleInventory({ ...valid, builds: [{ build: ".", configurations: [
+      configuration(":compileClasspath", [], { unresolved }),
+      configuration(":runtimeClasspath", [], { unresolved: [limited("a")] }),
+    ] }] }, "abc123", ["."]);
+    expect(gradleResolutionProblems(parse([limited("a"), { requested: "com.acme:gone:1.0", failure: "not found" }, limited("b")]), [])).toEqual([
+      "Gradle :compileClasspath couldn't resolve com.acme:gone:1.0: not found",
+      expect.stringMatching(/^Gradle couldn't resolve com\.acme:a:1\.0 and 1 more, because a repository answered 429 .*run the whole workflow/),
+    ]);
+    expect(() => parse([{ ...limited("a"), rateLimited: "yes" }])).toThrow("a rateLimited flag must be true when present");
   });
 });
 
@@ -617,6 +631,15 @@ describe("Maven release age", () => {
     const catalog = new MavenCatalog(fetch, config.maven.repositories, new MavenDates(fetch, config.maven.repositories));
     expect([...(await catalog.versions({ ecosystem: "Maven", name: "com.acme:lib" }))!].sort()).toEqual(["1.0.0", "1.0.1", "1.0.2-backport"]);
     expect(await catalog.versions({ ecosystem: "Maven", name: "com.acme:gone" })).toBeUndefined();
+  });
+
+  it("says to run again later when a repository limits POM lookups", async () => {
+    const fetch = fakeFetch({ "https://repo1.maven.org/maven2/com/acme/lib/1.0/lib-1.0.pom": { status: 429 } });
+    const pkg = { ecosystem: "Maven", name: "com.acme:lib", version: "1.0" } as const;
+    const repositories = parseConfig({}).maven.repositories;
+    const why = "failed with HTTP 429: the repository is getting too many requests, so run it again later";
+    await expect(new MavenDates(fetch, repositories).published(pkg)).rejects.toThrow(why);
+    await expect(fetchPom(pkg, { fetch, overrides: new Map(), mavenRepositories: repositories })).rejects.toThrow(why);
   });
 
   it("reads Maven metadata as XML: comments and versions outside <versioning> don't count, and unreadable metadata fails", async () => {

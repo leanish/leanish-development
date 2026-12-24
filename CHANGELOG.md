@@ -39,6 +39,9 @@
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
   the start of the `codex app-server` that reads the quota.
+- When a Maven repository answers 429 (too many requests), the gate says so once and what to do: run it again later, and
+  in GitHub Actions the whole workflow. It listed every dependency as one that couldn't be resolved, without the reason.
+  It still fails.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that
   has a `name`, `description`, `inputSchema`, `outputSchema` or `compatibleCodingAgents` field. It used to take the
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill
