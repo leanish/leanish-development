@@ -79,17 +79,22 @@ describe("parseSkillFile", () => {
 
   it.each([
     ["one rule after a blank line", "\n---\ndescription: x\n"],
+    ["an empty block before a third rule", "\n---\n---\ndescription: read this first\n---\nMore."],
+    ["an indented closing rule", "\n---\ndescription: x\n  ---\nMore."],
     ["rules after its first text", "Text\n\n---\ndescription: x\n---\nMore."],
   ])("keeps a body with %s", (_name, raw) => {
     expect(parseSkillFile(raw, "support", "/path")).toEqual({ name: "support", body: raw.trim(), path: "/path" });
   });
 
   it("reads a file that starts with a byte order mark as body only", () => {
-    expect(parseSkillFile(`\uFEFF${ASK_SKILL}`, "ask", "/path").inputSchema).toBeUndefined();
+    expect(parseSkillFile(`\uFEFF${ASK_SKILL}`, "ask", "/path")).toEqual({ name: "ask", body: ASK_SKILL.trim(), path: "/path" });
   });
 
-  it.each(["Some text.", "description: one: two"])("still rejects `%s` as frontmatter when nothing comes before it", (text) => {
-    expect(() => parseSkillFile(`---\n${text}\n---\nMore.`, "ask", "/path")).toThrowError(EntrypointSchemaError);
+  it.each([
+    ["Some text.", /frontmatter must be a YAML mapping/],
+    ["description: one: two", /frontmatter YAML failed to parse/],
+  ])("still rejects `%s` as frontmatter when nothing comes before it", (text, message) => {
+    expect(() => parseSkillFile(`---\n${text}\n---\nMore.`, "ask", "/path")).toThrowError(message);
   });
 
   it("rejects invalid frontmatter shapes loudly", () => {
@@ -101,7 +106,9 @@ body`;
     expect(() => parseSkillFile(bad, "ask", "/skills/ask/SKILL.md")).toThrowError(
       EntrypointSchemaError,
     );
-    expect(() => parseSkillFile(`\n${bad}`, "ask", "/skills/ask/SKILL.md")).toThrowError(EntrypointSchemaError);
+    for (const file of [bad, `\n${bad}`]) {
+      expect(() => parseSkillFile(file, "ask", "/skills/ask/SKILL.md")).toThrowError(/'inputSchema' must be a mapping/);
+    }
   });
 });
 

@@ -21,7 +21,8 @@ import type { LoadedSkill } from "./skill.ts";
  * containing the skill's `description`, `inputSchema`, `outputSchema`, and
  * optional `compatibleCodingAgents`. The body that follows is the prompt
  * the coding agent sees. Spaces and blank lines before the frontmatter are
- * accepted.
+ * accepted when it has at least one of those fields, or `name`; otherwise
+ * the whole file is the body.
  *
  * **Multi-directory search** — the loader walks `skillsDirs` in order
  * and returns the first match. Agents pass `[<agent-pkg>/skills,
@@ -135,12 +136,15 @@ interface FrontmatterSplit {
 function extractFrontmatter(raw: string): FrontmatterSplit | undefined {
   const openerMatch = /^([ \t\r\n]*)---\r?\n/.exec(raw);
   if (openerMatch === null) return undefined;
+  const afterBlankSpace = openerMatch[1] !== "";
   const rest = raw.slice(openerMatch[0].length);
+  // The search below needs a line before the closing `---`, so it would skip this one and drop the text up to the next.
+  if (afterBlankSpace && /^---[ \t]*(?:\r?\n|$)/.test(rest)) return undefined;
   const closerMatch = /\r?\n---[ \t]*(?:\r?\n|$)/.exec(rest);
   if (closerMatch === null) return undefined;
   const frontmatter = rest.slice(0, closerMatch.index);
   // After blank space, `---` can also be a Markdown rule in a skill without frontmatter, whose text must not be lost.
-  if (openerMatch[1] !== "" && !hasFrontmatterField(frontmatter)) return undefined;
+  if (afterBlankSpace && !hasFrontmatterField(frontmatter)) return undefined;
   return {
     frontmatter,
     body: rest.slice(closerMatch.index + closerMatch[0].length),
