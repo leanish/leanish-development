@@ -17,7 +17,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | Option | What it does |
 | --- | --- |
 | `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
-| `--external <name>` | Audits [a wiki](#check-a-github-wiki) instead of a directory |
+| `--external <name>` | Audits [a wiki](#check-a-github-wiki) instead of a directory (experimental) |
 | `--config <agent.yaml>` | With `--external`, where its configuration is. By default, `~/.config/leanish/document-it/agent.yaml` |
 | `--json` | Prints JSON instead of Markdown |
 | `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
@@ -39,6 +39,8 @@ In a README for both, it checks only the part for users. The agent decides by wh
 It reads files, so a published site isn't checked, only its sources. A GitHub wiki is, if you set it up.
 
 ## Check a GitHub wiki
+
+**Experimental:** `--external` and its configuration can change in any release.
 
 One wiki can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
