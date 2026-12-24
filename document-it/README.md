@@ -67,7 +67,7 @@ All four fields are required. `covers` lists your local checkouts of the project
 
 - **It's a model's opinion.** Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **The agent can't edit files, run commands, browse the web or read outside the directory, or the wiki's pages and the projects they cover.** Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
+- **The agent can only read** the audited directory or, with `--external`, the wiki's pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An agent that takes over 30 minutes is stopped.**
