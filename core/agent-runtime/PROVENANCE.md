@@ -20,7 +20,7 @@ ADRs, the agent descriptor or `AGENT_RUNTIME_*` variables refer to the incubator
 from their own config.
 
 **In every copied test:** imports go to `../src/` (one directory up instead of two), fixtures to `./fixtures/`; the
-headers name any other change.
+table records other local changes.
 
 **Not copied:** the framework (descriptors, `needs`, the catalog, dispatch, envelopes, self-publish, idempotency, AWS and
 Lambda), and the target-credentials resolver (the tools pass the agent's read-only token themselves).
@@ -59,7 +59,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/runner-isolation.ts` | `core/runtime/src/skill/codex-runner.ts`, `core/runtime/src/skill/codex-permissions.ts` | derived | what both runners check and set up, with errors naming the runner that failed |
 | `src/skill/runner.ts` | `core/runtime/src/skill/runner.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor |
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
-| `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | the comment on the opening `---` says that blank space before it isn't accepted (it never was) |
+| `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | opening-delimiter comment corrected to match the existing parser |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
 | `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
@@ -89,9 +89,9 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/claude-code-runner.test.ts` | `core/runtime/test/unit/claude-code-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; stub binaries speak stream-json; both confinements, write access, usage and failure reasons covered; the timeout cleanup test waits 1000 ms, not 200, so its stub can start; the Haiku window tests reuse one stub; removing the session's saved outputs covered |
 | `test/claude-code-stream.test.ts` | — | new | — |
 | `test/codex-model.test.ts` | `core/runtime/test/unit/codex-model.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
-| `test/codex-permissions.test.ts` | `core/runtime/test/unit/codex-permissions.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; working-copy `.git` pointer files passed as `gitEntries`; `isInsidePath` comes from `runner-isolation.ts`, and the `assertOutsideDenied` cases are in `runner-isolation.test.ts` |
+| `test/codex-permissions.test.ts` | `core/runtime/test/unit/codex-permissions.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the read-only fixture separates the `.git` pointer (`gitEntries`) from the metadata directory (`gitDirs`) and checks omission of the pointer only; `isInsidePath` comes from `runner-isolation.ts`, and the `assertOutsideDenied` cases are in `runner-isolation.test.ts` |
 | `test/codex-rollouts.test.ts` | `core/runtime/test/unit/codex-rollouts.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
-| `test/codex-runner-access.test.ts` | `core/runtime/test/unit/codex-runner-access.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; working-copy `.git` pointer files expected read-only; the missing-working-copy error names the runner; the test without a `GH_TOKEN` first clears the variables it checks, as the incubator does at `17883e3` |
+| `test/codex-runner-access.test.ts` | `core/runtime/test/unit/codex-runner-access.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; working-copy `.git` pointer files expected read-only; the missing-working-copy error names the runner; the no-token test temporarily clears `GH_TOKEN`, `GIT_ASKPASS` and `GH_CONFIG_DIR`, matching the incubator at `17883e3` |
 | `test/codex-runner-usage.test.ts` | `core/runtime/test/unit/codex-runner-usage.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`, its fixtures from `./fixtures/` |
 | `test/codex-runner.test.ts` | `core/runtime/test/unit/codex-runner.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; covers the prompt |
 | `test/correlation-and-redaction.test.ts` | `core/runtime/test/unit/correlation-and-redaction.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; a secret that's part of another covered |
@@ -115,7 +115,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `test/quota.test.ts` | `core/runtime/test/unit/quota.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/runner-isolation.test.ts` | `core/runtime/test/unit/codex-permissions.test.ts` | derived | the denied-path cases, and that an error names its runner |
 | `test/run-report.test.ts` | signal cases from `core/runtime/test/unit/run-local-cli.test.ts` | new | on a bare command instead of run-local; the tools' line pinned byte for byte; host identity and extras, on a normal end and on a signal; `startRunReport`'s end, signals, races, throwing callbacks, markers and listener cleanup; a real stream failing the final line's write |
-| `test/run-skill.test.ts` | `core/runtime/test/unit/run-skill-usage.test.ts`, `run-skill-invocation.test.ts` | adapted | the same cases against `SkillContext`/`SkillCall`; lazy credentials: resolved once per call right before the runner, never for a call that fails before it, their resolver's error the call's and logged without its message, a `null` from it no credentials, its credentials handed on as the object form's; the usage record and the answer kept when the logger throws |
+| `test/run-skill.test.ts` | `core/runtime/test/unit/run-skill-usage.test.ts`, `run-skill-invocation.test.ts` | adapted | invocation and usage tests adapted to `SkillContext`/`SkillCall`; adds argument and credential forwarding and preflight checks, omits the descriptor-default and unchanged-model cases, and narrows resolved-model logging and usage-record assertions; lazy credentials: resolved once per call right before the runner, never for a call that fails before it, their resolver's error the call's, logged without its message and kept when the logger throws, `null` or `undefined` from it no credentials, its credentials handed on as the object form's; the usage record and the answer kept when the logger throws |
 | `test/schema-subset.test.ts` | `core/runtime/test/unit/schema-subset.test.ts` at `17883e3` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/skill-loader.test.ts` | `core/runtime/test/unit/skill-loader.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/` |
 | `test/spawn-capture-env.test.ts` | `core/runtime/test/unit/spawn-capture-env.test.ts` | copied | imports this package's modules from `../src/` instead of `../../src/`; the per-line stdout callback (a throwing one too) and stdin covered; timeout tests synchronize startup and assert process state |

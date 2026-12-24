@@ -130,7 +130,7 @@ interface FrontmatterSplit {
 }
 
 function extractFrontmatter(raw: string): FrontmatterSplit | undefined {
-  // The opening `---` must be the file's first line: with a space or a blank line before it, the skill is read as having no frontmatter.
+  // Frontmatter starts with exactly `---` on the first line, followed by LF or CRLF. Otherwise the file is read as body text.
   const opener = /^---\r?\n/;
   const openerMatch = opener.exec(raw);
   if (openerMatch === null || openerMatch.index !== 0) return undefined;
