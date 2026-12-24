@@ -33,7 +33,7 @@ Old.
 New.
 \`\`\`
 
-**In the code:** src/a.ts#A
+**Evidence:** src/a.ts#A
 
 ## 2. docs/a.md
 
@@ -51,7 +51,7 @@ Old.
 New.
 \`\`\`
 
-**In the code:** src/a.ts#A
+**Evidence:** src/a.ts#A
 `,
   );
 });

@@ -2,7 +2,7 @@
 
 **Docs drift from the code in silence. document-it flags where they may have, and what they should say instead.**
 
-It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, the code that shows it, and a proposed correction for each.
+It compares the documentation for the people who use your project with what the code really does. You get a report of what looks **stale**, **wrong** or **missing**, the code that shows it, and a proposed correction for each. It also flags two documents that contradict each other.
 
 It doesn't touch style, change files or open pull requests. You apply what you agree with.
 
@@ -27,8 +27,8 @@ node document-it/src/cli.ts ../widget > audit.md
 
 | Checked: for people who use the project | Left out: for people who develop it |
 | --- | --- |
-| READMEs and usage pages | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` |
-| The sources of a documentation site | Build, release and architecture guides |
+| READMEs, usage pages and notes on upgrading | `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` |
+| The sources of a documentation site | Build, release and architecture guides, and the changelog's history |
 | Command help and public API comments, such as Javadoc | Comments about internals |
 
 In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out.

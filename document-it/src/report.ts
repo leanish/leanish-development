@@ -3,7 +3,7 @@ export interface Finding {
   readonly location: string;
   readonly claim: string;
   readonly correction: string;
-  /** The code that shows it. */
+  /** The code that shows it, or the document it contradicts. */
   readonly evidence: string;
   /** From 0 to 1. */
   readonly confidence: number;
@@ -50,7 +50,7 @@ function findingSection(finding: Finding, index: number): string {
     `**${finding.type}**, ${Math.round(finding.confidence * 100)}% sure`,
     `**Now:**\n\n${fenced(finding.claim)}`,
     `**Correction:**\n\n${fenced(finding.correction)}`,
-    `**In the code:** ${inert(finding.evidence)}`,
+    `**Evidence:** ${inert(finding.evidence)}`,
   ].join("\n\n");
 }
 
