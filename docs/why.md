@@ -4,13 +4,13 @@ Those tools are good, and this repository uses two of them: [OSV-Scanner](https:
 
 ## What the gate adds
 
-- **A PR fails only on what it makes worse.** Base and head are judged against the same advisory snapshot. An upgrade that fixes A while B still affects the new version passes, a new advisory on something both sides share is a warning, and only what the PR brings fails.
+- **A PR isn't blamed for vulnerabilities it didn't bring.** Base and head are judged against the same advisory snapshot. An upgrade that fixes A while B still affects the new version passes, a new advisory on something both sides share is a warning. Only what the PR brings fails, and known malware.
   - OSV-Scanner's own PR mode compares advisory ids without the package, so a PR that swaps one vulnerable package for another with the same advisory passes.
   - GitHub's dependency review fails on any advisory of an added version, even one the base already had, and uses GitHub's database only.
 - **It sees advisories before the databases have them.** The gate reads those that each dependency's own GitHub repository publishes. When it first reported snappy-java's CVE-2026-90559 and six more, and three vite advisories published the same day, neither GitHub's reviewed database nor OSV had them. Until a reviewed source confirms one, it [detects, but never triggers a fix](../core/gate/reference.md#how-each-source-counts), malware aside.
 - **It checks what Gradle really resolves,** not only what you declare: tests, annotation processors, Checkstyle, PIT, buildscript and settings classpaths, `buildSrc` and included builds.
 - **It makes new versions wait,** because malicious releases tend to be found within days. A young security fix has to prove that it's the version the rule picks, and even then it's [held](security-model.md#young-versions-the-cooldown).
-- **It checks who published an npm version.** Losing provenance, changing its repository or workflow, or an unknown publisher fails the update.
+- **It checks who published an npm version.** Losing provenance, changing its repository or workflow, or a publisher new to the package fails the update, unless you except it.
 - **It checks floors.** A recorded minimum has to be declared, say which advisories it prevents, and take effect.
 - **It treats actions as dependencies:** pinned to a commit, with a comment naming a tag that points at it, and checked for advisories.
 

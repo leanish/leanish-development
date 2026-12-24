@@ -19,7 +19,7 @@ core/tool-runtime/run.sh secure-it review leanish/sqs-codec   # every few hours:
 
 ## Issues decide what runs
 
-Every finding on the default branch gets an issue, the ones an exception covers included. An issue tracks one subject:
+Every finding on the base branch (the default one, unless [`repos[].branch`](../docs/tool-configuration.md) names another) gets an issue, the ones an exception covers included. An issue tracks one subject:
 
 | Subject | What happens |
 | --- | --- |
@@ -40,11 +40,11 @@ Every finding on the default branch gets an issue, the ones an exception covers 
 
 - **Resolved:** a complete scan sees none of its findings. While some remain, it stays open and records the ones that are gone.
 - **Superseded:** the decision changed (another version, another grouping). The run opens the new issue first, then closes the old one.
-- **Not on partial evidence:** a scan with coverage gaps never takes a finding for gone. A run whose planning fails, or whose inventory is incomplete, executes nothing and changes no issue. When one decision can't be assessed, its issue says so and keeps its record, grant and attempts.
+- **Not on partial evidence:** a scan with coverage gaps never takes a finding for gone. A run whose inventory is incomplete, or that can't choose versions, executes nothing and changes no issue. When one decision can't be assessed, its issue says so and keeps its record, grant and attempts.
 
 A PR may carry out only part of its decision, when verification refused a package. The PR says what it left out, and the issue stays open for the rest.
 
-**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When every fix brings an advisory of its own, an exception for that exact version lets secure-it take it, and the PR says so ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
+**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When secure-it finds no fix, not even a partial one, because each brings an advisory of its own, an exception for that exact version lets it take it, and the PR says so ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
 
 **The issue keeps a hidden record,** signed by default, so an edited one reads as none. The visible text isn't signed. With `records: trusted-editors`, secure-it trusts whoever edited it last ([limits](../docs/coverage-gaps.md#limits)). Labels match in any casing, as on GitHub.
 
@@ -72,21 +72,21 @@ A stale bot would close its issues and get new ones forever. Exempt the label:
 
 ### Taking a fix early: `take-early`
 
-Someone with write, maintain or admin access comments `take-early: <reason>`, with that prefix in lower case, and then adds the `take-early` label. The next run tries to fix exactly that decision and opens a draft PR with [the cooldown warning](#the-cooldown-warning). It stays a draft until the young versions it was granted are old enough; then review retires it, and the next run fixes that work again, in the batch it now belongs to.
+Someone with write, maintain or admin access comments `take-early: <reason>`, with that prefix in lower case, and then adds the `take-early` label themselves. The next run tries to fix exactly that decision and opens a draft PR with [the cooldown warning](#the-cooldown-warning). It stays a draft until the young versions it was granted are old enough; then review retires it, and the next run fixes that work again, in the batch it now belongs to.
 
-- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it, or if its PR closes without merging. Trying again takes a new reason and a new label.
+- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, or if its PR closes without merging. Trying again takes a new reason and a new label.
 - **A label covers what the issue showed when it was added.** A young version shown later needs a new one. It counts as shown once a later read of the issue confirms it was published, plus two minutes for clock differences.
 - **Every refusal is said on the issue**, once: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, or an issue that isn't a current decision.
 - **Removing the label withdraws it:** review leaves the PR to its owner. So does a moved base that changes the decision or takes a young version the label didn't cover.
 - **Who can forge a grant:** anyone who can edit issues, GitHub's Triage role included, can change the hidden record. Signed, an edited record reads as none, and it blocks new issues until a person restores it or closes the issue. With `records: trusted-editors` it's trusted, so give Triage only to people you'd trust with this label.
 
-If verification finds a young version that planning didn't choose, nothing is published: the issue names it, and the next run tries again.
+If verification finds a young version that planning didn't choose, nothing is published: the issue names it, and a later run tries again. An early attempt ends there, and needs a new reason and label.
 
 **Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings.
 
 ## What a run does
 
-1. **Finds what fails.** It runs the gate's [`candidates --rule security`](../core/gate/reference.md#picking-a-fix-candidates) on the default branch, with the Gradle build [sandboxed](#isolation).
+1. **Finds what fails.** It runs the gate's [`candidates --rule security`](../core/gate/reference.md#picking-a-fix-candidates) on the base branch, with the Gradle build [sandboxed](#isolation).
 
 2. **Groups the fixes.**
 
@@ -99,7 +99,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
    - **A package with a blocked copy is left out** and reported, without blocking other packages: no fix, or a publisher identity break. When the cause is a check that failed, the repository also counts as failed.
    - **Strict Gradle pins are the owner's.** A coordinate pinned with `strictly(...)` where the fix would act is blocked and reported, and the gate keeps failing until they decide. It's never used as the parent that carries another fix, either. Pins only elsewhere, such as Gradle's own on its embedded Kotlin, don't count.
-   - **Young groups are as small as they can be,** so no young fix waits for another. Together: npm peers, a carrier and what it bundles, a root that needs another root's fix, and roots that wait for the same young companion. Two young fixes that merely share a young companion stay apart: each PR proves the version its own requirements need.
+   - **Young groups are as small as they can be,** so no young fix waits for another. Together: npm peers, a carrier and what it bundles, a root that needs another root's fix, and old-enough fixes that wait for the same young companion. Two young fixes that merely share a young companion stay apart: each PR proves the version its own requirements need.
    - **A failure never regroups them.** Each is planned alone and fails alone. If planning the old-enough batch fails, which npm fixes belong with the young ones is unknown, so young units with npm work fail too.
 
 3. **Plans each move**, the smallest that works (`plan.ts`):
@@ -140,14 +140,14 @@ If verification finds a young version that planning didn't choose, nothing is pu
 6. **Verifies before publishing** (`verify.ts`). All of this must hold:
 
    - `compare` passes against base;
-   - every move landed at exactly its target, everywhere it was planned;
+   - every move landed everywhere it was planned, at exactly its target. Gradle must declare that target, and may resolve above it;
    - no targeted advisory affects what's left;
    - no other direct dependency or action changed, and only dependency files did, unless a move is a major;
    - the gate's own policy is untouched: its config, workflows, unplanned pins and exceptions, except [the entries the PR leaves unused](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson), which secure-it removes itself;
    - Gradle's declarations and constraints match the reference, strict pins included ([how, and its limit](../docs/security-model.md#secure-it-and-bump-it)). A configuration the gate ignores may fail to resolve, but only the way the reference does;
    - floors: compatibility ones never change, and security ones only as planned. When a security floor's record doesn't change, a planned plugin may add declarations of it, but every base declaration must remain, and what resolves must be at or above it. A location where it no longer resolves is accepted only if base didn't resolve it there either.
 
-   **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware and majors are never reduced.
+   **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware, majors and fixes taken early are never reduced.
 
 7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on.
 
@@ -172,7 +172,7 @@ A floor goes only with proof: without it, every advisory it recorded stays absen
 - **npm.** In a scratch copy without the overrides, `npm install --package-lock-only --ignore-scripts` runs twice: on base's lockfile, which gives the files to publish, and without one, only to judge. The second matters because a lockfile can keep a fixed copy that npm wouldn't pick by itself. The floor also stays if that resolution brings a version base doesn't have with an unexcepted finding. No agent is involved.
 - **Gradle.** An init script removes only the selected declarations, and the sandboxed inventory resolves again without dependency locks. A floor stays, with a reason, if its declaration was already used in resolution, if it's `strictly(...)`, or if any configuration fails to resolve. The agent then removes just those declarations from the build files.
 
-**Verification** requires exactly the planned records and declarations to be gone, everything else and every direct version as in base, and `compare` to pass without the removed floors' advisories. It doesn't check a transitive copy that npm simply drops.
+**Verification** requires exactly the planned records and declarations to be gone, every other floor and direct version as in base, and `compare` to pass without the removed floors' advisories. It doesn't check a transitive copy that npm simply drops.
 
 **Review** proves it again when the base moves, and closes the PR when base has no floors left to remove. Failed CI is reported, not adapted: there's no other legitimate edit.
 
@@ -185,14 +185,14 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 | Result | Review |
 | --- | --- |
 | Nothing left to fix | Closes the PR |
-| The same moves | Merges base, writes the npm files again, has the agent reapply the rest and resolve conflicts if there are any, verifies and pushes |
+| The same moves | Merges base and writes the npm files again. If the merge conflicts, the agent reapplies the rest and resolves it. Then it verifies and pushes |
 | Another decision | Leaves the PR, says why on its issue, and the next run handles it |
 | Something can't be decided, because a check failed | Keeps the PR as it is and reports an `error` |
 | New malware on base | Other PRs can't verify until it's fixed |
 
 **When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing.
 
-**Ordinary PRs** become ready when CI is green, unless the gate's cooldown holds them.
+**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them.
 
 **A PR taken early** stays a draft while any granted version is young, even if the gate's cooldown holds nothing. Green CI, or only the `cooldown` job red, reads as `held`. Once every version is old enough, review closes it and returns the label (`graduated`), and the next run plans again. If a person marks it ready, it's theirs, and review leaves it alone.
 

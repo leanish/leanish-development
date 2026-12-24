@@ -12,14 +12,14 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 
 ## What a passing gate means
 
-**The PR adds no vulnerability that the base branch didn't have.** The ones it already had only warn. The daily scan of the default branch fails on all of them, unless a valid exception covers them.
+**A PR can't add a vulnerability that the base branch didn't have,** unless a valid exception covers it. The ones base already had only warn. Known malware fails, and so do versions that break the age, source, publisher or floor rules. The daily scan of the default branch fails on all of them, unless a valid exception covers them.
 
 | Situation | On a PR | On the default branch |
 | --- | --- | --- |
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
 | Known malware | Fails, even if it was already there. No exception allows it | Fails |
-| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if the code didn't change | Warns |
+| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only where the version didn't change | Warns |
 | A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. A proven fix is still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
 
@@ -29,7 +29,7 @@ A finding is a package and an advisory together: a CVE and its GHSA count once, 
 
 - **It isn't a scan for unknown malware.** Detection depends on the advisory sources.
 - **It can pass with gaps.** The report lists the ones it knows; [coverage gaps](coverage-gaps.md) also has the ones it can't detect.
-- **A PR can change the policy it's judged by.** The gate adds a note when `.github/supply-chain.json` changes; review it. The tools can't edit that file.
+- **A PR can change the policy it's judged by.** The gate adds a note when the wait, the trusted packages or the registries change in `.github/supply-chain.json`. Review any other change to that file, and to the exceptions, yourself. The tools can't edit that file.
 
 ## What each ecosystem gets
 
@@ -44,9 +44,9 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 
 ## What secure-it fixes
 
-**It takes the smallest fix:** the lowest version that fixes the advisory without adding another, in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
+**It takes the smallest fix:** the lowest version that fixes the advisory without adding another (or, if there's none, one whose added advisories [an exception covers](../core/gate/reference.md#--rule-security)), in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
 
-**It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if a person labels the issue `take-early`.
+**It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if someone with write access [gives a reason and labels it `take-early`](../secure-it/reference.md#taking-a-fix-early-take-early).
 
 **Malware goes first,** in one PR, to the nearest clean version past the wait: newer in the line, then older, then a newer line. If that repair is blocked, the other fixes wait.
 
@@ -68,7 +68,7 @@ For example:
 
 ### Removing floors later
 
-secure-it tests each security floor without it, and then the whole set together, without relying on lockfiles. It removes only those whose advisories stay away, in a PR of its own. If a proof fails or is incomplete, the floor stays. Compatibility floors, and those declared with `strictly(...)`, always stay.
+secure-it tests each security floor without it, and then the whole set together. npm resolves both with the lockfile and without it, and Gradle without its locks. It removes only those whose advisories stay away, in a PR of its own. If a proof fails or is incomplete, the floor stays. Compatibility floors, and those declared with `strictly(...)`, always stay.
 
 ## What bump-it updates
 
@@ -95,22 +95,22 @@ On each review, a tool looks at its own open PRs:
 | --- | --- |
 | Someone pushed, or edited the hidden state in the description | Leaves the PR alone. Editing the prose is fine |
 | The base moved | Recomputes the plan and updates the PR |
-| CI is green | Marks the draft ready |
+| Every check that has reported is green | Marks the draft ready, and says if a required one hasn't reported yet |
 | Only the cooldown holds it | Waits |
 | CI failed on a major, or on a secure-it fix | The agent adapts it, at most twice. If it still fails, the tool closes the PR, and a later run starts over |
 | CI failed on bump-it's routine PR, or on a floor removal | Reports it, without adapting it |
 
 In a major, the agent may change code, tests and scripts. In secure-it's other fixes, only build and dependency files.
 
-**A routine with only npm, wrapper and action moves uses no agent,** so it doesn't run the repository's tests: it relies on the PR's CI. When the agent edits, it runs the relevant checks, and reports those it couldn't run.
+**A bump-it routine with only npm, wrapper and action moves uses no agent,** so it doesn't run the repository's tests: it relies on the PR's CI. When the agent edits, it runs the relevant checks, and reports those it couldn't run.
 
 ## Known limitations
 
 - **Verification is about dependencies, not behavior.** Review majors and run your tests.
 - **Signatures, provenance and a wait of seven days don't prove that a version is harmless.**
 - **Build code can mislead the gate.** A Gradle build runs its own code while the gate inventories it, so review changes to builds and workflows, especially from forks.
-- **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, or in the default branch's scan after merging.
-- **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, an action pinned through a YAML anchor, partial tags such as `v1.1`. The tools report what they skip.
+- **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
+- **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, partial tags such as `v1.1`. The tools report what they skip.
 - **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with more than 2,000 releases can't have a young fix proved.
 - **The local tools need a Mac with Apple silicon** and [these programs](adopting-tools.md#prerequisites). There is a read-only preview, but no dry run.
 

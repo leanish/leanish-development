@@ -9,7 +9,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 | A dependency names no GitHub repository | OSV still covers it. Its own repository's advisories can't be read |
 | Its repository is gone or private (404) | The same |
 | A repository's advisory has a range that can't be read | Common ways to write one are understood (`< 1.1.21, >= 2.0.0 < 2.1.7`, `6.x <6.1.2`, `≤ 3.4.1`). Prose such as `< 2.245.0 (on Windows, < 2.246.0)` is reported, not guessed |
-| A reviewed source couldn't confirm or clear a finding that only the package's repository reports | The finding stays, and counts as a reviewed one: it fails a full scan without an exception, and malware fails a PR that didn't touch it. A version is cleared only if every reviewed record that names the package clears it. At most 16 ids are looked up |
+| A finding that only the package's repository reports, when the lookup in the reviewed sources failed, or their record doesn't say whether it affects the version | The finding stays, and counts as a reviewed one: it fails a full scan without an exception, and malware fails a PR that didn't touch it. A version is cleared only if every reviewed record that names the package clears it. At most 16 ids are looked up |
 | An action the PR didn't touch isn't pinned, or its pin can't be verified | Its version, and so its advisories, are unknown. A new or changed one fails instead |
 | `docker://` actions | No source here covers container images |
 | A local action without `action.yml`, or a local reusable workflow that doesn't exist | There is nothing to read |
@@ -51,7 +51,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't guarantee that no young version runs before it's held.** Planning resolves Gradle candidates, and floor removals and dynamic versions can bring a young transitive. If only verification finds it, the fix stops, its issue names it, and the agent runs again on each run until it ages.
 - **A Maven version that the base already had in any configuration isn't new,** so an update that takes it to another one isn't held.
 - **One young version can hold a whole batch.** If a Gradle candidate brings one, the routine decision waits, unrelated fixes included. An unreadable date also waits.
-- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 3).
+- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
 - **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
@@ -62,7 +62,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **They don't record the base branch.** Run secure-it on one stable base per repository, across configurations and machines with the same login. Otherwise one base can close the other's issues, or reuse its dismissals and labels.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
 - **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it.
-- **A run that can't plan changes no issue** and executes nothing, so new findings have none yet.
+- **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.

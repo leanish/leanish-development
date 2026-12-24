@@ -122,7 +122,7 @@ GH_TOKEN="$(security find-generic-password -s leanish-bump-it-read -w)" \
   --rule bump --repo "$TARGET" --head HEAD --out "$PREVIEW/bump.json"
 ```
 
-**With Gradle,** add `--head-gradle /absolute/path/gradle-head.json` to both, with the inventory of that exact commit from a successful gate run: `gh run download RUN_ID --repo acme/widget --name gradle-head --dir "$PREVIEW/inventory"`. Don't use `--head worktree` instead: it runs Gradle outside the tools' sandbox.
+**With Gradle,** add `--head-gradle "$PREVIEW/inventory/gradle-head.json"` to both, with the inventory of that exact commit from a successful gate run: `gh run download RUN_ID --repo acme/widget --name gradle-inventories --dir "$PREVIEW/inventory"`. A PR's run inventories its merge commit, not its head. Don't use `--head worktree` instead: it runs Gradle outside the tools' sandbox.
 
 **Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish, so an empty list then doesn't mean clean.
 
@@ -192,7 +192,7 @@ launchd doesn't rotate the logs, and they can contain details of the repository 
 
 `skills` and `totals` have the model calls, their tokens and an estimate of what they would cost through the API, not a bill. What couldn't be measured is a lower bound or a gap, never a zero. Prices for OpenAI's Standard tier are built in; for Claude or other tiers, add a [price table](tool-configuration.md#optional-price-table).
 
-**What uses the model:** Gradle edits, secure-it's action edits, majors, conflicts and failed CI. Reviews of pending or green PRs don't, nor do bump-it's routines without Gradle declarations. Failed attempts count too. `maxNewMajorsPerRun` limits new majors, not spending.
+**What uses the model:** every secure-it version fix, bump-it's Gradle edits and the pins it can't write itself, majors, conflicts and failed CI. Reviews of pending or green PRs don't, nor do bump-it's other routines. Failed attempts count too. `maxNewMajorsPerRun` limits new majors, not spending.
 
 ## Troubleshooting real runs
 

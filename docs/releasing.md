@@ -1,6 +1,6 @@
 # Releasing
 
-Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md). This page has only what is specific to this repository.
+Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md), which includes an unprimed review of each candidate by someone who didn't implement it. This page has only what is specific to this repository.
 
 - **The root version is the release.** Every workspace package stays private, and adopters use a reviewed commit.
 - **One package goes to npm:** [`@leanish/agent-runtime`](#publishing-leanishagent-runtime), staged from each stable release.

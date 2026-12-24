@@ -67,9 +67,9 @@ The gate judges a PR by the policy that the PR itself has. The tools read it fro
 
 | Field | What it has |
 | --- | --- |
-| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | US dollars per million tokens |
+| `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | US dollars per million tokens, 0 or more |
 | `basis`, `source`, `asOf` | What the prices assume, the provider's page, and the date you checked it (`YYYY-MM-DD`) |
-| `longContextThresholdTokens` and `longContext` | Optional: a number of tokens, and the four prices for requests above it |
+| `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, those requests have no cost estimate |
 
 Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a warning.
 

@@ -50,13 +50,13 @@ It reads the archive in memory and keeps only the package manifests: nothing is 
 
 **An advisory that only the package's own repository publishes can detect, but not justify.** It can arrive days before GitHub or OSV review it, but whoever controls the repository could publish an advisory and a "fixed" version together. So, malware aside, it never triggers a fix or excuses a young version, and it doesn't fail what didn't change. It can still rule a version out, which the plan records ([how each source counts](../core/gate/reference.md#how-each-source-counts)).
 
-**A PR can change its own policy.** The gate notes changes to `.github/supply-chain.json`: review them. The tools can't edit that file.
+**A PR can change its own policy.** The gate notes changes to the wait, the trusted packages and the registries in `.github/supply-chain.json`. Nothing points out the rest, such as `gradle.ignoreConfigurations`: review that file's whole diff, and the exceptions'. The tools can't edit that file.
 
 ## The gate itself
 
 - **It's pinned:** the workflow and its code to one commit, OSV-Scanner to a version and sha256 ([`tools.json`](../core/gate/tools.json)), and its few dependencies to this repository's lockfile, installed without scripts.
 - **It fails when it can't judge.** An unreachable registry, OSV or GitHub, data that doesn't parse, or a build that doesn't resolve is never "clean". What it can't read but doesn't need is a [reported gap](coverage-gaps.md#reported-gaps).
-- **A version can't change silently.** A lockfile entry with the same name and version, but another source, checksum or bundling, fails.
+- **A version can't change silently.** A lockfile entry with the same name and version, but another source, checksum or bundling, fails. npm may only fill in a missing checksum.
 - **It distrusts what it reads.** XML has limits of size, nesting and entities, and fetches nothing. Over a limit, a POM gives no source repository (a gap), and Maven metadata fails the check. Package names from a lockfile can't change the address the gate asks.
 - **It retries only lost connections:** GET and HEAD, at most twice, after 250 to 750 ms and then 500 to 1,500 ms. HTTP errors, malformed answers and writes aren't retried. If it still fails, the check fails and names the request. Lookups of source repositories run 16 at a time.
 
@@ -97,7 +97,7 @@ Codex is required either way: the tool's own commands run under `codex sandbox`.
 - **It can't commit or push.** Git's metadata is out of its reach. The tool takes a snapshot when the agent finishes, verifies it, and publishes exactly that. Nothing written later is published.
 - **It finds none of your GitHub credentials,** even through a credential helper. The `git` and `gh` guards on its PATH catch mistakes early, but the limit is the read-only token.
 - **It can't use links to reach other places.** The tools refuse an edit that adds or changes a symbolic link or submodule, or changes what a link leads to. They also refuse any edit while a link leads out of the repository, unless the edit removes it.
-- **It can't choose versions.** The tool writes npm files itself, and compares a Gradle edit with what Gradle resolves when it applies the plan to the base. `compare` then judges every version, with no exemption for those that npm's age rule was told to ignore.
+- **It can't choose versions.** The tool writes npm files itself, and compares a Gradle edit with what Gradle resolves when it applies the plan to the base. `compare` then judges every version, with no exemption for those that npm's age rule was told to ignore. secure-it tells it to ignore the trusted scopes, the young versions it planned, and those already locked that are young or have no readable date, and reports all but the scopes.
 - **It never writes the Gradle wrapper.** The tool [generates it](../bump-it/reference.md#gradle-wrapper) twice in the sandbox, and protects the files from later edits.
 - **It can't change floors or policy.** secure-it changes security floors only as planned, and removes them only with [a proof](../secure-it/reference.md#removing-redundant-security-floors). Incomplete data keeps them.
 

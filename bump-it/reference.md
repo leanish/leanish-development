@@ -60,7 +60,7 @@ The tool updates the root wrapper itself; the agent never touches it. Within its
 - **Advisories:** those that gradle/gradle's repository publishes. A candidate can't add one. If a range can't be read, the wrapper is left out entirely, because code can't tell which versions it affects.
 - **Generation:** `./gradlew wrapper` runs twice in a sandboxed copy of base, with the target version, its official checksum and the current `bin` or `all`: once to select it, once to regenerate the jar and scripts. Any other changed file is refused.
 - **Verification:** the exact bytes and modes of the four files, the official distribution URL and checksum, and the jar's checksum.
-- **Not supported:** wrappers outside the root, mirrors, custom URLs and prerelease bases. These, and any failure, are reported, and the other moves go on.
+- **Not supported:** wrappers outside the root, mirrors, custom URLs and prerelease bases. These, and a wrapper that can't be generated, are reported, and the other moves go on. One that is generated but fails verification blocks the PR.
 
 ### What the agent may do
 
@@ -77,7 +77,7 @@ Before publishing, bump-it removes [the exceptions the PR leaves unused](../core
 - Gradle declares exactly what was planned, and the rest, strict pins included, matches [the reference](../docs/security-model.md#secure-it-and-bump-it). A configuration the gate ignores may fail to resolve, but only the way the reference does;
 - floors are unchanged, checked as in [secure-it](../secure-it/reference.md#what-a-run-does) (step 6), except the value of a raised override;
 - action pins are correct, and the wrapper is byte for byte the generated one;
-- `compare` passes. It runs last, so a report of local problems means it hasn't run.
+- `compare` passes, and its cooldown holds nothing. It runs last, so a report of local problems means it hasn't run.
 
 ### Its open PRs
 

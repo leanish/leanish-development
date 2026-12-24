@@ -18,7 +18,7 @@ The gate reads what a repository installs (npm lockfiles, what its Gradle builds
 | `compare` | Pull requests | What the PR makes worse: a finding head has and base doesn't; malware anywhere in head; an added or changed version that breaks the age, source or identity rules |
 | `scan` | The default branch | Every finding without a valid exception, so a dependency flagged after it merged turns `main` red |
 
-A scan judges what's installed today: it doesn't check again the age or publisher of versions that already merged.
+Both also check that every npm package comes from an allowed registry, that bundles are fully recorded, that Gradle resolves and that floors hold. A scan judges what's installed today: it doesn't check again the age or publisher of versions that already merged.
 
 One exception to both commands: a finding only the package's own repository reports is a warning on code that didn't change ([how each source counts](#how-each-source-counts)).
 
@@ -70,7 +70,7 @@ Malware means an OSV `MAL-*` id or alias, or a GitHub advisory tagged CWE-506. A
 
 ## Where advisories come from
 
-Base and head share one snapshot per run, built from three sources:
+Base, head and the candidate versions share one snapshot per run, except that bundle proofs take their own. It has three sources:
 
 - **[OSV-Scanner](https://github.com/google/osv-scanner)**, once over every npm and Maven version of both sides. It runs in an empty directory with an empty config, so no `osv-scanner.toml` in the repository can ignore anything, and every requested package must come back in its output.
 - **GitHub's advisory database**, for Actions: both `owner/repo` and the exact `owner/repo/path`, asking for reviewed advisories and for malware.
@@ -96,7 +96,8 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, on a PR that leaves the version alone | Warns; malware fails | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails | Warns, malware included |
+| Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
@@ -132,7 +133,7 @@ The rules around it:
 
 ## GitHub Actions
 
-The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action.
+The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use (`.yaml` too). Each YAML alias of a step counts as another use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action.
 
 **To resolve to a version**, a use needs a full commit SHA and a comment with the full release tag (`# v7.0.1` or `# tag=v7.0.1`; `# v7` doesn't say what's pinned), and GitHub must say that the tag points at that commit.
 
@@ -182,7 +183,7 @@ One package can have several floors in a file if their configurations don't over
 
 ## Release age, source and identity (npm)
 
-These apply to every version a PR adds or changes.
+Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile.
 
 **Release age.** It must have been published at least `releaseAgeDays` ago, 7 by default, unless it is:
 
@@ -195,11 +196,11 @@ Passing here isn't enough to merge: [the cooldown](#the-cooldown-young-versions-
 
 **Source.** It must come from an allowed registry (`npm.registries`) as its own tarball, so a lockfile can't keep a name and version while fetching another package. On the npm registry that's exactly `<name>/-/<unscoped name>-<version>.tgz`; elsewhere, the full name followed by that same file or by the exact version (GitHub Packages' `download/@scope/name/<version>/…`). Age and identity are checked only against the npm registry, so a package from another one fails unless it's trusted and has an unexpired `identity` exception.
 
-**Identity.** A version that replaces another fails when its publisher breaks with the past: provenance dropped, or from another repository or workflow; provenance from a repository the old version doesn't declare; or, without provenance, a publisher who had never published the package. Every provenance statement must name the exact package, version and locked sha512.
+**Identity.** A version that replaces another fails when its publisher breaks with the past: provenance dropped, or from another repository or workflow; provenance from a repository the old version doesn't declare; or, without provenance, a publisher who hadn't published any version by the time of the one it replaces. A replaced version that the registry no longer lists isn't compared. Every provenance statement must name the exact package, version and locked sha512.
 
 **Bundles.** One the lockfile doesn't fully record fails: every `bundleDependencies` entry, and what it depends on, needs an `inBundle` entry inside the package that ships it.
 
-**Signatures.** After a passing comparison, `npm-signatures` runs `npm ci` without scripts and `npm audit signatures` in fresh temporary projects that hold only each lockfile and its manifests. It ignores the repository's npm configuration, uses only allowed registries and disables Git. Git, tarball URL and external file dependencies are refused; workspace links are fine. Its limits are in the [security model](../../docs/security-model.md#npm-signature-verification).
+**Signatures.** After a passing comparison or scan, `npm-signatures` runs `npm ci` without scripts and `npm audit signatures` in fresh temporary projects that hold only each lockfile and its manifests. It ignores the repository's npm configuration, uses only allowed registries and disables Git. Git, tarball URL and external file dependencies are refused; workspace links are fine. Its limits are in the [security model](../../docs/security-model.md#npm-signature-verification).
 
 ## Release age (Maven)
 
@@ -209,7 +210,7 @@ A young security fix passes by the rule below or by a `releaseAge` exception. Wh
 
 ## A young security fix (any ecosystem)
 
-A version younger than the wait passes without an exception when it's exactly the fix this rule picks. For V replacing R:
+A version younger than the wait passes without an exception when it's exactly the fix this rule picks. For V replacing R (when it replaces several versions, one is enough):
 
 - **Targets:** the reviewed advisories that affect R and not V. With no target there's no fix, and malware isn't a target. An upgrade that fixes A and leaves B fixes A.
 - **Candidates:** the registry's versions above R, up to the end of V's line. Prereleases count only if R is one, and a Maven version keeps R's flavor (`-jre`). A candidate fixes when no target affects it and it brings no advisory R doesn't have.
@@ -300,18 +301,18 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 | `releaseAge` | A young version | The `advisory` it fixes |
 | `identity` | A reviewed npm publisher break | |
 
-- `paths` are lockfile paths (`node_modules/aws-cdk-lib/node_modules/brace-expansion`, prefixed with the lockfile's directory if it's nested) or Gradle locations (`:checkstyle`, `buildSrc/:runtimeClasspath`).
+- `paths` are lockfile paths (`node_modules/aws-cdk-lib/node_modules/brace-expansion`, prefixed with the lockfile's directory if it's nested), Gradle locations (`:checkstyle`, `buildSrc/:runtimeClasspath`), or, for Actions, the file with the `uses:` (`.github/workflows/ci.yml`).
 - `ecosystem` is optional in the first two, and narrows the entry.
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when no other version fixes](#--rule-security).
+**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 
 ## Report
 
-`--report <file>` writes JSON: `schemaVersion`, `mode`, the gate's commit and OSV-Scanner version, a digest of the config, `baseSha`, `headSha`, `startedAt` (the snapshot's time), `completedAt`, `completed`, `verdict`, the failures, warnings, notes and gaps, the `error` that stopped an incomplete run and, for a comparison, the `cooldown`.
+`--report <file>` writes JSON: `schemaVersion`, `mode`, the gate's commit and OSV-Scanner version, a digest of the config, `baseSha`, `headSha`, `startedAt` (just before the snapshot), `completedAt`, `completed`, `verdict`, the failures, warnings, notes and gaps, the `error` that stopped an incomplete run and, for a comparison, the `cooldown`.
 
 ## How the workflow runs
 
@@ -334,14 +335,14 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 **GitHub settings**
 
-- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the name `cooldown`, or one ending in ` / cooldown`: with any other, secure-it and bump-it take a held PR for a broken one, and end up closing it. Required checks on private repositories need a paid plan.
+- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the job names `supply-chain` and `cooldown`, or ones ending in ` / supply-chain` and ` / cooldown`, and the steps `Evaluate the cooldown` and `Hold the young versions`: with any others, secure-it and bump-it take a held PR for a broken one, and end up closing it. Required checks on private repositories need a paid plan.
 - Actions enabled, allowing `actions/checkout`, `setup-node`, `setup-java`, `upload-artifact` and `download-artifact`.
 - The dependency graph and Dependabot **alerts** on. Dependabot's version and security updates off: secure-it and bump-it open those PRs, under this gate's rules.
 
 **Limits**
 
 - **PRs from forks** run the fork's own workflow files, with a read-only token and no secrets, so their check is only as trustworthy as the PR. Require approval for outside contributors' runs, review workflow and build changes, and check the PR against the default branch yourself before merging.
-- **Open PRs aren't rescanned.** An advisory published after the last check shows up on the next push, or in the default branch's scan after merging.
+- **Open PRs aren't rescanned.** An advisory published after the last check shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
 - **Scheduled runs** are best effort ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **Gradle's two inventories** share one machine and Gradle home. Daemon reuse and the configuration cache are off, but base's build can still leave state, such as local publications, that head's resolution sees.
 
@@ -355,16 +356,16 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 
 | Situation | Choice |
 | --- | --- |
-| A vulnerability | [The young-fix rule](#a-young-security-fix-any-ecosystem), over every version above the current one. One outside its line is flagged `major`, for the agent to adapt the code. Trusted packages skip the wait |
+| A vulnerability | [The young-fix rule](#a-young-security-fix-any-ecosystem), over every version above the current one. It has to fix every reviewed advisory that some version fixes. One outside its line is flagged `major`, for the agent to adapt the code. Trusted packages skip the wait |
 | Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line |
 | A bundled copy | A move of its carrier, by [the carrier rule](#a-young-carrier-with-a-bundled-fix-npm). `carries` lists each bundled package, its versions before and after, and its advisories |
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
-- **An excepted version is the last resort.** When no version gives a fix, the same choice runs again, accepting versions whose added advisories are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
+- **An excepted version is the last resort.** When no version gives a fix, not even a partial one, the same choice runs again, accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
   - The exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths.
   - It never excuses malware, or an advisory the move has to fix. An advisory of a carrier's own that only an excepted version fixes stays `unfixable`.
-  - The age rules ignore these exceptions: a young version chosen this way waits, and so do the young dependencies it requires. A `releaseAge` exception can take it early, except when it fixes only bundled copies.
+  - The age rules ignore these exceptions: a young version chosen this way waits, and so do the young dependencies it requires. A `releaseAge` exception can justify it to the gate, except when it fixes only bundled copies. Even then [the cooldown](#the-cooldown-young-versions-are-held-however-justified) holds it, and secure-it takes it early only with [`take-early`](../../secure-it/reference.md#taking-a-fix-early-take-early).
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
 - **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
 - **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails.

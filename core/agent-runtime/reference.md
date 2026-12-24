@@ -6,7 +6,7 @@ New here? Start with the [README](README.md).
 
 | Part | What it does | Where |
 | --- | --- | --- |
-| **Skills** | Loads `SKILL.md` files, renders the input as YAML, reads back the final JSON block and checks both against the skill's schemas | `skill/run-skill.ts`, `skill-loader.ts`, `input-render.ts`, `output-parse.ts`, `validator.ts` |
+| **Skills** | Loads `SKILL.md` files, renders the input as YAML, reads back the fenced `json` block that must end the answer and checks both against the skill's schemas | `skill/run-skill.ts`, `skill-loader.ts`, `input-render.ts`, `output-parse.ts`, `validator.ts` |
 | **Codex runner** | A staged `CODEX_HOME`, the prompt on stdin, a sandbox profile per access level, and the model family resolved from Codex's own catalog | `skill/codex-runner.ts` |
 | **Claude Code runner** | Inline settings, so no user, project or local ones load (an administrator's managed policy still applies), and a required confinement | `skill/claude-code-runner.ts`, `claude-code-stream.ts` |
 | **Usage** | Tokens, quota and an API-price estimate for each skill run, and the final line of every command | `usage/`, `report/run-report.ts` |
@@ -35,7 +35,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 
 ## Credentials
 
-`SkillCall.credentials` is the environment for the agent's commands, secrets included: either an object, or a function that resolves it.
+`SkillCall.credentials` is `{ env, secrets }`, or an async function that returns it: the environment for the agent's commands, and which of its values to redact.
 
 The function runs once per `runSkill` call, after every check has passed and before the runner starts, so credentials are resolved only for calls that will run. If it fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` or `null` means no credentials.
 
@@ -71,7 +71,7 @@ Every command ends with one `run finished` JSON line: its status and exit code, 
 | `usageRecorder` | Goes in `SkillContext` |
 | `end(end)` | Ends the run, and resolves once the line is flushed. Only the first `end`, or signal, writes |
 
-If `extra` or `beforeFinalLine` throws, the line goes out without its part, and its `error` says why. If the stream can't be written (a closed pipe, a full disk), `end` still resolves and the exit code doesn't change. The write's own error is ignored; a later one, with no listener of yours, ends the process as usual. If the marker can't be written after the final line, the wrapper adds its own: a duplicate rather than none.
+If `extra` or `beforeFinalLine` throws, the line goes out without its part, and its `error` says why. If the stream can't be written (a closed pipe, a full disk), `end` still resolves and the exit code doesn't change. The error that write emits is absorbed; any later one on that stream is yours to handle, and with no listener Node ends the process, as usual. If the marker can't be written after the final line, the wrapper adds its own: a duplicate rather than none.
 
 **A host that handles many calls in one process,** such as a Lambda function, shouldn't use `startRunReport`, whose signal handlers belong to a process. Create a `RunReport` per call, pass its `usageRecorder` to the skills and log what `finish({ ..., extra })` returns; `finishRecord` also gives the record. `writeFinalLine` writes it to a stream, and resolves even if the write fails, so write it yourself if you must know. `reportOnTerminationSignals` is there for a host that wires signals itself.
 

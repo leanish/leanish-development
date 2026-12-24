@@ -113,7 +113,7 @@ It reads the stored items inside its own process, and makes only read requests t
 | `fail` | A required read was denied, the tokens are empty or identical, or the signing key is missing or malformed. Exits 1 |
 | `unverified` | It can't be proven by reading: write permissions, levels that should be `none`, public repositories |
 
-**So a pass doesn't prove the write permissions.** `data.unverified` lists what's left, which only a real run, with your explicit yes, can prove.
+**So a pass doesn't prove the write permissions.** `data.unverified` lists what's left. A real run, with your explicit yes, proves the permissions it uses; that the token has no others, only its settings page shows.
 
 ## `gate`
 
@@ -154,7 +154,8 @@ Each command gives one JSON line:
 | Field | Meaning |
 | --- | --- |
 | `schemaVersion`, `tool`, `owner`, `repo`, `action` | What ran: `review` or `run` |
-| `outcome`, `exitCode`, `errors`, `notes`, `prs` | How it ended |
+| `outcome`, `exitCode` | `completed` or `error`, and the command's exit code. Look at both: a run can exit 0 and still have errors |
+| `errors`, `notes`, `prs` | How many errors and notes, and the PRs' URLs |
 | `gaps` | How many advisory sources couldn't be checked |
 | `attention` | `{pr, outcome}` for what a person should hear about |
 | `attentionOmitted` | How many more there were, past 100 per command or 500 in the summary |
