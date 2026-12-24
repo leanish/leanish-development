@@ -55,11 +55,15 @@ outputSchema:
       items:
         type: object
         additionalProperties: false
-        required: [type, location, claim, correction, evidence, confidence]
+        required: [type, impact, location, claim, correction, evidence, confidence]
         properties:
           type:
             type: string
             enum: [stale, wrong, missing]
+          impact:
+            type: string
+            enum: [breaks, misleads, detail]
+            description: The worst that happens to a user who goes by the documentation as it is. `breaks`, they do what it says and it fails, does nothing or loses data, or anything ends up less secure than they'd think. `misleads`, what they do works, but not as they were told, or they miss something they need. `detail`, nothing they do would change.
           location:
             type: string
             minLength: 1
@@ -117,6 +121,12 @@ Take the doc comments one at a time: those of types, modules and functions as we
 Compare what the documents for users say with each other too, even where you couldn't check it against the code. Report a contradiction only when both statements are about the same version, platform and configuration: notes on upgrading can rightly differ from the current guide. When a statement is about a version whose code you don't have, put it in `notChecked`.
 
 If the directory doesn't have the code the documentation describes, set `codeFound` to false, return no findings and say in `summary` that nothing was checked.
+
+Set `impact` by what happens to the user, not by how wrong the text is or how sure you are:
+
+- `breaks`: following the text gives an error, has no effect or loses data, such as an option that no longer exists or a missing installation step. Every security problem goes here too: whatever exposes data, gives access or weakens a protection without the reader knowing.
+- `misleads`: following the text works, but something behaves differently from what it says, or a feature or limit they'd need isn't there.
+- `detail`: a typo, a name or a note that wouldn't change what they do, and an old way that still works the same.
 
 Set `confidence` to 1 only when the code is unambiguous or, for a contradiction, when both statements can't be true at once. Lower it when the behavior depends on something you can't see.
 

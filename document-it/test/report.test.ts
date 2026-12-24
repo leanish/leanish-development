@@ -2,11 +2,17 @@ import { expect, it } from "vitest";
 
 import { type Audit, type Finding, markdownReport } from "../src/report.ts";
 
-const finding = (location: string, confidence: number): Finding => ({ type: "wrong", location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
+const finding = (location: string, confidence: number, impact: Finding["impact"] = "misleads"): Finding => ({ type: "wrong", impact, location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
 const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], ...parts });
 
-it("lists the surest findings first", () => {
-  expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5), finding("README.md", 1)] }))).toBe(
+it("lists first the findings that affect a reader most, and among those the surest", () => {
+  const findings = [finding("a.md", 1, "detail"), finding("b.md", 0.5), finding("c.md", 0.6, "breaks"), finding("d.md", 0.9), finding("e.md", 0.7, "breaks")];
+  const headings = markdownReport("widget", audit({ findings })).match(/^## .+/gm);
+  expect(headings).toEqual(["## 1. e.md", "## 2. c.md", "## 3. d.md", "## 4. b.md", "## 5. a.md"]);
+});
+
+it("shows each finding with its effect, what it proposes and the evidence", () => {
+  expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5, "detail"), finding("README.md", 1, "breaks")] }))).toBe(
     `# Documentation audit: widget
 
 Read it all.
@@ -19,7 +25,7 @@ Read it all.
 
 ## 1. README.md
 
-**wrong**, 100% sure
+**breaks** (wrong, 100% sure)
 
 **Now:**
 
@@ -37,7 +43,7 @@ New.
 
 ## 2. docs/a.md
 
-**wrong**, 50% sure
+**detail** (wrong, 50% sure)
 
 **Now:**
 

@@ -1,5 +1,9 @@
+/** What a finding can do to a reader, worst first; the skill's SKILL.md defines each. */
+const IMPACTS = ["breaks", "misleads", "detail"] as const;
+
 export interface Finding {
   readonly type: "stale" | "wrong" | "missing";
+  readonly impact: (typeof IMPACTS)[number];
   readonly location: string;
   readonly claim: string;
   /** The corrected text, or what to confirm first when two documents contradict each other. */
@@ -28,9 +32,9 @@ export interface ExternalAudit extends Audit {
   readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
 }
 
-/** The audit as Markdown, surest findings first. */
+/** The audit as Markdown: the findings that affect a reader most first, and among those the surest. */
 export function markdownReport(name: string, audit: Audit | ExternalAudit): string {
-  const findings = audit.findings.toSorted((a, b) => b.confidence - a.confidence);
+  const findings = audit.findings.toSorted((a, b) => IMPACTS.indexOf(a.impact) - IMPACTS.indexOf(b.impact) || b.confidence - a.confidence);
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
@@ -65,7 +69,7 @@ function withoutFindings(audit: Audit): string {
 function findingSection(finding: Finding, index: number): string {
   return [
     `## ${index + 1}. ${inert(finding.location)}`,
-    `**${finding.type}**, ${Math.round(finding.confidence * 100)}% sure`,
+    `**${finding.impact}** (${finding.type}, ${Math.round(finding.confidence * 100)}% sure)`,
     `**Now:**\n\n${fenced(finding.claim)}`,
     `**Proposed action:**\n\n${fenced(finding.correction)}`,
     `**Evidence:** ${inert(finding.evidence)}`,

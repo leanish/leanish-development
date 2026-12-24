@@ -5,7 +5,7 @@
 ### Added
 
 - [document-it](document-it/README.md) flags where the documentation for a project's users may no longer match its code,
-  with a proposed correction for each. It only reads, and runs from this repository. It can also check a GitHub wiki
+  with a proposed correction for each, those that affect a reader most first. It only reads, and runs from this repository. It can also check a GitHub wiki
   against [the projects it covers](document-it/README.md#check-a-github-wiki).
 - When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
