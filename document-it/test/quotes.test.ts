@@ -40,7 +40,7 @@ describe("a quote", () => {
     ["with a heading's mark", "README.md", "# Setup\n\nRun it.", "# Setup"],
     ["across line comments", "a.rs", "/// It retries\n/// 5 times.", "It retries 5 times."],
     ["across a script's comments", "a.sh", "# It retries\n# 5 times.", "It retries 5 times."],
-    ["across a Markdown quotation", "README.md", "> It retries\n> 5 times.", "It retries 5 times."],
+    ["of a Markdown quotation, with its marks", "README.md", "> It retries\n> 5 times.", "It retries\n> 5 times."],
   ])("%s is found", async (_, file, text, claim) => {
     const directory = tempDir();
     put(join(directory, file), text);
@@ -64,6 +64,7 @@ describe("a quote", () => {
 
   it.each([
     ["turns a quotation into a comparison", "Timeout:\n\n> 5 seconds", "Timeout: > 5 seconds"],
+    ["loses a comparison", "The timeout must be\n> 5 seconds.", "The timeout must be 5 seconds."],
     ["starts inside a decimal number", "It waits 1.25 seconds.", "25 seconds"],
     ["ends inside a decimal number", "It waits 1.25 seconds.", "It waits 1"],
   ])("that %s isn't", async (_, text, claim) => {

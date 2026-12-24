@@ -63,12 +63,16 @@ function isInside(path: string, parent: string): boolean {
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
-/** `text` on one line, without the marks that start a line in a comment or a quotation: a reader doesn't see a wrapped sentence broken by them. */
+/**
+ * `text` on one line, without the marks that start a line in a comment: a reader doesn't see a wrapped sentence broken by them.
+ * A line that starts with ">" isn't joined to the one before, as it may be a quotation or say "more than".
+ */
 function continuous(text: string): string {
-  return oneLine(text.split("\n").map((line) => line.trim().replace(/^(?:\/\*+|\*+\/?|\/\/[/!]?|#+|>)(?=\s|$)/, "")).join(" "));
+  const withoutMark = (line: string): string => line.trim().replace(/^(?:\/\*+|\*+\/?|\/\/[/!]?|#+)(?=\s|$)/, "");
+  return text.split(/\n(?=[^\S\n]*>)/).map((part) => oneLine(part.split("\n").map(withoutMark).join(" "))).join("\n");
 }
 
-/** `text` with its lines as they are, but for the spaces: joining them could turn a quotation's ">" into "more than". */
+/** `text` with its lines as they are, but for the spaces. */
 function sameLines(text: string): string {
   return text.split("\n").map(oneLine).join("\n").trim();
 }
