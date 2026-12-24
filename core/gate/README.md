@@ -6,7 +6,7 @@ The gate reads what your repository installs: npm lockfiles, every external modu
 
 | When | The question | It fails on |
 | --- | --- | --- |
-| Pull request (`compare`) | Does this change make things worse? | A vulnerability the change adds, known malware even if inherited, or a version it adds or changes that is too new, or whose origin or publisher doesn't check out |
+| Pull request (`compare`) | Does this change make things worse? | A vulnerability the change adds, known malware even if inherited, or a version it adds or changes that is too new with no reason the gate accepts, or whose origin or publisher doesn't check out |
 | Default branch, on each push and every day (`scan`) | Is anything here known to be bad? | Every known vulnerability without a valid exception, and all known malware |
 
 One exception softens both: when only the package's own repository reports a problem, code that didn't change gets a warning. No reviewed source confirms it yet. [How each source counts](reference.md#how-each-source-counts).
@@ -45,7 +45,7 @@ Then, in GitHub, **require both checks** on your default branch, with GitHub Act
 - `supply-chain / supply-chain`: is the change right?
 - `supply-chain / cooldown`: has every version it adds or changes been public long enough, seven days by default? It can stay red while the first one is green, even for a security fix. The wait gives others time to catch a bad release. Packages you trust skip it.
 
-Keep Dependabot alerts on. If secure-it and bump-it open your update pull requests, turn Dependabot's off. [All the settings and inputs](reference.md#how-the-workflow-runs).
+Keep the dependency graph and Dependabot alerts on. If secure-it and bump-it open your update pull requests, turn off Dependabot's version and security updates. [All the settings and inputs](reference.md#how-the-workflow-runs).
 
 ## Before you rely on it
 

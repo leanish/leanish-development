@@ -4,6 +4,14 @@
 
 ### Added
 
+- When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
+  unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
+  finds without them.
+
+## 0.12.2 - 2026-12-24
+
+### Added
+
 - A routine bump-it PR notes, per lockfile, the npm packages it moved directly that had one copy and end with several
   versions, with each version and where it is. Bundled copies don't count. It changes no move.
 

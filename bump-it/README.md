@@ -17,7 +17,7 @@ It covers npm, Gradle and GitHub Actions.
 
 ## What it leaves alone
 
-- **Your pins.** It never moves a dependency that Gradle reports as declared with `strictly(...)`.
+- **Your pins.** It never moves a dependency that Gradle reports as `strictly(...)`, on itself or on a constraint, in a configuration that declares it.
 - **Your minimums.** The security and compatibility floors you recorded don't change.
 - **Node's types** beyond the oldest Node major your repository says it supports.
 - **Your commits.** If you push to one of its pull requests, that one is yours.
