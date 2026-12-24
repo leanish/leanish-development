@@ -37,6 +37,7 @@ describe("a quote", () => {
     ["with the document's own line breaks", "README.md", "It retries\r\n5 times.", "It retries\n5 times."],
     ["across a doc comment's lines", "A.java", JAVADOC, "Compresses the payload when it takes more than {@code 256} bytes."],
     ["with the comment's marks", "A.java", JAVADOC, "* Compresses the payload when it takes\n * more than {@code 256} bytes."],
+    ["with a heading's mark", "README.md", "# Setup\n\nRun it.", "# Setup"],
     ["across line comments", "a.rs", "/// It retries\n/// 5 times.", "It retries 5 times."],
     ["across a script's comments", "a.sh", "# It retries\n# 5 times.", "It retries 5 times."],
     ["across a Markdown quotation", "README.md", "> It retries\n> 5 times.", "It retries 5 times."],
@@ -51,7 +52,9 @@ describe("a quote", () => {
     ["that is part of a longer word", "Compresses the payload when it take"],
     ["that lost a sign", "from 1 to 9"],
     ["with something left out", "Compresses the payload ... bytes."],
-    ["without words, only marks", "*"],
+    ["that lost a sign at its start", "1 to 9"],
+    ["with a mark of its own", "> more than {@code 256} bytes."],
+    ["that is empty", " "],
   ])("%s isn't", async (_, claim) => {
     const directory = tempDir();
     put(join(directory, "A.java"), JAVADOC);

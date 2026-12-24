@@ -24,13 +24,16 @@ export async function withVerifiedQuotes(audit: Omit<Audit, "unverifiedQuotes">,
 
 async function quotes(finding: Finding, scope: ReadScope): Promise<boolean> {
   const text = await readInScope(finding.file, scope);
-  return text !== undefined && includesWords(continuous(text), continuous(finding.claim));
+  if (text === undefined) return false;
+  const [start = "", ...rest] = finding.claim.split("\n");
+  // The mark at the start of a quote isn't one a wrapped line left there: "> 5 seconds" isn't "5 seconds".
+  return includesWords(oneLine(text), oneLine(finding.claim)) || includesWords(continuous(text), oneLine(`${start} ${continuous(rest.join("\n"))}`));
 }
 
-/** Whether `text` has `claim`, not as a part of longer words: "unsupported" doesn't say "supported". */
+/** Whether `text` has `claim`, not as a part of a longer word or number: "unsupported" doesn't say "supported", nor "-1" "1". */
 function includesWords(text: string, claim: string): boolean {
   if (claim === "") return false;
-  const cutsWord = (at: number): boolean => /^[\p{L}\p{N}]{2}$/u.test(text.slice(Math.max(0, at - 1), at + 1));
+  const cutsWord = (at: number): boolean => /^(?:[\p{L}\p{N}]{2}|-\p{N})$/u.test(text.slice(Math.max(0, at - 1), at + 1));
   for (let at = text.indexOf(claim); at !== -1; at = text.indexOf(claim, at + 1)) {
     if (!cutsWord(at) && !cutsWord(at + claim.length)) return true;
   }
@@ -59,10 +62,9 @@ function isInside(path: string, parent: string): boolean {
 
 /** `text` on one line, without the marks that start a line in a comment or a quotation: a reader doesn't see a wrapped sentence broken by them. */
 function continuous(text: string): string {
-  return text
-    .split("\n")
-    .map((line) => line.trim().replace(/^(?:\/\*+|\*+\/?|\/\/[/!]?|#+|>)(?=\s|$)/, ""))
-    .join(" ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return oneLine(text.split("\n").map((line) => line.trim().replace(/^(?:\/\*+|\*+\/?|\/\/[/!]?|#+|>)(?=\s|$)/, "")).join(" "));
+}
+
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ").trim();
 }
