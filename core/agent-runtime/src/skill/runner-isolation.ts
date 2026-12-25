@@ -69,8 +69,9 @@ async function separateGitDir(runner: RunnerName, workingCopy: WorkingCopy): Pro
   if (gitDir === undefined || entry === undefined || !entry.isDirectory()) {
     throw new Error(`${runner}: access 'write' needs ${workingCopy.path}'s git metadata in a separate directory`);
   }
-  const fromWorkingCopy = relative(resolve(workingCopy.path), resolve(gitDir));
-  if (fromWorkingCopy === "" || (!fromWorkingCopy.startsWith("..") && !isAbsolute(fromWorkingCopy))) {
+  const workingTree = resolve(workingCopy.path);
+  const metadata = resolve(gitDir);
+  if (metadata === workingTree || isInsidePath(metadata, workingTree)) {
     throw new Error(`${runner}: ${workingCopy.path}'s git metadata must live outside the working tree`);
   }
   return gitDir;
