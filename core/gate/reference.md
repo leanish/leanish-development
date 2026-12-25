@@ -64,7 +64,7 @@ A finding is **ecosystem + package + advisory**. The advisory is its whole alias
 | An advisory published today on a dependency both sides have | Inherited: a warning on the PR, a failure on `main` |
 | A new package or version brings an advisory base didn't have | **Fails**, unless an exception covers it |
 | Base's finding came only from the project's own repository, and head's comes from a reviewed source | **Fails**: a reviewed finding is inherited only from a reviewed one |
-| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (reported only by its own repository, it warns on unchanged code) |
+| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (malware only by its own repository's word [warns on unchanged code](#how-each-source-counts)) |
 
 Malware means an OSV `MAL-*` id or alias, or a GitHub advisory tagged CWE-506. A bundled package is the one the lockfile records; the carrier's archive is compared with the lockfile only for bundle proofs and secure-it's bundled moves.
 
@@ -96,11 +96,13 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, and the PR leaves that version where it was | Warns; malware fails | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that | Warns, malware included |
 | Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
+
+**When reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. A version the PR adds or moves to still fails as malware.
 
 Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 

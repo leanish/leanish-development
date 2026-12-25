@@ -72,7 +72,8 @@ export async function takeSnapshot(
  * Reconcile only repository records the per-version scan didn't replace. A separate reviewed-id read must
  * confirm the package and clear this version too; a scan omission alone cannot remove a finding, nor leave one a
  * reviewed record confirms as only the repository's. Malware can only be confirmed: no reviewed range clears it, and a
- * confirming record that calls it malware makes it so. One the reviewed records can't settle (a lookup that failed, a
+ * confirming record that calls it malware makes it so. When only the repository does and every reviewed source
+ * answered, it's marked `repositoryMalware`. One the reviewed records can't settle (a lookup that failed, a
  * record that can't say whether it affects this version) stays the repository's, with its `reviewGap`. A confirmed one
  * takes the ids of the records confirming it, so an exception naming any of them matches.
  */
@@ -106,11 +107,13 @@ async function applyReviewedRecords(
       const confirmed = confirming.length > 0;
       const undecided = reviewed.records.some((record) => !record.withdrawn && record.verdicts[pkg.version] === "unknown");
       const reviewGap = reviewed.problems.length > 0 ? "lookup-failed" : undecided ? "undecided" : undefined;
+      const reviewedMalware = confirming.some((record) => record.malicious);
       kept.push(!confirmed ? { ...advisory, ...(reviewGap === undefined ? {} : { reviewGap }) } : {
         ...advisory,
         ids: [...new Set([...advisory.ids, ...confirming.flatMap((record) => [record.id, ...record.aliases])])],
         source: pkg.ecosystem === "GitHub Actions" ? "github" : "osv",
-        malicious: advisory.malicious || confirming.some((record) => record.malicious),
+        malicious: advisory.malicious || reviewedMalware,
+        ...(advisory.malicious && !reviewedMalware && reviewGap === undefined ? { repositoryMalware: true } : {}),
       });
       if (undecided && !confirmed) notes.push({ key: `undecided:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record doesn't say whether this version is affected; repository record kept` });
       if (reviewed.records.some((record) => record.withdrawn)) notes.push({ key: `withdrawn:${packageKey(pkg)}|${group}`, text: `${at}: its reviewed record was withdrawn; repository record kept` });
