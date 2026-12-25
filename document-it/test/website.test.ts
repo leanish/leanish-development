@@ -3,8 +3,9 @@ import { createServer, request as httpRequest, type RequestListener } from "node
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { PageWriter } from "../src/pages.ts";
 import { gatherWebsite, isPublic, type Limits, lookupPublic, readHtml } from "../src/website.ts";
 import { writeExport } from "../src/write-export.ts";
 import { filesIn, tempDir } from "./fixtures.ts";
@@ -135,6 +136,12 @@ describe("gatherWebsite", () => {
     ["isn't HTML", { "/docs/": { headers: { "content-type": "application/pdf" }, body: "x" } }, "not an HTML page"],
   ])("fails when the site %s", async (_, answers, error) => {
     await expect(copy(answers)).rejects.toThrow(error);
+  });
+
+  it("fails, and doesn't take a page as skipped, when the export can't be written", async () => {
+    vi.spyOn(PageWriter.prototype, "add").mockRejectedValue(new Error("ENOSPC"));
+    onTestFinished(() => void vi.restoreAllMocks());
+    await expect(copy({ "/docs/": page("Hi") })).rejects.toThrow(/^ENOSPC$/);
   });
 
   it("doesn't connect to an address that isn't public", async () => {

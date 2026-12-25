@@ -8,6 +8,7 @@ import { MIMEType } from "node:util";
 import { createDocument } from "@mixmark-io/domino";
 import TurndownService from "turndown";
 
+import type { Page } from "./pages.ts";
 import { fenced } from "./report.ts";
 import type { Gather } from "./write-export.ts";
 
@@ -40,6 +41,7 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
     try {
       while (queue.length > 0 && !pages.full && Date.now() < deadline) {
         const link = queue.shift()!;
+        let ready: { page: Page; content: Buffer };
         try {
           const page = await fetchPage(link, { inScope, agent, request });
           const file = fileOf(page.url.pathname.slice(scope.length));
@@ -54,11 +56,13 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
             queue.push(next);
           }
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
-          const content = Buffer.from(text);
-          await pages.add({ file, address: page.url.href }, content.length, () => content);
+          ready = { page: { file, address: page.url.href }, content: Buffer.from(text) };
         } catch (err) {
           pages.skip(link.href, (err as Error).message);
+          continue;
         }
+        // Not in the `try`: a full disk isn't a page's problem, and has to stop the export.
+        await pages.add(ready.page, ready.content.length, () => ready.content);
       }
     } finally {
       agent.destroy();
