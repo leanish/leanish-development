@@ -16,7 +16,7 @@ export interface SkillUsage {
   readonly codingAgent: string;
   /** The model the invocation asked for (a family name or a concrete id); absent for the coding agent's default. */
   readonly requestedModel?: string;
-  /** The concrete model the runner passed to the CLI, when it resolved one. */
+  /** The concrete model, when known: the one the runner passed to the CLI, or the one the CLI reported. */
   readonly model?: string;
   /** Wall time of the attempt on a monotonic clock, staging and cleanup included. */
   readonly durationMs: number;

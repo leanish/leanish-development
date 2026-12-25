@@ -26,7 +26,7 @@ export interface GitHubClient {
   headChecks(args: { readonly repo: string; readonly sha: string }): Promise<GitHubHeadChecks>;
   /**
    * The status checks the branch's rulesets require (`rules/branches/{branch}`, all pages; Metadata read is enough).
-   * `known: false` only when GitHub refuses the read (403, 404); any other failure throws, so an unreadable answer is
+   * `known: false` only when GitHub answers 403 (a rate limit included) or 404; any other failure throws, so an unreadable answer is
    * never taken for "nothing required". Classic branch protection isn't read: it needs administration access.
    */
   requiredChecks(args: { readonly repo: string; readonly branch: string }): Promise<GitHubRequiredChecks>;

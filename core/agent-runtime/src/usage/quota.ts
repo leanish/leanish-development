@@ -71,8 +71,8 @@ export type QuotaNoChangeReason =
   | "percentage-decreased";
 
 /**
- * Pairs the readings window by window (bucket id + window name + duration)
- * and computes each change it can vouch for. `before` absent means no
+ * Pairs the readings window by window (bucket id + window name) and computes
+ * each change it can vouch for: not one between windows of different durations. `before` absent means no
  * baseline was read; every window then says so.
  */
 export function observeQuota(

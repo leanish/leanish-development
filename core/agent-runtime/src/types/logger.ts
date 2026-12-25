@@ -1,9 +1,7 @@
 // Copied from leanish/leanish-development core/runtime/src/types/logger.ts at c6282df; see PROVENANCE.md.
 /**
- * Structured logger surface. Same interface for AWS-mode (CloudWatch via
- * stdout JSON) and local-mode (pretty stdout). Correlation context (agent
- * identifier, requestId) is bound by the runtime before passing to the
- * handler — handlers don't need to thread it through manually.
+ * Structured logger surface. `ConsoleLogger` writes JSON lines, with the
+ * correlation fields the host set through `withCorrelation`.
  */
 export type LogLevel = "debug" | "info" | "warn" | "error";
 

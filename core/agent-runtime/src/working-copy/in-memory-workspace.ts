@@ -28,8 +28,7 @@ import type { Workspace } from "./workspace.ts";
  *
  * Outcomes the fake can produce (matches the spec's 5-way `SyncOutcome`):
  *
- *   - `cloned`        — first sync for the project (or first since
- *                       `setExpectedOutcome` declared a fresh value).
+ *   - `cloned`        — first sync for the project.
  *   - `dedup`         — a sync for this project already happened in the
  *                       same `InMemoryWorkspace`; reuses the existing
  *                       working copy without mutating the report shape.
@@ -48,8 +47,8 @@ import type { Workspace } from "./workspace.ts";
  * `publications`) and answer with synthetic SHAs: a branch prepared from
  * `remote` / `remote-merged` has the remote head `setRemoteHead` gave it (or
  * `"a".repeat(40)`), and a publication pushes `"c".repeat(40)`.
- * `setPrepareConflict(branch)` makes the next `remote-merged` preparation of
- * that branch conflict, `setPublishUnchanged()` the next publication report
+ * `setPrepareConflict(branch)` makes the next `remote-merged` or
+ * `remote-merging` preparation of that branch conflict, `setPublishUnchanged()` the next publication report
  * `unchanged`. `deleteRemoteBranch` records `deletions` and deletes, unless
  * `setDeleteMoved(branch, found)` made the next deletion of that branch find
  * another head.

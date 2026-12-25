@@ -58,9 +58,8 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  * metadata stays read-only, so it can't commit or push), the temp dirs and
  * `writableRoots`, and reach the network — it needs at least one working copy,
  * each with its git metadata in a separate directory outside the working tree.
- * `readDenied` / `readAllowed` keep sandboxed commands away from paths (a
- * local run denies the developer's home — working copies and writable roots
- * must then live outside it); the staged `CODEX_HOME`'s `auth.json` is always
+ * `readDenied` / `readAllowed` keep sandboxed commands away from paths
+ * (working copies and writable roots must live outside the denied ones); the staged `CODEX_HOME`'s `auth.json` is always
  * unreadable to them. On Linux the profile needs
  * bubblewrap, i.e. unprivileged user namespaces; where they're unavailable
  * (e.g. Lambda) Codex refuses sandboxed commands rather than running them

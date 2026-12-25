@@ -3,8 +3,9 @@
 // properties written as fields.
 
 /**
- * Common base — every runtime-thrown error extends this so callers can
- * branch on `instanceof RuntimeError` without listing each subclass. A host's
+ * Common base of the runtime's typed errors, so callers can branch on
+ * `instanceof RuntimeError` without listing each subclass. Other failures are
+ * plain `Error`s, such as a wrong option or a failed git call. A host's
  * own runtime errors extend this class rather than declaring another base, so
  * there is one `RuntimeError` and `instanceof` holds for them across the
  * package boundary (errors that aren't the runtime's needn't extend it).
@@ -28,8 +29,8 @@ export class CodingAgentExitError extends RuntimeError {
 }
 
 /**
- * Startup-time failure for an Entry-point Skill with missing or invalid
- * `inputSchema` / `outputSchema`.
+ * A `SKILL.md` with invalid frontmatter, or an Entry-point Skill with missing
+ * or invalid `inputSchema` / `outputSchema`. Thrown when the skill is loaded.
  */
 export class EntrypointSchemaError extends RuntimeError {
   readonly entrypoint: string;

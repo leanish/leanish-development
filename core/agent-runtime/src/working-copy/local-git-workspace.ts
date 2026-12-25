@@ -70,7 +70,7 @@ export interface LocalGitWorkspaceOptions {
    * `gitAuth.host`. When absent, clones rely on the remote needing none.
    */
   readonly gitAuth?: GitCloneAuth;
-  /** Author and committer of what `publishBranch` and a `remote-merged` preparation commit. */
+  /** Author and committer of what `publishBranch` and a `remote-merged` or `remote-merging` preparation commit. */
   readonly commitIdentity?: GitIdentity;
 }
 

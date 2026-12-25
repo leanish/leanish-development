@@ -60,6 +60,6 @@ export interface SkillInvocationResult {
   readonly responseText: string;
   /** Tail of stderr when the subprocess emitted anything there. */
   readonly stderrTail?: string;
-  /** Concrete model the coding agent ran, when the runner resolved it from a family name. */
+  /** Concrete model the coding agent ran, when it isn't the one asked for: resolved from a family name, or reported by the CLI. */
   readonly model?: string;
 }

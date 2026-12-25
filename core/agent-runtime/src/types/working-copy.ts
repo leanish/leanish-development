@@ -88,7 +88,7 @@ export interface PreparedBranch {
 
 export type PrepareBranchResult =
   | { readonly kind: "prepared"; readonly prepared: PreparedBranch }
-  /** `remote-merged` only: merging the default branch conflicted; nothing is checked out for an agent. */
+  /** `remote-merged` only: merging the default branch failed, normally on a conflict; nothing is prepared for an agent. */
   | { readonly kind: "conflict" }
   /**
    * `remote-merging` only: merging the default branch conflicted and the merge is in progress: `conflicted` lists
