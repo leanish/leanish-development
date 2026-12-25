@@ -21,6 +21,11 @@ export interface Advisory {
    */
   readonly reviewGap?: "lookup-failed" | "undecided";
   readonly malicious: boolean;
+  /**
+   * On a repository record the reviewed sources confirm: `malicious` is only the repository's word, since every reviewed
+   * source answered and none calls it malware.
+   */
+  readonly repositoryMalware?: true;
   readonly summary: string | undefined;
   readonly severity: string | undefined;
 }
