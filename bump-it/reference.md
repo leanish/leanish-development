@@ -4,7 +4,7 @@ Every rule bump-it follows. New here? Start with the [README](README.md).
 
 bump-it moves each dependency to the highest version that is at least seven days old (or the repository's `releaseAgeDays`) and adds no known advisory or malware. Packages in `trustedPackages` skip the wait; what they depend on doesn't.
 
-**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work, it's asked once more, from the base, with the reasons; a second refusal fails that PR.
+**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work in a `run`, it's asked once more, from the base, with the reasons; a second refusal fails that PR. In a `review`, the first refusal already does, and nothing is pushed.
 
 ```bash
 core/tool-runtime/run.sh bump-it run leanish/widget      # weekly
@@ -43,7 +43,7 @@ One PR's failure doesn't stop the others. While malware remains, bump-it publish
 
 - **A routine** installs the direct moves, then weighs every transitive copy within its dependents' ranges against one advisory snapshot, and pins the chosen versions until they all land, in at most four passes. The pins are temporary: the planned manifest is restored before the last install.
 - **A major** installs only its own move and companions. Whatever else npm changes, `compare` judges.
-- **A young version already in the lockfile** may stay: npm gets an exclusion for that package, which is reported, and its transitive copies are held at their base versions. A copy that can't be held may only stay, disappear, or move to a version that is old enough and not deprecated; anything else fails the PR.
+- **A young version already in the lockfile** may stay: npm gets an exclusion for that package, which is reported. A routine also holds its transitive copies at their base versions, unless the package is trusted. A copy that can't be held may only stay, disappear, or move to a version that is old enough and not deprecated; anything else fails the PR.
 - **Bundled copies** follow their carrier.
 - **If a required target can't land,** or a new copy has no eligible version, that PR fails.
 
@@ -60,7 +60,7 @@ The tool updates the root wrapper itself; the agent never touches it. Within its
 - **Advisories:** those that gradle/gradle's repository publishes. A candidate can't add one. If a range can't be read, the wrapper is left out entirely, because code can't tell which versions it affects.
 - **Generation:** `./gradlew wrapper` runs twice in a sandboxed copy of base, with the target version, its official checksum and the current `bin` or `all`: once to select it, once to regenerate the jar and scripts. Any other changed file is refused.
 - **Verification:** the exact bytes and modes of the four files, the official distribution URL and checksum, and the jar's checksum.
-- **Not supported:** wrappers outside the root, mirrors, custom URLs and prerelease bases. These, and a wrapper that can't be generated, are reported, and the other moves go on. One that is generated but fails verification blocks the PR.
+- **Not supported:** mirrors, custom URLs and prerelease bases. These, and a wrapper that can't be generated, are reported, and the other moves go on. One that is generated but fails verification blocks the PR. Wrappers outside the root are ignored, without a note.
 
 ### What the agent may do
 
@@ -95,7 +95,7 @@ Other tools' PRs never stop it.
 The hidden plan holds the moves and file hashes, never file contents. Two notes help you read a lockfile change:
 
 - **Copies that only moved** from one path to another are shown as `moved`, but only when the lockfile graphs prove that no consumer changed version and the whole table fits. Otherwise there's a row per path. A major adapted to failing checks always gets those.
-- **A package that split** gets a note in routine PRs: `package-lock.json: rolldown went from one copy to 2: 1.2.19 at node_modules/vite/node_modules/rolldown, 1.3.2 at node_modules/rolldown`. Whether the extra copy is worth it is your call. The notes take up to 2,000 characters, and the rest are counted.
+- **A package that the routine moves and that split** gets a note: `package-lock.json: rolldown went from one copy to 2: 1.2.19 at node_modules/vite/node_modules/rolldown, 1.3.2 at node_modules/rolldown`. Whether the extra copy is worth it is your call. The notes take up to 2,000 characters, and the rest are counted.
 
 ## Review
 
