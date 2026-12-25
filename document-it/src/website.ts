@@ -1,16 +1,15 @@
-/** Copies the pages of a public website, as text, to where the agent can read them as files. */
+/** Brings the pages of a public website, as text. */
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from "node:dns";
 import type { IncomingMessage } from "node:http";
 import { Agent, request as httpsRequest } from "node:https";
-import { BlockList } from "node:net";
-import { join } from "node:path";
+import { BlockList, isIP } from "node:net";
 import { MIMEType } from "node:util";
 
 import { createDocument } from "@mixmark-io/domino";
 import TurndownService from "turndown";
 
-import { copyPage, type ExternalDocs, MAX_PAGE_BYTES, MAX_PAGES, withTempDir } from "./external-docs.ts";
 import { fenced } from "./report.ts";
+import type { Gather } from "./write-export.ts";
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -20,68 +19,64 @@ const SITE_TIMEOUT_MS = 5 * 60 * 1000;
 export interface Limits {
   /** How a request is made; tests replace it to reach a server of their own. */
   readonly request: typeof httpsRequest;
-  readonly pages: number;
   readonly siteTimeoutMs: number;
 }
 
 /**
- * Copies the pages at or under `url` that can be reached by following links from it, for as long as `use` runs. Links and not
- * the sitemap, because many documentation sites don't have one, or list only their versions in it.
+ * Brings the pages at or under the site's address that can be reached by following links from it. Links and not the sitemap,
+ * because many documentation sites don't have one, or list only their versions in it.
  */
-export async function withWebsite<T>(name: string, url: string, use: (docs: ExternalDocs) => Promise<T>, limits: Partial<Limits> = {}): Promise<T> {
-  return withTempDir(async (directory) => {
-    const docs = await copySite(name, url, directory, { request: httpsRequest, pages: MAX_PAGES, siteTimeoutMs: SITE_TIMEOUT_MS, ...limits }).catch((err: Error) => {
-      throw new Error(`${name}: ${err.message}`);
-    });
-    return use(docs);
-  });
+export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIMEOUT_MS }: Partial<Limits> = {}): Gather {
+  return async (source, pages) => {
+    if (!isSiteAddress(source)) throw new Error("the site's address must be like https://docs.example.com/guide/, with a name and not a number, and without credentials, ? or #");
+    const start = new URL(source);
+    const scope = start.pathname.replace(/\/$/, "");
+    const inScope = (link: URL): boolean => link.origin === start.origin && (link.pathname === scope || link.pathname.startsWith(`${scope}/`));
+    const agent = new Agent({ keepAlive: true });
+    const deadline = Date.now() + siteTimeoutMs;
+    const files = new Set<string>();
+    const seen = new Set([start.href]);
+    const queue = [start];
+    try {
+      while (queue.length > 0 && !pages.full && Date.now() < deadline) {
+        const link = queue.shift()!;
+        try {
+          const page = await fetchPage(link, { inScope, agent, request });
+          const file = fileOf(page.url.pathname.slice(scope.length));
+          // Two addresses can lead to one page.
+          if ((page.url.href !== link.href && seen.has(page.url.href)) || files.has(file)) continue;
+          seen.add(page.url.href);
+          files.add(file);
+          const { text, links } = readHtml(page.html, page.url);
+          for (const next of links) {
+            if (!inScope(next) || seen.has(next.href)) continue;
+            seen.add(next.href);
+            queue.push(next);
+          }
+          if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
+          const content = Buffer.from(text);
+          await pages.add({ file, address: page.url.href }, content.length, () => content);
+        } catch (err) {
+          pages.skip(link.href, (err as Error).message);
+        }
+      }
+    } finally {
+      agent.destroy();
+    }
+    if (queue.length > 0) pages.skip(`${queue.length} more links under ${source}`, pages.full ? `beyond the first ${pages.written.length} pages` : `not reached in ${siteTimeoutMs / 60_000} minutes`);
+    return {};
+  };
 }
 
-async function copySite(name: string, url: string, directory: string, limits: Limits): Promise<ExternalDocs> {
-  const start = new URL(url);
-  const scope = start.pathname.replace(/\/$/, "");
-  const inScope = (link: URL): boolean => link.origin === start.origin && (link.pathname === scope || link.pathname.startsWith(`${scope}/`));
-  const agent = new Agent({ keepAlive: true });
-  const deadline = Date.now() + limits.siteTimeoutMs;
-  const readAt = new Date().toISOString();
-  const addresses = new Map<string, string>();
-  const skipped: string[] = [];
-  const seen = new Set([start.href]);
-  const queue = [start];
-  try {
-    while (queue.length > 0 && addresses.size < limits.pages && Date.now() < deadline) {
-      const link = queue.shift()!;
-      try {
-        const page = await fetchPage(link, { inScope, agent, request: limits.request });
-        const file = `${page.url.pathname.slice(scope.length + 1).replace(/(^|\/)$/, "$1index")}.txt`;
-        // Two addresses can lead to one page.
-        if ((page.url.href !== link.href && seen.has(page.url.href)) || addresses.has(file)) continue;
-        seen.add(page.url.href);
-        const { text, links } = readHtml(page.html, page.url);
-        for (const next of links) {
-          if (!inScope(next) || seen.has(next.href)) continue;
-          seen.add(next.href);
-          queue.push(next);
-        }
-        if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
-        const content = Buffer.from(text);
-        if (content.length > MAX_PAGE_BYTES) throw new Error("its text is larger than 1 MiB");
-        const reason = copyPage(content, join(directory, file));
-        if (reason !== undefined) throw new Error(reason);
-        addresses.set(file, page.url.href);
-      } catch (err) {
-        skipped.push(`${link.href}: ${(err as Error).message}`);
-      }
-    }
-  } finally {
-    agent.destroy();
-  }
-  if (addresses.size === 0) throw new Error(`no page could be read (${skipped.join("; ")})`);
-  if (queue.length > 0) {
-    const limit = addresses.size === limits.pages ? `beyond the first ${limits.pages} pages` : `not reached in ${limits.siteTimeoutMs / 60_000} minutes`;
-    skipped.push(`${queue.length} more links under ${url}: ${limit}`);
-  }
-  return { name, workingCopy: { projectId: name, path: directory, branch: "HEAD", headSha: "" }, pages: [...addresses.keys()], skipped, version: { url, readAt }, addresses };
+function isSiteAddress(text: string): boolean {
+  const url = URL.parse(text);
+  // An address in place of a name wouldn't go through the check that it's public.
+  return url?.protocol === "https:" && url.username === "" && url.password === "" && !/[?#]/.test(text) && isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0;
+}
+
+/** A text file for the page at `path`, which starts with `/` unless it's empty. */
+function fileOf(path: string): string {
+  return `${path.replace(/\/+/g, "/").slice(1).replace(/(^|\/)$/, "$1index")}.txt`;
 }
 
 interface FetchOptions extends Pick<Limits, "request"> {

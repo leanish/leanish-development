@@ -9,7 +9,9 @@
     "node": ">=24"
   },
   "bin": {
-    "document-it": "./src/cli.ts"
+    "document-it": "./src/cli.ts",
+    "document-it-export-site": "./src/export-site.ts",
+    "document-it-export-wiki": "./src/export-wiki.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

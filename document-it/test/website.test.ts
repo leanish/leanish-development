@@ -1,12 +1,13 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import type { ExternalDocs } from "../src/external-docs.ts";
-import { isPublic, type Limits, lookupPublic, readHtml, withWebsite } from "../src/website.ts";
+import { gatherWebsite, isPublic, type Limits, lookupPublic, readHtml } from "../src/website.ts";
+import { writeExport } from "../src/write-export.ts";
+import { filesIn, tempDir } from "./fixtures.ts";
 
 const SITE = "https://widget.example";
 const page = (body: string) => ({ headers: { "content-type": "text/html; charset=utf-8" }, body });
@@ -14,7 +15,7 @@ const redirect = (location: string) => ({ status: 302, headers: { location }, bo
 
 interface Answer { readonly status?: number; readonly headers: Record<string, string>; readonly body: string | Buffer; readonly delayMs?: number }
 
-/** Serves `answers` as if they were at SITE, and copies the site. */
+/** Serves `answers` as if they were at SITE, and exports the site. */
 async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/docs/`, ...limits }: Partial<Limits> & { url?: string } = {}) {
   const requests: Array<{ path: string; headers: object }> = [];
   const listener: RequestListener = (req, res) => {
@@ -27,28 +28,24 @@ async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/
   onTestFinished(() => void server.close());
   const request = ((to: URL, { headers, signal }: { headers: object; signal: AbortSignal }, answer: () => void) =>
     httpRequest({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path: to.pathname + to.search, headers: { ...headers }, signal }, answer)) as unknown as Limits["request"];
-  const read = (docs: ExternalDocs) => Promise.resolve({
-    docs,
-    files: Object.fromEntries((readdirSync(docs.workingCopy.path, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => {
-      const path = join(file.parentPath, file.name);
-      return [path.slice(docs.workingCopy.path.length + 1), readFileSync(path, "utf8")];
-    })),
-  });
-  return { ...(await withWebsite("widget-docs", url, read, { request, ...limits })), requests };
+  const directory = join(tempDir(), "site");
+  const record = await writeExport(url, directory, gatherWebsite({ request, ...limits }));
+  const files = Object.fromEntries(filesIn(directory).filter((file) => file !== "document-it.json").map((file) => [file, readFileSync(join(directory, file), "utf8")]));
+  return { record, files, pages: record.pages.map(({ file }) => file), skipped: record.skipped.map(({ page: skipped, reason }) => `${skipped}: ${reason}`), requests };
 }
 
-describe("withWebsite", () => {
+describe("gatherWebsite", () => {
   it("copies every page that links lead to under the url, each once", async () => {
-    const { docs, files, requests } = await copy({
+    const { record, pages, skipped, files, requests } = await copy({
       "/docs/": page('<nav><a href="setup.html#a">Setup</a><a href="/docs/setup.html?theme=dark">Setup</a></nav><main><h1>Widget</h1></main><a href="api/">API</a>'),
       "/docs/setup.html": page('<h1>Setup</h1><a href="index.html">Home</a>'),
       "/docs/api/": page("<h1>API</h1>"),
     });
     expect(files).toEqual({ "index.txt": "# Widget", "setup.html.txt": "# Setup\n\n[Home](index.html)", "api/index.txt": "# API" });
-    expect(docs.pages).toEqual(["index.txt", "setup.html.txt", "api/index.txt"]);
-    expect(docs.addresses?.get("api/index.txt")).toBe(`${SITE}/docs/api/`);
-    expect(docs.version).toMatchObject({ url: `${SITE}/docs/` });
-    expect(docs.skipped).toEqual([]);
+    expect(pages).toEqual(["index.txt", "setup.html.txt", "api/index.txt"]);
+    expect(record.source).toBe(`${SITE}/docs/`);
+    expect(record.pages[2]).toEqual({ file: "api/index.txt", address: `${SITE}/docs/api/` });
+    expect(skipped).toEqual([]);
     expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/setup.html", "/docs/api/"]);
   });
 
@@ -64,7 +61,7 @@ describe("withWebsite", () => {
   });
 
   it("follows a redirect only to somewhere under the url", async () => {
-    const { docs, requests } = await copy({
+    const { pages, skipped, requests } = await copy({
       "/docs/": page('Hi <a href="old">old</a><a href="login">login</a><a href="away">away</a><a href="loop">loop</a>'),
       "/docs/old": redirect("/docs/new"),
       "/docs/new": page("New"),
@@ -72,8 +69,8 @@ describe("withWebsite", () => {
       "/docs/away": redirect("https://169.254.169.254/latest/"),
       "/docs/loop": redirect("loop"),
     });
-    expect(docs.pages).toEqual(["index.txt", "new.txt"]);
-    expect(docs.skipped).toEqual([
+    expect(pages).toEqual(["index.txt", "new.txt"]);
+    expect(skipped).toEqual([
       `${SITE}/docs/login: it redirects to /login, outside the site's url`,
       `${SITE}/docs/away: it redirects to https://169.254.169.254/latest/, outside the site's url`,
       `${SITE}/docs/loop: more than 5 redirects`,
@@ -82,13 +79,13 @@ describe("withWebsite", () => {
   });
 
   it("copies a page once when a link leaves out its last slash or adds index", async () => {
-    const { docs } = await copy({ "/docs/": page('Hi <a href="/docs">a</a><a href="index">b</a>'), "/docs": page("Hi"), "/docs/index": page("Hi") });
-    expect(docs.pages).toEqual(["index.txt"]);
-    expect(docs.skipped).toEqual([]);
+    const { pages, skipped } = await copy({ "/docs/": page('Hi <a href="/docs">a</a><a href="index">b</a>'), "/docs": page("Hi"), "/docs/index": page("Hi") });
+    expect(pages).toEqual(["index.txt"]);
+    expect(skipped).toEqual([]);
   });
 
   it("says why a page couldn't be read", async () => {
-    const { docs } = await copy({
+    const { pages, skipped } = await copy({
       "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a>'),
       "/docs/app": page('<div id="app"></div><script>render()</script>'),
       "/docs/big": page("a".repeat(5 * 1024 * 1024 + 1)),
@@ -96,23 +93,40 @@ describe("withWebsite", () => {
       "/docs/latin": { headers: { "content-type": "text/html" }, body: Buffer.from("caf\xe9", "latin1") },
       "/docs/logo.png": { headers: { "content-type": "image/png" }, body: "x" },
     });
-    expect(docs.pages).toEqual(["index.txt"]);
-    expect(docs.skipped).toEqual([
+    expect(pages).toEqual(["index.txt"]);
+    expect(skipped).toEqual([
       `${SITE}/docs/gone: HTTP 404`,
       `${SITE}/docs/app: it has no text; it may need JavaScript to show it`,
       `${SITE}/docs/big: larger than 5 MiB`,
       expect.stringMatching(/^https:\/\/widget\.example\/docs\/latin: .*utf-8/),
       `${SITE}/docs/logo.png: not an HTML page (image/png)`,
-      `${SITE}/docs/long: its text is larger than 1 MiB`,
+      `${SITE}/docs/long: larger than 1 MiB`,
     ]);
   });
 
-  it.each([
-    ["pages", { pages: 1 }, "beyond the first 1 pages"],
-    ["time", { siteTimeoutMs: 600 }, "not reached in 0.01 minutes"],
-  ])("says how many links it left when it runs out of %s", async (_, limits, reason) => {
-    const { docs } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a><a href="b">b</a>'), delayMs: 700 } }, limits);
-    expect(docs.skipped).toEqual([`2 more links under ${SITE}/docs/: ${reason}`]);
+  it("says how many links it left when it runs out of time", async () => {
+    const { skipped } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a><a href="b">b</a>'), delayMs: 700 } }, { siteTimeoutMs: 600 });
+    expect(skipped).toEqual([`2 more links under ${SITE}/docs/: not reached in 0.01 minutes`]);
+  });
+
+  it("stops asking at the most pages an export can have, and says how many links it left", async () => {
+    const links = Array.from({ length: 502 }, (_, i) => String(i));
+    const answers = Object.fromEntries(links.map((link) => [`/docs/${link}`, page("x")]));
+    const { pages, skipped, requests } = await copy({ ...answers, "/docs/": page(links.map((link) => `<a href="${link}">x</a>`).join("")) });
+    expect(pages).toHaveLength(500);
+    expect(requests).toHaveLength(500);
+    expect(skipped).toEqual([`3 more links under ${SITE}/docs/: beyond the first 500 pages`]);
+  });
+
+  it("gives a page a path inside the export whatever slashes its address has", async () => {
+    const { pages } = await copy({ "/docs/": page('Hi <a href="/docs//a//b/">b</a>'), "/docs//a//b/": page("B") });
+    expect(pages).toEqual(["index.txt", "a/b/index.txt"]);
+  });
+
+  it.each(["http://widget.example/", "https://me:token@widget.example/", "https://widget.example/?v=1", "https://widget.example/#a", "https://127.0.0.1/", "https://0x7f.1/", "https://[::1]/", "widget.example"])("doesn't take %s as a site, nor repeats it", async (url) => {
+    const failure = await copy({}, { url }).then(() => "", (err: Error) => err.message);
+    expect(failure).toContain("must be like https://docs.example.com/guide/");
+    expect(failure).not.toContain("token");
   });
 
   it.each([
@@ -124,7 +138,7 @@ describe("withWebsite", () => {
   });
 
   it("doesn't connect to an address that isn't public", async () => {
-    await expect(withWebsite("widget-docs", "https://localhost/", () => Promise.resolve())).rejects.toThrow("localhost isn't at a public address");
+    await expect(writeExport("https://localhost/", join(tempDir(), "site"), gatherWebsite())).rejects.toThrow("localhost isn't at a public address");
   });
 });
 

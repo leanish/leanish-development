@@ -1,6 +1,6 @@
 /**
  * Audits the documentation for a project's users against its code, read-only, and prints the report. `document-it [directory]`
- * audits the documentation in a git checkout; `document-it --external <name>`, pages published elsewhere, against every checkout they cover.
+ * audits the documentation in a git checkout; `document-it --external <name>`, an export of pages published elsewhere, against every checkout they cover.
  */
 import { execFile } from "node:child_process";
 import { readFile, realpath } from "node:fs/promises";
@@ -20,10 +20,10 @@ import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
-import { type ExternalDocs, withWiki } from "./external-docs.ts";
+import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
+import type { Page } from "./pages.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
-import { withWebsite } from "./website.ts";
 
 export const USAGE = "usage: document-it [directory | --external <name> [--config <agent.yaml>]] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 
@@ -89,12 +89,11 @@ async function auditDirectory(directory: string, run: AuditRun): Promise<{ name:
 }
 
 async function auditExternal({ external, config }: { external: string; config: string }, run: AuditRun): Promise<{ name: string; audit: ExternalAudit }> {
-  const { type, url, covers } = await sourceNamed(external, config);
-  // Before downloading anything. By their real paths, so that a link can't list a checkout twice.
+  const { directory, covers } = await sourceNamed(external, config);
+  // By their real paths, so that a link can't list a checkout twice.
   const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
   projectNames(projects.map(({ path }) => path));
-  const use = (docs: ExternalDocs) => auditExternalDocs(docs, projects, run);
-  return { name: external, audit: type === "website" ? await withWebsite(external, url, use) : await withWiki(external, url.replace(/\/wiki$/, ".wiki.git"), use) };
+  return { name: external, audit: await withExternalDocs(external, directory, (docs) => auditExternalDocs(docs, projects, run)) };
 }
 
 async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
@@ -137,16 +136,19 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   const input = { projects: projects.map(({ path }, i) => ({ name: names[i], directory: path })) };
   // The pages first: they are what's audited, and no project comes before another.
   const audit = await runAudit([docs.workingCopy, ...projects], input, run);
-  const complete = { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(docs.pages, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
+  const paths = docs.pages.map(({ file }) => file);
+  const complete = { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
   return {
-    ...(docs.addresses === undefined ? complete : withAddresses(complete, docs.addresses)),
-    docs: { name: docs.name, ...docs.version },
+    ...withAddresses(complete, docs.pages),
+    docs: { name: docs.name, ...docs.origin },
     projects: projects.map(({ branch, headSha }, i) => ({ name: names[i]!, branch, commit: headSha })),
   };
 }
 
-/** The audit with each page named by its address instead of its path, except in what it quotes or proposes. */
-function withAddresses(audit: Audit, addresses: ReadonlyMap<string, string>): Audit {
+/** The audit with each page that has an address named by it instead of by its path, except in what it quotes or proposes. */
+function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
+  const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
+  if (addresses.size === 0) return audit;
   const paths = [...addresses.keys()].toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
   // Not a path that only ends like a page's, such as a project's file.
   const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})`, "g");
