@@ -29,7 +29,7 @@ describe("writeExport", () => {
   });
 
   it.each([
-    ["an earlier export", () => exportWith({ "Gone.md": "x", ".DS_Store": "x" }, { pages: [{ file: "Gone.md" }] })],
+    ["an earlier export", () => exportWith({ "a/Gone.md": "x", ".DS_Store": "x", "a/.DS_Store": "x" }, { pages: [{ file: "a/Gone.md" }] })],
     ["an earlier export that lost a page", () => {
       const directory = exportWith({ "Gone.md": "x" });
       rmSync(join(directory, "Gone.md"));

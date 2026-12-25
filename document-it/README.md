@@ -109,7 +109,7 @@ Any script can export the pages: put them in a directory as text files, such as 
 | Field | What it is |
 | --- | --- |
 | `source` | Where the pages come from, for the report |
-| `readAt` | When they were read: a date, with or without the time |
+| `readAt` | When they were read: a date, or a date and time with `Z` or an offset |
 | `commit` | Their Git commit. Optional |
 | `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead |
 | `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
