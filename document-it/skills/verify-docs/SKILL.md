@@ -63,7 +63,7 @@ outputSchema:
           impact:
             type: string
             enum: [unsafe, breaks, misleads, detail]
-            description: The worst that happens to a user who goes by the documentation as it is. `unsafe`, something ends up exposed or data is lost. `breaks`, they do what it says and it fails or does nothing. `misleads`, what they do works, but not as they were told, or they miss something they need. `detail`, nothing they do would change.
+            description: What happens to a user who follows the documentation as it is; the first that fits. `unsafe`, unexpected exposure, access, weaker protection or data loss. `breaks`, what it describes fails or has no effect. `misleads`, it works, but behaves differently, or the text leaves out a feature or limit they need. `detail`, the correction changes neither what they do nor what they should expect.
           location:
             type: string
             minLength: 1
@@ -124,10 +124,10 @@ If the directory doesn't have the code the documentation describes, set `codeFou
 
 Set `impact` by what happens to the user, not by how wrong the text is, what it's about or how sure you are. Take the first that fits:
 
-- `unsafe`: a user who follows the text ends up, without knowing it, with something exposed, access given, a protection weaker than they think, or data lost. A security feature that just fails to start is `breaks`. A risk they'd only meet by doing something the text doesn't say is `misleads`.
-- `breaks`: following the text gives an error or has no effect, such as an option that no longer exists, a missing installation step, or an example that fails when copied, even over one character.
-- `misleads`: following the text works, but something behaves differently from what it says, or a feature or limit they'd need isn't there.
-- `detail`: a typo, a default label or a note that wouldn't change what they do, and a deprecated way that still works.
+- `unsafe`: following the text causes unexpected exposure, access, weaker protection or data loss. A security feature that just fails to start is `breaks`. A risk they'd only meet by doing something the text doesn't say is `misleads`.
+- `breaks`: what the text describes fails or has no effect, such as an option that no longer exists, a missing installation step, or an example that fails when copied, even over one character.
+- `misleads`: what the text describes works, but behaves differently, or the text leaves out a feature or limit they need.
+- `detail`: the correction changes neither what they do nor what they should expect, such as a typo, a default label, or a deprecated way that still works as the text says.
 
 Set `confidence` to 1 only when the code is unambiguous or, for a contradiction, when both statements can't be true at once. Lower it when the behavior depends on something you can't see.
 
