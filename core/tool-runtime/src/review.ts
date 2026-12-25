@@ -69,7 +69,8 @@ export interface ReviewSteps {
    * it) or publish the reconciled change on `merge.prepared`: the PR's branch
    * with the new base merged in, or with the merge in progress and
    * `merge.conflicted` to resolve in the working tree first (mechanically for
-   * dependency files, the agent for code). Returns which.
+   * dependency files, the agent for code). Returns which, or `deferred`
+   * when it did neither for now.
    */
   rebase(pr: GitHubPullRequest, merge: BaseMerge, context: PublicationContext): Promise<"retired" | "rebased" | "deferred">;
   /**

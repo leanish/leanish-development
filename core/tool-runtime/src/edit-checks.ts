@@ -119,7 +119,7 @@ export async function directVersions(tree: Tree): Promise<Map<string, string>> {
 /**
  * Direct declarations whose version changed (or that came or went) between
  * `before` and `after` (from `directVersions`), except the packages
- * `planned` (`ecosystem|name`) covers.
+ * `planned` covers at that location.
  */
 export function directChangesOutside(before: ReadonlyMap<string, string>, after: ReadonlyMap<string, string>, planned: (ecosystem: string, name: string, where: string) => boolean): string[] {
   const problems: string[] = [];
@@ -178,7 +178,7 @@ export function missingOccurrences(expected: ReadonlyArray<string>, actual: Read
 
 /**
  * For security floors, preserve every base declaration (including unversioned ones), allowing plugin-added declarations without
- * provenance. Head must resolve at least the recorded floor by Maven ordering; losing a base resolution fails.
+ * provenance. What head resolves must be at least the recorded floor by Maven ordering; losing a base resolution fails.
  * The separate Gradle reference comparison still requires any additions to come from the plan.
  */
 export function preservedMavenFloorProblems(floor: Pick<Floor, "package" | "version" | "locations">,
