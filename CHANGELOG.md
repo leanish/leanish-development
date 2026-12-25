@@ -64,6 +64,8 @@
   it set in your environment, a run with several working copies loaded the `.claude/rules` of the ones after the first.
 - Codex no longer loads the skills in the developer's `~/.agents/skills`, nor its own bundled ones, so a run can't follow
   their instructions.
+- `@leanish/agent-runtime` refuses a `write` run whose git metadata is in a folder directly under the working copy that
+  starts with `..`, such as `..git`. It used to take that folder for one outside.
 
 ### Removed
 

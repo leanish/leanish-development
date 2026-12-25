@@ -331,10 +331,11 @@ describe("CodexRunner sandbox", () => {
     await expect(runner.run(invocation([withoutGitDir], "write"))).rejects.toThrowError(/git metadata in a separate directory/);
 
     const inside = await separateClone("inside");
-    await mkdir(join(inside.path, "meta"));
-    await expect(runner.run(invocation([{ ...inside, gitDir: join(inside.path, "meta") }], "write"))).rejects.toThrowError(
-      /must live outside the working tree/,
-    );
+    for (const name of ["meta", "..meta"]) {
+      const gitDir = join(inside.path, name);
+      await mkdir(gitDir);
+      await expect(runner.run(invocation([{ ...inside, gitDir }], "write"))).rejects.toThrowError(/must live outside the working tree/);
+    }
 
     const linked = await separateClone("linked");
     const link = join(await mkdtemp(join(tmpdir(), "codex-access-link-")), "git");
