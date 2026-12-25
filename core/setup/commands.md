@@ -57,7 +57,7 @@ Check both the exit code and the rows; a blocked row wins over a pending choice.
 | Codex as the agent | A login stored in a file under `CODEX_HOME` or `~/.codex` |
 | Claude Code as the agent | CLI 2.1.312 or later, signed in, and `CLAUDE_CONFIG_DIR` unset |
 | The agent's desktop app | Directly under `/Applications` or `~/Applications`, recognized by its bundle id, not its name |
-| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it has both, else the `PATH`'s. A wrong `JAVA_HOME` blocks, as Gradle would use it |
+| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it has both, else the `PATH`'s. A `JAVA_HOME` with another version blocks, as Gradle would use it. One without both files is ignored here, though Gradle would still use it |
 
 With one usable agent, it picks it; with two, pass `--agent`. A blocked check says what to install or repair, and `doctor` never does it for you. It reads only whether a login exists, never its contents. It doesn't check that the app can run scheduled tasks.
 
@@ -111,7 +111,7 @@ It reads the stored items inside its own process, and makes only read requests t
 | --- | --- |
 | `pass` | It read something private with that permission |
 | `fail` | A required read was denied, the tokens are empty or identical, or the signing key is missing or malformed. Exits 1 |
-| `unverified` | It can't be proven by reading: write permissions, levels that should be `none`, public repositories |
+| `unverified` | It can't be proven by reading (write permissions, levels that should be `none`, public repositories), or the read got no clear answer, such as a timeout or a 500. It doesn't block |
 
 **So a pass doesn't prove the write permissions.** `data.unverified` lists what's left. A real run, with your explicit yes, proves the permissions it uses; that the token has no others, only its settings page shows.
 
@@ -121,7 +121,7 @@ It reads the stored items inside its own process, and makes only read requests t
 
 It verifies the installed release offline and opens, or updates, a PR that adopts the gate, pinned as `uses: leanish/leanish-development/.github/workflows/supply-chain.yml@<full-sha> # <tag>`. It never merges, and **the gate doesn't run on the default branch until you merge it** (`pendingMerge`). [Adopting the gate](../gate/README.md#adopting-the-gate) explains the result.
 
-**The PR.** An existing gate workflow keeps its inputs and comments, and gets the missing triggers. It refuses unrelated workflows or files, a PR that changed hands and a branch that moved. A branch without a PR is reused only if GitHub's comparison proves that every commit is yours, has one parent and touches only adoption files. Every external action of the release's workflow must be pinned to a full SHA.
+**The PR.** An existing gate workflow keeps its inputs and comments, and gets the missing triggers. Three things are overwritten: its top-level `permissions`, with `contents: read`; the comment next to the gate's pin, with the tag; and `java-version`, if you pass `--java`. It refuses unrelated workflows or files, a PR that changed hands and a branch that moved. A branch without a PR is reused only if GitHub's comparison proves that every commit is yours, has one parent and touches only adoption files. Every external action of the release's workflow must be pinned to a full SHA.
 
 **It uses your own `gh` login**, not the tools' tokens. A classic token needs the `repo` and `workflow` scopes; otherwise it blocks and gives you `gh auth refresh -h github.com -s workflow`.
 
@@ -218,7 +218,7 @@ A match is `already-done`. A mismatch is `blocked`, and `data.differences` names
 
 ## Fixture repositories
 
-Two commands maintain the owner's test repositories, whose old or vulnerable dependencies are there on purpose. Both take the fixture configs of the two tools, which must list the same repositories and branches, named `<owner>/leanish-development_TEST_<case>` or `<owner>/leanish-development_<tool>_TEST_<case>`. Anything else blocks before any request, and so does a repository that was renamed or transferred.
+Two commands maintain the owner's test repositories, whose old or vulnerable dependencies are there on purpose. Both take the fixture configs of the two tools, which must list the same repositories and branches, named `<owner>/leanish-development_TEST_<case>` or `<owner>/leanish-development_<tool>_TEST_<case>`. Anything else blocks before any request. A repository that was renamed or transferred blocks before anything is written to it, and the others still run.
 
 **They only show what they would do, unless you pass `--apply`.** `--repo` limits them to one. They use your `gh` login, stop at GitHub's rate limit listing what's left, and end with a `summary` row. Running one again starts from what GitHub has.
 

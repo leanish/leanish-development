@@ -38,7 +38,7 @@ node core/setup/src/cli.ts doctor
 
 ## You need
 
-A Mac with Apple silicon, Node 24, npm 11.17, Git 2.42 and an authenticated `gh`, or newer versions. Also the Codex CLI 0.159 or newer, even if Claude Code is your agent: its sandbox runs your repositories' code.
+A Mac with Apple silicon, Node 24, npm 11.17, Git 2.42 and an authenticated `gh`, or newer versions. Also the Codex CLI 0.159 or newer, even if Claude Code is your agent: its sandbox runs your repositories' code. For the CI gate alone, Node, Git and `gh` are enough.
 
 ## Reading the results
 
