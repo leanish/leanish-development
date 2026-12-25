@@ -151,8 +151,8 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
   const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  // Not a path that only ends like a page's, such as a project's file.
-  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})`, "g");
+  // Not a path that only starts or ends like a page's, such as a project's file.
+  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})(?![\\w/-]|\\.\\w)`, "g");
   const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
   return {
     ...audit,

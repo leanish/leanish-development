@@ -61,8 +61,9 @@ it("names the pages by their addresses, except in what it quotes or proposes", a
 
 it("doesn't take a page for another whose name it starts with", async () => {
   const pages = [{ file: "Home.md", address: "https://widget.example/" }, { file: "Home.md-extra.md" }];
-  const { result } = await audit({ ...docsWith({ "Home.md": "x", "Home.md-extra.md": "x" }), pages }, { audited: ["Home.md", "Home.md-extra.md"] });
+  const { result } = await audit({ ...docsWith({ "Home.md": "x", "Home.md-extra.md": "x" }), pages }, { audited: ["Home.md", "Home.md-extra.md"], summary: "Home.mdx, Home.md.bak and Home.md." });
   expect(result.audited).toEqual(["https://widget.example/", "Home.md-extra.md"]);
+  expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
 it("lists as not checked the pages that weren't copied and those the agent has no entry for", async () => {
