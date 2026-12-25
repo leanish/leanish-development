@@ -57,10 +57,10 @@ export function parseRecord(root: unknown, where: string): ExportRecord {
 
 /** The files in `directory` that `record` doesn't list. */
 export function unlistedFiles(directory: string, record: ExportRecord): ReadonlyArray<string> {
-  // macOS leaves .DS_Store in the directories it shows.
-  const known = new Set([RECORD, ".DS_Store", ...record.pages.map(({ file }) => file)]);
+  const known = new Set([RECORD, ...record.pages.map(({ file }) => file)]);
   return readdirSync(directory, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
+    // macOS leaves .DS_Store in the directories it shows.
+    .filter((entry) => !entry.isDirectory() && entry.name !== ".DS_Store")
     .map((entry) => relative(directory, join(entry.parentPath, entry.name)))
     .filter((file) => !known.has(file));
 }
