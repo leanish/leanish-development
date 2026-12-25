@@ -67,7 +67,16 @@ function replace(target: string, fresh: string, temp: string): void {
     if (exists) restore(previous, target, err as Error);
     throw err;
   }
-  if (exists) renameSync(previous, join(temp, "previous"));
+  if (exists) discard(previous, temp);
+}
+
+/** Leaves it to be deleted with `temp`. The new export is already in place, so failing here only leaves the old one around. */
+function discard(previous: string, temp: string): void {
+  try {
+    renameSync(previous, join(temp, "previous"));
+  } catch (err) {
+    process.stderr.write(`the earlier export couldn't be deleted and is now in ${previous}: ${(err as Error).message}\n`);
+  }
 }
 
 function moveIfExists(from: string, to: string): boolean {

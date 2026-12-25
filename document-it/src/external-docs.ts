@@ -1,7 +1,7 @@
 /** Copies an export of documentation that lives outside the repositories it describes to where the agent can read it. */
 import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
@@ -62,8 +62,13 @@ async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>,
   if (real !== path) pages.skip(page.address ?? page.file, "a link, or in a directory that is one");
   else if (!stat.isFile()) pages.skip(page.address ?? page.file, "not a file");
   // The agent's own limits can't: it reads a copy, at another path.
-  else if (denied.some((parent) => `${realPath(path)}/`.startsWith(`${parent}/`))) pages.skip(page.address ?? page.file, "denied by --read-deny");
+  else if (denied.some((parent) => isAtOrInside(realPath(path), parent))) pages.skip(page.address ?? page.file, "denied by --read-deny");
   else await pages.add(page, stat.size, () => readOwnFile(path));
+}
+
+function isAtOrInside(path: string, parent: string): boolean {
+  const rel = relative(parent, path);
+  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
 /** The path as the disk has it, also in its capitals, so that two ways to write it compare equal. */

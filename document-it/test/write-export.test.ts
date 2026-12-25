@@ -1,4 +1,4 @@
-import fs, { readdirSync, readFileSync, rmSync } from "node:fs";
+import fs, { readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -90,6 +90,32 @@ describe("writeExport", () => {
     const kept = /the earlier export is now in (\S+)$/.exec(message)?.[1];
     expect(readFileSync(join(kept!, "Home.md"), "utf8")).toBe("old");
     expect(filesIn(directory)).toEqual(["mine.txt"]);
+  });
+
+  it("finishes, and says where the earlier export is, when it can't delete it", async () => {
+    const parent = tempDir();
+    const directory = join(parent, "widget");
+    await writeExport(SOURCE, directory, gatherOf("old"));
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const original = fs.renameSync;
+    vi.spyOn(fs, "renameSync").mockImplementationOnce(original).mockImplementationOnce(original).mockImplementationOnce(() => {
+      throw new Error("EIO");
+    });
+    syncBuiltinESMExports();
+    onTestFinished(() => {
+      vi.restoreAllMocks();
+      syncBuiltinESMExports();
+    });
+    await writeExport(SOURCE, directory, gatherOf("new"));
+    expect(readFileSync(join(directory, "Home.md"), "utf8")).toBe("new");
+    const kept = /the earlier export couldn't be deleted and is now in (\S+): EIO\n$/.exec(String(stderr.mock.calls[0]?.[0]))?.[1];
+    expect(readFileSync(join(kept!, "Home.md"), "utf8")).toBe("old");
+  });
+
+  it("doesn't take a link for the .DS_Store that macOS leaves", async () => {
+    const directory = exportWith({ "Home.md": "old" });
+    symlinkSync("/none", join(directory, ".DS_Store"));
+    await expect(writeExport(SOURCE, directory, gatherOf("new"))).rejects.toThrow("move them first: .DS_Store");
   });
 
   it("puts the earlier export back when a file reached it just before the swap", async () => {
