@@ -114,7 +114,7 @@ Any script can export the pages: put them in a directory as text files, such as 
 | `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead |
 | `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
 
-An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts. A file that isn't listed goes to "Not checked", except the `.DS_Store` that macOS leaves.
+An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts. A file that isn't listed goes to "Not checked", except the `.DS_Store` files that macOS leaves, which exporting again deletes.
 
 ## Good to know
 
