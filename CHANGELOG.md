@@ -57,8 +57,8 @@
   that block from its text.
 - Codex no longer loads the skills in the developer's `~/.agents/skills`, nor its own bundled ones, so a run can't follow
   their instructions.
-- `@leanish/agent-runtime` refuses a `write` run whose git metadata is in a folder of the working copy that starts with
-  `..`, such as `..git`. It used to take that folder for one outside.
+- `@leanish/agent-runtime` refuses a `write` run whose git metadata is in a folder directly under the working copy that
+  starts with `..`, such as `..git`. It used to take that folder for one outside.
 
 ### Removed
 

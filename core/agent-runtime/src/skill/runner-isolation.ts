@@ -71,7 +71,7 @@ async function separateGitDir(runner: RunnerName, workingCopy: WorkingCopy): Pro
   }
   const workingTree = resolve(workingCopy.path);
   const metadata = resolve(gitDir);
-  if (metadata === workingTree || isInsidePath(metadata, workingTree)) {
+  if (relative(workingTree, metadata) === "" || isInsidePath(metadata, workingTree)) {
     throw new Error(`${runner}: ${workingCopy.path}'s git metadata must live outside the working tree`);
   }
   return gitDir;
