@@ -41,7 +41,7 @@ node core/gate/src/cli.ts compare --base "$BASE" --head "$HEAD" --base-gradle ba
 | Exit code | `compare`, `scan` | `candidates` | `cooldown` | `npm-signatures` |
 | --- | --- | --- | --- | --- |
 | `0` | Pass | Done | Evaluated, held or not | Pass |
-| `1` | Fail | | | Fail |
+| `1` | Fail | | | Fail, or couldn't complete |
 | `2` | Couldn't complete | Couldn't complete | Couldn't evaluate | |
 
 Couldn't complete is a failure too: an unreachable registry, OSV or GitHub API, or data that doesn't parse, never reads as clean.
@@ -74,7 +74,7 @@ Base, head and the candidate versions share one snapshot per run, except that bu
 
 - **[OSV-Scanner](https://github.com/google/osv-scanner)**, once over every npm and Maven version of both sides. It runs in an empty directory with an empty config, so no `osv-scanner.toml` in the repository can ignore anything, and every requested package must come back in its output.
 - **GitHub's advisory database**, for Actions: both `owner/repo` and the exact `owner/repo/path`, asking for reviewed advisories and for malware.
-- **Each dependency's own repository advisories**, which can appear days before GitHub reviews them and OSV imports them. The repository comes from the config's `repositories`, else from the npm manifest's `repository` or the POM's `scm` (up to 5 parents).
+- **Each dependency's own repository advisories**, which can appear days before GitHub reviews them and OSV imports them. The repository comes from the config's `repositories`, else from the npm manifest's `repository`, or the POM's `scm` or `url` (up to 5 parents). An action's is its own.
 
 A package without a GitHub repository, a repository that can't be read, or a range the gate can't parse is a **coverage gap**: listed in the report, never taken for clean.
 
@@ -112,6 +112,8 @@ Why unchanged code only warns: otherwise whoever controls a dependency's reposit
 - **A `releaseAge` exception** may name an unreviewed advisory: it's the owner's written decision.
 
 ## Gradle builds
+
+Every listed build runs with the `./gradlew` at the repository's root. Without one, the run fails.
 
 `gradle-inventory` runs [`gradle/supply-chain-inventory.init.gradle`](gradle/supply-chain-inventory.init.gradle) and records **every resolvable configuration of every project**: runtime, compile and test classpaths, annotation processors, tool configurations (checkstyle, pitest, jacoco…), and the buildscript and settings classpaths, where plugins live. For each one:
 
@@ -185,7 +187,7 @@ One package can have several floors in a file if their configurations don't over
 
 ## Release age, source and identity (npm)
 
-Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile.
+Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile. **A copy bundled inside another package has no age or identity of its own:** only the package that ships it is checked.
 
 **Release age.** It must have been published at least `releaseAgeDays` ago, 7 by default, unless it is:
 
@@ -197,6 +199,8 @@ Age and identity apply to every version a PR adds or changes; source and bundles
 Passing here isn't enough to merge: [the cooldown](#the-cooldown-young-versions-are-held-however-justified) still holds it.
 
 **Source.** It must come from an allowed registry (`npm.registries`) as its own tarball, so a lockfile can't keep a name and version while fetching another package. On the npm registry that's exactly `<name>/-/<unscoped name>-<version>.tgz`; elsewhere, the full name followed by that same file or by the exact version (GitHub Packages' `download/@scope/name/<version>/…`). Age and identity are checked only against the npm registry, so a package from another one fails unless it's trusted and has an unexpired `identity` exception.
+
+**Same version, other artifact.** It fails when a package keeps its name and version at a lockfile path, but its URL or integrity changes, or it starts or stops being bundled. Adding a missing integrity is fine.
 
 **Identity.** A version that replaces another fails when its publisher breaks with the past: provenance dropped, or from another repository or workflow; provenance from a repository the old version doesn't declare; or, without provenance, a publisher who hadn't published any version by the time of the one it replaces. A replaced version that the registry no longer lists isn't compared. Every provenance statement must name the exact package, version and locked sha512.
 
@@ -215,7 +219,7 @@ A young security fix passes by the rule below or by a `releaseAge` exception. Wh
 A version younger than the wait passes without an exception when it's exactly the fix this rule picks. For V replacing R (when it replaces several versions, one is enough):
 
 - **Targets:** the reviewed advisories that affect R and not V. With no target there's no fix, and malware isn't a target. An upgrade that fixes A and leaves B fixes A.
-- **Candidates:** the registry's versions above R, up to the end of V's line. Prereleases count only if R is one, and a Maven version keeps R's flavor (`-jre`). A candidate fixes when no target affects it and it brings no advisory R doesn't have.
+- **Candidates:** the registry's versions above R, up to the end of V's line, without npm's deprecated ones. Prereleases count only if R is one, and a Maven version keeps R's flavor (`-jre`). A candidate fixes when no target affects it and it brings no advisory R doesn't have.
 
 1. Take the first compatible line with a fixing candidate, starting from R's own. A line is npm's caret range, or Maven's first number (`0.N` when it's 0), adjustable with `compatibleLines`. So a backport 1.9.5 beats a mature 2.0.0.
 2. In that line, take the lowest fixing candidate that is old enough.
@@ -253,7 +257,7 @@ Ordinary bumps don't qualify, and neither do Maven, Gradle or Actions.
 
 ## The cooldown: young versions are held, however justified
 
-Passing the age rule makes a young version *acceptable*, not *trusted* ([why](../../docs/security-model.md#young-versions-the-cooldown)). Every version a PR adds or changes that is younger than `releaseAgeDays`, and isn't trusted, is **held**, whether the rule picked it, a fix requires it or an exception names it.
+Passing the age rule makes a young version *acceptable*, not *trusted* ([why](../../docs/security-model.md#young-versions-the-cooldown)). Every version a PR adds or changes that is younger than `releaseAgeDays`, and isn't trusted or bundled, is **held**, whether the rule picked it, a fix requires it or an exception names it.
 
 Two checks, two questions. `supply-chain` says whether the change is right. `cooldown` stays red while anything is held, and lists each held version and when it turns old enough. It's also red when it can't tell: a comparison that didn't pass, or a missing report or one for another commit.
 
@@ -314,7 +318,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ## Report
 
-`--report <file>` writes JSON: `schemaVersion`, `mode`, the gate's commit and OSV-Scanner version, a digest of the config, `baseSha`, `headSha`, `startedAt` (just before the snapshot), `completedAt`, `completed`, `verdict`, the failures, warnings, notes and gaps, the `error` that stopped an incomplete run and, for a comparison, the `cooldown`.
+`--report <file>` writes JSON: `schemaVersion`, `mode`, the gate's commit and OSV-Scanner version, a digest of the config, `baseSha`, `headSha`, `startedAt` (before anything is read), `completedAt`, `completed`, `verdict`, the failures, warnings, notes and gaps, the `error` that stopped an incomplete run and, for a comparison, the `cooldown`.
 
 ## How the workflow runs
 
@@ -384,7 +388,9 @@ For every direct dependency, it gives the highest version old enough (trusted pa
 - every `uses:` pinned to a release;
 - Gradle dependencies declared with a version whose coordinate the repository's sources name.
 
-Recorded floors, Gradle transitives and strict pins (`strictly(...)`) are never moved. `notes` lists what was left alone.
+Recorded floors, Gradle transitives and strict pins (`strictly(...)`) are never moved. `notes` lists the strict pins, and the Gradle dependencies whose coordinate the sources don't name.
+
+`@types/node` never goes above the lowest Node major that the repository declares (`engines.node`, `volta.node`, `.nvmrc`, `.node-version` or a workflow's `node-version`). If none can be read, it stays in its major.
 
 **Why Gradle needs its coordinate in the sources:** plugins declare dependencies too, and no build file can move those. The search is plain text, over every `*.gradle`, `*.gradle.kts` and `*.toml` file and the code under `buildSrc/` and `build-logic/`. It accepts a quoted string starting with `group:name`, `group` and `name` each quoted whole in one file, a version catalog entry, or a plugin's quoted id. Comments count, and a name found anywhere counts for every build.
 

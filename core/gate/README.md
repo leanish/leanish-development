@@ -66,7 +66,7 @@ Three optional files, all in `.github/`:
 
 ## Try it on your machine
 
-From this repository, with Node 24 or newer, after `npm ci --ignore-scripts`, with [OSV-Scanner](https://github.com/google/osv-scanner) on your `PATH` and a `GITHUB_TOKEN`:
+From this repository, with Node 24 or newer, after `npm ci --ignore-scripts`, with [OSV-Scanner](https://github.com/google/osv-scanner) 2 on your `PATH` and a `GITHUB_TOKEN`:
 
 ```bash
 node core/gate/src/cli.ts scan --head worktree --repo ../my-repo
