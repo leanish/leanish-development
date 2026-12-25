@@ -41,7 +41,7 @@ Stdout is JSONL, one result per check:
 Check both the exit code and the rows; a blocked row wins over a pending choice. An agent that isn't available doesn't block when another one is.
 
 - **Nothing secret comes out:** the output of child processes and credential values are never returned.
-- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, hooks and credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`.
+- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, hooks and credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`, except when it looks up releases: sign in with `gh auth login` for that.
 - **Flags:** only `configure --repo` can be repeated.
 - **`--release`** takes a stable `vX.Y.Z` or an installed candidate `vX.Y.Z-rc.N`; `fixture-repin`, only a stable one.
 
