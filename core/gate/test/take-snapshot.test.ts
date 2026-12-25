@@ -414,12 +414,14 @@ describe("reviewed records overriding wider repository ranges", () => {
     expect(scanOf(NETTY, snapshot)).toMatchObject({ failures: [], warnings: [expect.stringContaining(NETTY_GHSA)] });
   });
 
-  it("counts repository malware a reviewed record confirms as reviewed, so a scan fails", async () => {
+  it("marks malware that only the repository reports on a reviewed vulnerability, so a scan fails as that vulnerability", async () => {
     const snapshot = await takeSnapshot([NETTY_OLD], reviewedOptions(NETTY_OLD, [{ ...nettyAdvisory(), cwe_ids: ["CWE-506"] }], {
       [OSV_RECORD]: { body: nettyReviewed() },
     }));
-    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, source: "osv" }]);
-    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
+    expect(snapshot.advisories(NETTY_OLD)).toMatchObject([{ id: NETTY_GHSA, malicious: true, repositoryMalware: true, source: "osv" }]);
+    expect(scanOf(NETTY_OLD, snapshot)).toMatchObject({
+      failures: [expect.stringContaining("has no exception")], warnings: [expect.stringContaining("only the package's own repository calls it malware")],
+    });
   });
 
   it("keeps repository malware with a gap when its reviewed record can't be read", async () => {

@@ -5,8 +5,11 @@
  * The exception: a finding only the package's own repository reports never
  * fails what didn't change, malware-tagged or not. Anyone controlling that
  * repository could otherwise turn every PR and the default branch red, with
- * no exception possible when it's tagged as malware. It needs every reviewed
- * source's answer: a finding one couldn't be asked about fails as any other.
+ * no exception possible when it's tagged as malware. For the same reason, when
+ * reviewed sources report a vulnerability that only the repository calls
+ * malware, what didn't change is judged as that vulnerability, with a warning.
+ * It needs every reviewed source's answer: a finding one couldn't be asked
+ * about fails as any other.
  */
 import { unexcusedProblem, type Exceptions } from "./exceptions.ts";
 import type { Comparison, Finding } from "./findings.ts";
@@ -33,6 +36,7 @@ export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions
     const problem = `inherited: ${unexcusedProblem(finding, exceptions, snapshot, today)!}`;
     if (!comparison.unchanged.has(finding)) failures.push(problem);
     else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
+    else if (finding.repositoryMalware) warnings.push(`inherited: ${repositoryMalware(finding)}`);
     else failures.push(finding.reviewed ? problem : unchecked(problem));
   }
   const notes = comparison.fixed.map((finding) => `fixed: ${describe(finding)}`);
@@ -44,7 +48,9 @@ export function scanVerdict(findings: ReadonlyArray<Finding>, exceptions: Except
   const warnings: string[] = [];
   const notes: string[] = [];
   for (const finding of findings) {
-    const problem = unexcusedProblem(finding, exceptions, snapshot, today);
+    const asVulnerability = finding.reviewed && finding.repositoryMalware;
+    if (asVulnerability) warnings.push(repositoryMalware(finding));
+    const problem = unexcusedProblem(asVulnerability ? { ...finding, malicious: false } : finding, exceptions, snapshot, today);
     if (problem === undefined) notes.push(`excepted: ${describe(finding)}`);
     else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
     else failures.push(finding.reviewed ? problem : unchecked(problem));
@@ -54,6 +60,10 @@ export function scanVerdict(findings: ReadonlyArray<Finding>, exceptions: Except
 
 function repositoryOnly(problem: string): string {
   return `${problem}; only the package's own repository reports it, which doesn't fail code that didn't change`;
+}
+
+function repositoryMalware(finding: Finding): string {
+  return `${describe(finding)}; only the package's own repository calls it malware, so code that didn't change is judged as with any vulnerability`;
 }
 
 function unchecked(problem: string): string {
