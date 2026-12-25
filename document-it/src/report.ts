@@ -1,3 +1,5 @@
+import type { Origin } from "./export-record.ts";
+
 export interface Finding {
   readonly type: "stale" | "wrong" | "missing";
   readonly location: string;
@@ -22,17 +24,37 @@ export interface Audit {
   readonly findings: ReadonlyArray<Finding>;
 }
 
+/** The audit of pages published outside the `projects` they describe. */
+export interface ExternalAudit extends Audit {
+  readonly docs: { readonly name: string } & Origin;
+  readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
+}
+
 /** The audit as Markdown, surest findings first. */
-export function markdownReport(name: string, audit: Audit): string {
+export function markdownReport(name: string, audit: Audit | ExternalAudit): string {
   const findings = audit.findings.toSorted((a, b) => b.confidence - a.confidence);
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
+    ...("projects" in audit ? [`**Pages from:** ${inert(originOf(audit.docs))}`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
     ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
   ].join("\n\n") + "\n";
+}
+
+function originOf({ source, readAt, commit }: Origin): string {
+  return `${source}, read on ${readAt.slice(0, 10)}${commit === undefined ? "" : ` (${shortCommit(commit)})`}`;
+}
+
+function projectVersion({ name, branch, commit }: ExternalAudit["projects"][number]): string {
+  // "HEAD" is what Git calls the branch of a checkout that has none.
+  return `${name} (${branch === "HEAD" ? "no branch" : branch}, ${shortCommit(commit)})`;
+}
+
+function shortCommit(commit: string): string {
+  return commit.slice(0, 7);
 }
 
 function list(docs: ReadonlyArray<string>): string {
@@ -57,8 +79,9 @@ function findingSection(finding: Finding, index: number): string {
 }
 
 // The agent's words can carry text from the audited files, so none of it may act on the terminal or the page that shows the report.
+// Backslashes before the escaped character are doubled: alone, one would escape ours.
 function inert(text: string): string {
-  return withoutControls(text).replace(/\s+/g, " ").replace(/!\[|<(?=[a-z/!])/gi, "\\$&");
+  return withoutControls(text).replace(/\s+/g, " ").replace(/(?<!\\)(\\*)(!\[|<(?=[a-z/!]))/gi, "$1$1\\$2");
 }
 
 function fenced(text: string): string {

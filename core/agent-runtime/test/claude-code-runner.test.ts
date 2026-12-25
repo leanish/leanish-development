@@ -58,6 +58,7 @@ async function makeStub(events: ReadonlyArray<unknown>, options: { exitCode?: nu
   for arg in "$@"; do echo "ARG=$arg"; done
   echo "ENV BASE=[$BASE_VAR] OVERLAP=[$OVERLAP_VAR] CRED=[$CRED_VAR] GRADLE=[$GRADLE_USER_HOME] ZDOTDIR=[$ZDOTDIR] MEMORY=[$CLAUDE_CODE_DISABLE_AUTO_MEMORY] ASKPASS=[$GIT_ASKPASS]"
   echo "COMPACT=[$CLAUDE_CODE_AUTO_COMPACT_WINDOW] PRESENT=[\${CLAUDE_CODE_AUTO_COMPACT_WINDOW+set}]"
+  echo "EXTRA_INSTRUCTIONS=[\${CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD+set}]"
   echo "POLICY BG=[$CLAUDE_CODE_DISABLE_BACKGROUND_TASKS] DEFAULT=[$BASH_DEFAULT_TIMEOUT_MS] MAX=[$BASH_MAX_TIMEOUT_MS]"
   [ -n "$ZDOTDIR" ] && [ -f "$ZDOTDIR/.zshenv" ] && echo "SHIM=present"
 } > "${record}"
@@ -184,6 +185,14 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
       }
     }
     expect(process.env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"]).toBe("1000000");
+  });
+
+  it.each(["sandbox", "restricted"] as const)("never asks for the instructions of the extra directories in %s", async (confinement) => {
+    const env = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1" };
+    vi.stubEnv("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "1");
+    const { bin, record } = await makeStub([result(ANSWER)]);
+    await new ClaudeCodeRunner({ confinement, bin, env }).run(call({ env }));
+    expect(await readFile(record, "utf8")).toContain("EXTRA_INSTRUCTIONS=[]");
   });
 
   it.each(["sandbox", "restricted"] as const)("disables background tasks and derives Bash timeouts after every env source in %s", async (confinement) => {

@@ -74,8 +74,8 @@ it("says no drift was found only when something was checked", () => {
 });
 
 it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {
-  const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x>";
+  const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x> \\<b> \\\\![y](z)";
   const report = markdownReport("widget", audit({ summary: hostile, findings: [{ ...finding("README.md", 1), correction: "```\n## Fake\n```" }] }));
-  expect(report).toContain("a[2J ## Fake \\![x](https://example.com/?s=1) \\<img src=x>\n");
+  expect(report).toContain("a[2J ## Fake \\![x](https://example.com/?s=1) \\<img src=x> \\\\\\<b> \\\\\\\\\\![y](z)\n");
   expect(report).toContain("````text\n```\n## Fake\n```\n````");
 });
