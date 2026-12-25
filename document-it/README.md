@@ -104,7 +104,11 @@ An unknown field, a path outside the directory or a listed file that's missing s
 
 ## Good to know
 
-- **What matters most comes first.** Each finding says what it does to a reader: `unsafe` (following the docs exposes something or loses data), `breaks` (it fails or does nothing), `misleads` or `detail`. Within each, the surest go first.
+- **What matters most comes first.** Each finding says what following the docs does to a reader, and within each level the surest go first. With `--json`, findings have their `impact` but keep the agent's order.
+  - `unsafe`: unexpected exposure, access, weaker protection or data loss.
+  - `breaks`: what they describe fails or has no effect.
+  - `misleads`: it works, but behaves differently, or the docs leave out a feature or limit the reader needs.
+  - `detail`: the correction changes neither what the reader does nor what they should expect.
 - **It's a model's opinion,** the order included. Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
 - **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
