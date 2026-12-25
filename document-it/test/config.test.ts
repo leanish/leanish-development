@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { defaultConfigPath, parseExternalDocs } from "../src/config.ts";
 
-const SOURCE = { name: "widget-docs", type: "github-wiki", url: "https://github.com/leanish/widget/wiki", covers: ["/dev/widget"] };
+const SOURCE = { name: "widget-docs", directory: "/docs/widget", covers: ["/dev/widget"] };
 const parse = (config: unknown) => parseExternalDocs(JSON.stringify(config), "agent.yaml", "/home/me");
 
 it("is read from the user's configuration directory", () => {
@@ -14,13 +14,12 @@ describe("parseExternalDocs", () => {
     const text = `
 externalDocs:
   - name: widget-docs
-    type: github-wiki
-    url: https://github.com/leanish/widget/wiki
+    directory: ~/docs/widget
     covers:
       - ~/dev/widget-server
       - /srv/widget-client/
 `;
-    expect(parseExternalDocs(text, "agent.yaml", "/home/me")).toEqual([{ ...SOURCE, covers: ["/home/me/dev/widget-server", "/srv/widget-client"] }]);
+    expect(parseExternalDocs(text, "agent.yaml", "/home/me")).toEqual([{ ...SOURCE, directory: "/home/me/docs/widget", covers: ["/home/me/dev/widget-server", "/srv/widget-client"] }]);
   });
 
   it.each([
@@ -39,14 +38,11 @@ externalDocs:
   });
 
   it.each([
-    [{ type: "gitlab-wiki" }, 'type must be github-wiki; got "gitlab-wiki"'],
-    [{ branch: "main" }, "unknown field(s): branch"],
+    [{ type: "github-wiki" }, "unknown field(s): type"],
     [{ name: undefined }, "name must be a non-empty string"],
     [{ name: " " }, "name must be a non-empty string"],
-    [{ url: "http://github.com/leanish/widget/wiki" }, "url must be like"],
-    [{ url: "https://github.com/leanish/widget" }, "url must be like"],
-    [{ url: "https://example.com/leanish/widget/wiki" }, "url must be like"],
-    [{ url: "https://me:token@github.com/leanish/widget/wiki" }, "url must be like"],
+    [{ directory: undefined }, "directory must be a non-empty string"],
+    [{ directory: "docs/widget" }, "directory must be an absolute path"],
     [{ covers: undefined }, "covers must be a list"],
     [{ covers: [] }, "covers must be a list"],
     [{ covers: ["dev/widget"] }, "covers[0] must be an absolute path"],

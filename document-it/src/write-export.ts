@@ -1,0 +1,87 @@
+/** Exports documentation to a directory that `document-it --external` can audit. */
+import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+import { type ExportRecord, type Origin, parseRecord, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
+import { PageWriter } from "./pages.ts";
+import { withTempDir } from "./temp-dir.ts";
+
+/** Brings the pages published at `source`. `scratch` is an empty directory for its own files. */
+export type Gather = (source: string, pages: PageWriter, scratch: string) => Promise<Pick<Origin, "commit">>;
+
+/** `<command> <address> <directory>`; resolves to the exit code. */
+export async function exportCommand(usage: string, gather: Gather, argv = process.argv.slice(2)): Promise<number> {
+  let source: string | undefined;
+  let directory: string | undefined;
+  try {
+    const { positionals } = parseArgs({ args: argv, allowPositionals: true });
+    [source, directory] = positionals;
+    if (source === undefined || directory === undefined || positionals.length > 2) throw new Error("it takes an address and a directory");
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\nusage: ${usage}\n`);
+    return 64;
+  }
+  try {
+    const { pages, skipped } = await writeExport(source, directory, gather);
+    process.stdout.write(`Exported to ${directory}: ${pages.length} pages. Skipped: ${skipped.length}${skipped.length === 0 ? "" : `, listed in ${RECORD}`}.\n`);
+    return 0;
+  } catch (err) {
+    process.stderr.write(`${(err as Error).message}\n`);
+    return 1;
+  }
+}
+
+/** Exports to `directory`, replacing the export it may have only once the new one is complete. */
+export async function writeExport(source: string, directory: string, gather: Gather): Promise<ExportRecord> {
+  const target = resolve(directory);
+  checkReplaceable(target);
+  mkdirSync(dirname(target), { recursive: true });
+  // Next to the target, so that moving it there is a rename.
+  return withTempDir(dirname(target), `.${basename(target)}-`, async (temp) => {
+    const fresh = join(temp, "export");
+    const scratch = join(temp, "scratch");
+    for (const path of [fresh, scratch]) mkdirSync(path);
+    const readAt = new Date().toISOString();
+    const pages = new PageWriter(fresh);
+    const origin = await gather(source, pages, scratch);
+    const { written, skipped } = pages;
+    if (written.length === 0) throw new Error(`${source} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.map(({ page, reason }) => `${page}: ${reason}`).join("; ")})`}`);
+    const record = parseRecord({ source, readAt, ...origin, pages: written, skipped }, RECORD);
+    writeFileSync(join(fresh, RECORD), `${JSON.stringify(record, null, 2)}\n`);
+    // Again: someone may have put files there meanwhile.
+    replace(target, fresh, join(temp, "previous"), checkReplaceable(target));
+    return record;
+  });
+}
+
+// Synchronous, so that a signal can't end the process between the two renames.
+function replace(target: string, fresh: string, previous: string, exists: boolean): void {
+  if (exists) renameSync(target, previous);
+  try {
+    renameSync(fresh, target);
+  } catch (err) {
+    if (exists) renameSync(previous, target);
+    throw err;
+  }
+}
+
+/** Whether `target` exists; fails if it has anything but an earlier export, which is all that may be deleted. */
+function checkReplaceable(target: string): boolean {
+  let entries: ReadonlyArray<string>;
+  try {
+    entries = readdirSync(target);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
+  if (entries.length === 0) return true;
+  let unlisted: ReadonlyArray<string>;
+  try {
+    unlisted = unlistedFiles(target, readRecord(target));
+  } catch (err) {
+    throw new Error(`${target} has files and isn't an earlier export, so it won't be replaced; choose another directory. ${(err as Error).message}`);
+  }
+  if (unlisted.length > 0) throw new Error(`${target} has files that aren't in the earlier export, so it won't be replaced; move them first: ${unlisted.join(", ")}`);
+  return true;
+}

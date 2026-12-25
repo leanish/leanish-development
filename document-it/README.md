@@ -17,7 +17,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | Option | What it does |
 | --- | --- |
 | `[directory]` | What to audit, inside a git repository with a commit. By default, where you are |
-| `--external <name>` | Audits [a wiki](#check-a-github-wiki) instead of a directory (experimental) |
+| `--external <name>` | Audits [docs kept elsewhere](#check-docs-kept-elsewhere), such as a wiki, instead of a directory (experimental) |
 | `--config <agent.yaml>` | With `--external`, where its configuration is. By default, `~/.config/leanish/document-it/agent.yaml` |
 | `--json` | Prints JSON instead of Markdown |
 | `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
@@ -36,19 +36,28 @@ node document-it/src/cli.ts ../widget > audit.md
 
 In a README for both, it checks only the part for users. The agent decides by who a text is for, and the report lists what it checked, what it didn't get to and what it left out. A doc comment counts as checked only once compared with its own code.
 
-It reads files, so a published site isn't checked, only its sources. A GitHub wiki is, if you set it up.
+It reads files, so it checks a site's sources, not the published site. For documentation that isn't in the repository, [export it first](#check-docs-kept-elsewhere).
 
-## Check a GitHub wiki
+## Check docs kept elsewhere
 
-**Experimental:** `--external` and its configuration can change in any release.
+**Experimental:** the commands, the configuration and the record can change in any release.
 
-One wiki can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
+For a wiki, or any documentation that isn't in the project's repository. It takes two steps: export the pages to a directory, then audit it.
+
+**1. Export the pages.** For a GitHub wiki, there's a command:
+
+```bash
+node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/docs/widget
+```
+
+It uses your own Git access. Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it.
+
+**2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
 ```yaml
 externalDocs:
   - name: widget-docs
-    type: github-wiki
-    url: https://github.com/leanish/widget/wiki
+    directory: ~/docs/widget
     covers:
       - ~/dev/widget-server
       - ~/dev/widget-client
@@ -58,19 +67,47 @@ externalDocs:
 node document-it/src/cli.ts --external widget-docs > audit.md
 ```
 
-All four fields are required. `covers` lists your local checkouts of the projects, and the wiki is compared with what they have on disk, so update them first. The report names the branch and commit of each one, and the wiki's commit.
+All three fields are required. `covers` lists your local checkouts of the projects, and the pages are compared with what they have on disk, so update them first. The report says when the pages were read and from where, and the branch and commit of each project.
 
-- **The wiki is only read.** document-it copies its latest pages to a temporary directory with your own Git access, and deletes the copy at the end.
 - **What isn't in the projects you list isn't judged.** A statement about another project goes to "Not checked", and so does a page the agent said nothing about.
-- **Some files aren't copied:** hidden ones, instructions for coding agents, links, pages over 1 MiB or not in UTF-8, and those beyond the first 500. The report lists the pages among them.
-- **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the wiki can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
+- **Some files aren't given to the agent:** hidden ones, instructions for coding agents, links, files over 1 MiB or not in UTF-8, and those beyond the first 500. "Not checked" lists them.
+- **It doesn't know if an export is old.** Export again before an audit.
+- **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the pages can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
+
+### Export from anywhere else
+
+Any script can export the pages: put them in a directory as text files, such as Markdown, then write `document-it.json` next to them. **Write it last:** it tells document-it that the export is complete, and without it nothing is audited.
+
+```json
+{
+  "source": "Widget's help center",
+  "readAt": "2026-12-25T10:00:00Z",
+  "pages": [
+    { "file": "guide/setup.md", "address": "https://help.widget.example/setup" },
+    { "file": "faq.md" }
+  ],
+  "skipped": [
+    { "page": "https://help.widget.example/old", "reason": "HTTP 404" }
+  ]
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `source` | Where the pages come from, for the report |
+| `readAt` | When they were read: a date, with or without the time |
+| `commit` | Their Git commit. Optional |
+| `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead |
+| `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
+
+An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts. A file that isn't listed goes to "Not checked".
 
 ## Good to know
 
 - **What matters most comes first.** Each finding says what it does to a reader: `unsafe` (following the docs exposes something or loses data), `breaks` (it fails or does nothing), `misleads` or `detail`. Within each, the surest go first.
 - **It's a model's opinion,** the order included. Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **The agent can only read** the audited directory or, with `--external`, the wiki's pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
+- **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An agent that takes over 30 minutes is stopped.**
