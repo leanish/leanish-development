@@ -93,7 +93,7 @@ async function auditExternal({ external, config }: { external: string; config: s
   // By their real paths, so that a link can't list a checkout twice.
   const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
   projectNames(projects.map(({ path }) => path));
-  return { name: external, audit: await withExternalDocs(external, directory, (docs) => auditExternalDocs(docs, projects, run)) };
+  return { name: external, audit: await withExternalDocs(external, directory, run.readDeny, (docs) => auditExternalDocs(docs, projects, run)) };
 }
 
 async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
@@ -149,10 +149,11 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
 function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
   if (addresses.size === 0) return audit;
-  const paths = [...addresses.keys()].toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
+  // Also those without an address: one path can start with another.
+  const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
   // Not a path that only ends like a page's, such as a project's file.
   const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})`, "g");
-  const located = (text: string): string => text.replace(page, (path) => addresses.get(path)!);
+  const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
   return {
     ...audit,
     summary: located(audit.summary),

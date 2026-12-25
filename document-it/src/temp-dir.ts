@@ -1,5 +1,5 @@
-import { rmSync } from "node:fs";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
 const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
@@ -33,7 +33,7 @@ export async function withTempDir<T>(parent: string, prefix: string, use: (direc
   };
   for (const signal of SIGNALS) process.on(signal, listener);
   try {
-    directory = await mkdtemp(join(await realpath(parent), prefix));
+    directory = mkdtempSync(join(realpathSync(parent), prefix));
     return await use(directory);
   } finally {
     if (directory !== undefined) await rm(directory, { recursive: true, force: true });

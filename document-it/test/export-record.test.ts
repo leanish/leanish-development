@@ -18,6 +18,10 @@ describe("parseRecord", () => {
     expect(pages[0]!.address).toBe("https://widget.example/a%29%5Bb%5D%28https://evil.example/%3Cc%3E?d=%5Be%5D");
   });
 
+  it("keeps an address that has brackets of its own", () => {
+    expect(parse({ pages: [{ file: "a.md", address: "https://[2606:4700::1111]/a[1]" }] }).pages[0]!.address).toBe("https://[2606:4700::1111]/a%5B1%5D");
+  });
+
   it.each<readonly [object, string]>([
     [{ version: 1 }, "unknown field(s): version"],
     [{ source: "" }, "source must be a non-empty string"],

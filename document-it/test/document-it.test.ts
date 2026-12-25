@@ -143,6 +143,12 @@ describe("documentIt --external", () => {
     expect(JSON.parse(json)).toMatchObject({ projects: projects.map((path) => ({ name: basename(path), branch: "main", commit: head(path) })) });
   });
 
+  it("gives the agent no copy of a page that --read-deny covers", async () => {
+    const directory = exportWith({ "Home.md": "x", "Private.md": "x" });
+    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory), "--read-deny", join(directory, "Private.md")], { ...AUDIT, audited: ["Home.md"] });
+    expect(stdout).toContain("**Not checked:** Private.md: denied by --read-deny\n");
+  });
+
   it.each([
     ["the configuration doesn't exist", () => join(tempDir(), "agent.yaml"), "agent.yaml"],
     ["no source has the name", () => config([checkout()], "gadget-docs"), "it has 'gadget-docs'"],
