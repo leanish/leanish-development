@@ -35,7 +35,7 @@ export async function exportCommand(usage: string, gather: Gather, argv = proces
 /** Exports to `directory`, replacing the export it may have only once the new one is complete. */
 export async function writeExport(source: string, directory: string, gather: Gather): Promise<ExportRecord> {
   const target = resolve(directory);
-  checkReplaceable(target);
+  checkReplaceable(target, target);
   mkdirSync(dirname(target), { recursive: true });
   // Next to the target, so that moving it there is a rename.
   return withTempDir(dirname(target), `.${basename(target)}-`, async (temp) => {
@@ -49,39 +49,60 @@ export async function writeExport(source: string, directory: string, gather: Gat
     if (written.length === 0) throw new Error(`${source} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.map(({ page, reason }) => `${page}: ${reason}`).join("; ")})`}`);
     const record = parseRecord({ source, readAt, ...origin, pages: written, skipped }, RECORD);
     writeFileSync(join(fresh, RECORD), `${JSON.stringify(record, null, 2)}\n`);
-    // Again: someone may have put files there meanwhile.
-    replace(target, fresh, join(temp, "previous"), checkReplaceable(target));
+    replace(target, fresh, temp);
     return record;
   });
 }
 
-// Synchronous, so that a signal can't end the process between the two renames.
-function replace(target: string, fresh: string, previous: string, exists: boolean): void {
-  if (exists) renameSync(target, previous);
+// Synchronous, so that a signal can't end the process between the renames.
+function replace(target: string, fresh: string, temp: string): void {
+  // Outside `temp`, which is deleted whatever happens.
+  const previous = `${temp}-previous`;
+  const exists = moveIfExists(target, previous);
   try {
+    // Again, now that nobody finds it by its name: a file may have got there meanwhile.
+    if (exists) checkReplaceable(previous, target);
     renameSync(fresh, target);
   } catch (err) {
-    if (exists) renameSync(previous, target);
+    if (exists) restore(previous, target, err as Error);
     throw err;
   }
+  if (exists) renameSync(previous, join(temp, "previous"));
 }
 
-/** Whether `target` exists; fails if it has anything but an earlier export, which is all that may be deleted. */
-function checkReplaceable(target: string): boolean {
-  let entries: ReadonlyArray<string>;
+function moveIfExists(from: string, to: string): boolean {
   try {
-    entries = readdirSync(target);
+    renameSync(from, to);
+    return true;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw err;
   }
-  if (entries.length === 0) return true;
+}
+
+function restore(previous: string, target: string, cause: Error): void {
+  try {
+    renameSync(previous, target);
+  } catch {
+    throw new Error(`${cause.message}; the earlier export is now in ${previous}`, { cause });
+  }
+}
+
+/** Fails if `directory` has anything but an earlier export, which is all that may be deleted. `target` is its name for the user. */
+function checkReplaceable(directory: string, target: string): void {
+  let entries: ReadonlyArray<string>;
+  try {
+    entries = readdirSync(directory);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw err;
+  }
+  if (entries.length === 0) return;
   let unlisted: ReadonlyArray<string>;
   try {
-    unlisted = unlistedFiles(target, readRecord(target));
+    unlisted = unlistedFiles(directory, readRecord(directory));
   } catch (err) {
     throw new Error(`${target} has files and isn't an earlier export, so it won't be replaced; choose another directory. ${(err as Error).message}`);
   }
   if (unlisted.length > 0) throw new Error(`${target} has files that aren't in the earlier export, so it won't be replaced; move them first: ${unlisted.join(", ")}`);
-  return true;
 }

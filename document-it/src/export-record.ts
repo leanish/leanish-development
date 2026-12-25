@@ -2,7 +2,7 @@
  * `document-it.json`, the record at the root of an export: where its pages come from and which they are. It's written last, so
  * an export that has one is complete. Any script can write it, so nothing in it is taken on trust.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { closeSync, constants, openSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { list, nonEmptyList, object, string } from "./fields.ts";
@@ -28,7 +28,7 @@ export function readRecord(directory: string): ExportRecord {
   const where = join(directory, RECORD);
   let text: string;
   try {
-    text = readFileSync(where, "utf8");
+    text = String(readOwnFile(where));
   } catch (err) {
     throw new Error(`can't read ${where}; without it, ${directory} isn't a finished export. Export the pages again. ${(err as Error).message}`);
   }
@@ -53,6 +53,16 @@ export function parseRecord(root: unknown, where: string): ExportRecord {
     pages,
     skipped: list(fields["skipped"], `${where}: skipped`).map((entry, i) => skippedPage(entry, `${where}: skipped[${i}]`)),
   };
+}
+
+/** The file at `path`; fails if it's a link, wherever it leads. */
+export function readOwnFile(path: string): Buffer {
+  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    return readFileSync(file);
+  } finally {
+    closeSync(file);
+  }
 }
 
 /** The files in `directory` that `record` doesn't list. */
@@ -81,7 +91,7 @@ function address(value: unknown, where: string): string {
   const url = URL.parse(string(value, where));
   if (url?.protocol !== "https:" || url.username !== "" || url.password !== "") throw new Error(`${where} must be an https address without credentials`);
   // What URL leaves as is, and Markdown could take as a link of its own.
-  return url.href.replace(/[()[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  return url.origin + url.href.slice(url.origin.length).replace(/[()[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 function date(value: unknown, where: string): string {

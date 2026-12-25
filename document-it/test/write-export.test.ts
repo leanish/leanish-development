@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, rmSync } from "node:fs";
+import fs, { readdirSync, readFileSync, rmSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { exportCommand, type Gather, writeExport } from "../src/write-export.ts";
 import { exportWith, filesIn, put, tempDir } from "./fixtures.ts";
@@ -13,6 +14,17 @@ const gatherOf = (text: string): Gather => async (_source, pages) => {
   pages.skip("Old.md", "gone");
   return {};
 };
+
+/** Has `act` make the first rename, with whatever else happens around it. */
+function atFirstRename(act: (rename: () => void) => void): void {
+  const original = fs.renameSync;
+  vi.spyOn(fs, "renameSync").mockImplementationOnce((from, to) => act(() => original(from, to)));
+  syncBuiltinESMExports();
+  onTestFinished(() => {
+    vi.restoreAllMocks();
+    syncBuiltinESMExports();
+  });
+}
 
 describe("writeExport", () => {
   it("writes the pages and their record, and leaves nothing else around", async () => {
@@ -64,6 +76,32 @@ describe("writeExport", () => {
       return gatherOf("new")(...args);
     })).rejects.toThrow("move them first: mine.txt");
     expect(filesIn(directory)).toEqual(["Home.md", "document-it.json", "mine.txt"]);
+  });
+
+  it("keeps the earlier export when something else takes its place during the swap", async () => {
+    const parent = tempDir();
+    const directory = join(parent, "widget");
+    await writeExport(SOURCE, directory, gatherOf("old"));
+    atFirstRename((rename) => {
+      rename();
+      put(join(directory, "mine.txt"), "x");
+    });
+    const message = await writeExport(SOURCE, directory, gatherOf("new")).then(() => "", (err: Error) => err.message);
+    const kept = /the earlier export is now in (\S+)$/.exec(message)?.[1];
+    expect(readFileSync(join(kept!, "Home.md"), "utf8")).toBe("old");
+    expect(filesIn(directory)).toEqual(["mine.txt"]);
+  });
+
+  it("puts the earlier export back when a file reached it just before the swap", async () => {
+    const directory = join(tempDir(), "widget");
+    await writeExport(SOURCE, directory, gatherOf("old"));
+    atFirstRename((rename) => {
+      put(join(directory, "mine.txt"), "x");
+      rename();
+    });
+    await expect(writeExport(SOURCE, directory, gatherOf("new"))).rejects.toThrow(`${directory} has files that aren't in the earlier export`);
+    expect(filesIn(directory)).toEqual(["Home.md", "document-it.json", "mine.txt"]);
+    expect(readdirSync(dirname(directory))).toEqual(["widget"]);
   });
 
   it.each<[string, Gather, string]>([

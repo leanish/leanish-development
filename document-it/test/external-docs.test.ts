@@ -11,13 +11,13 @@ import { type ExternalDocs, withExternalDocs } from "../src/external-docs.ts";
 import { exportWith, filesIn, publishedAt, put, tempDir, WIKI, wikiWith } from "./fixtures.ts";
 
 /** What the agent would find, and what's said of the rest. */
-const copied = (directory: string) => withExternalDocs("docs", directory, async (docs) => ({ docs, files: filesIn(docs.workingCopy.path) }));
+const copied = (directory: string) => withExternalDocs("docs", directory, [], async (docs) => ({ docs, files: filesIn(docs.workingCopy.path) }));
 
 describe("withExternalDocs", () => {
   it("copies the pages the record lists, and removes the copy afterwards", async () => {
     const directory = exportWith({ "Home.md": "It retries 5 times.", "guides/Setup.md": "x" }, { commit: "abcdef1" });
     let copy = "";
-    await withExternalDocs("docs", directory, async (docs) => {
+    await withExternalDocs("docs", directory, [], async (docs) => {
       copy = docs.workingCopy.path;
       expect(readFileSync(join(copy, "Home.md"), "utf8")).toBe("It retries 5 times.");
       expect(filesIn(copy)).toEqual(["Home.md", "guides/Setup.md"]);
@@ -28,7 +28,7 @@ describe("withExternalDocs", () => {
 
   it("removes the copy when the audit fails", async () => {
     let copy = "";
-    const failing = withExternalDocs("docs", exportWith({ "Home.md": "x" }), async (docs) => {
+    const failing = withExternalDocs("docs", exportWith({ "Home.md": "x" }), [], async (docs) => {
       copy = docs.workingCopy.path;
       throw new Error("no model");
     });
@@ -70,7 +70,23 @@ describe("withExternalDocs", () => {
     expect(await copied(link)).toMatchObject({ files: ["Home.md"] });
   });
 
+  it("doesn't copy a page that --read-deny covers, by whatever path", async () => {
+    const directory = exportWith({ "Home.md": "x", "Private.md": "x", "private/a.md": "x", "private-not.md": "x" });
+    const link = join(tempDir(), "link");
+    symlinkSync(directory, link);
+    const denied = [join(link, "Private.md"), join(directory, "private"), "/none"];
+    const { docs, files } = await withExternalDocs("docs", directory, denied, async (docs) => ({ docs, files: filesIn(docs.workingCopy.path) }));
+    expect(files).toEqual(["Home.md", "private-not.md"]);
+    expect(docs.skipped).toEqual(["Private.md: denied by --read-deny", "private/a.md: denied by --read-deny"]);
+  });
+
   it.each([
+    ["has a link for a record", () => {
+      const directory = tempDir();
+      symlinkSync(join(exportWith({ "Home.md": "x" }), "document-it.json"), join(directory, "document-it.json"));
+      put(join(directory, "Home.md"), "x");
+      return directory;
+    }, "isn't a finished export"],
     ["has no record, as when the export didn't finish", () => dirname(put(join(tempDir(), "Home.md"), "x")), "isn't a finished export. Export the pages again."],
     ["doesn't exist", () => join(tempDir(), "none"), "isn't a finished export. Export the pages again."],
     ["has a broken record", () => dirname(put(join(tempDir(), "document-it.json"), '{"source":')), "isn't JSON"],
@@ -83,7 +99,7 @@ describe("withExternalDocs", () => {
     ["has no page to read", () => exportWith({ "AGENTS.md": "x" }), "no pages that can be read (AGENTS.md: instructions for coding agents)"],
   ])("fails when the directory %s", async (_, make, error) => {
     const use = vi.fn<(docs: ExternalDocs) => Promise<void>>();
-    const message = await withExternalDocs("docs", make(), use).then(() => "", (err: Error) => err.message);
+    const message = await withExternalDocs("docs", make(), [], use).then(() => "", (err: Error) => err.message);
     expect(message).toMatch(/^docs: /);
     expect(message).toContain(error);
     expect(use).not.toHaveBeenCalled();
