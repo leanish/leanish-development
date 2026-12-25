@@ -156,7 +156,6 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
-   | `secure-it/<date>-security-young-<package>` | Routine fixes kept apart because they take a version younger than the wait |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |
