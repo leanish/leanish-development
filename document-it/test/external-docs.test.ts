@@ -80,7 +80,16 @@ describe("withExternalDocs", () => {
     expect(docs.skipped).toEqual(["Private.md: denied by --read-deny", "private/a.md: denied by --read-deny"]);
   });
 
+  it("reads nothing when --read-deny covers the whole disk", async () => {
+    await expect(withExternalDocs("docs", exportWith({ "Home.md": "x" }), ["/"], async () => {})).rejects.toThrow("Home.md: denied by --read-deny");
+  });
+
   it.each([
+    ["has a pipe for a record", () => {
+      const directory = tempDir();
+      execFileSync("mkfifo", [join(directory, "document-it.json")]);
+      return directory;
+    }, "isn't a finished export"],
     ["has a link for a record", () => {
       const directory = tempDir();
       symlinkSync(join(exportWith({ "Home.md": "x" }), "document-it.json"), join(directory, "document-it.json"));
