@@ -18,7 +18,7 @@ Most of it came from leanish-development-incubator (private), whose runtime now 
 
 **Public API.** Every module of an exported subpath is public. Besides what the tools import, the exports are `./errors`, `./skill/validate-compat`, `./types/effort`, `./logger/correlation`, `./logger/redactor`, `./skill/skill`, `./skill/stage-skills`, `./usage/skill-usage-record`, `./usage/usage-totals` and `./usage/quota`.
 
-**Skill schemas** also accept the `[object, null]` union, and a restricted `if`/`then` on a constant property that requires one non-null object. The tools use them so that only a `cannot-apply` answer may leave `publication` null. Other unions, general conditionals, unknown keywords and malformed objects are rejected.
+**Skill schemas** accept `type` (one of `object`, `array`, `string`, `number`, `integer` and `boolean`), `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, `minLength`, `maxLength`, `minimum`, `maximum`, and the annotations `description`, `title` and `examples`. They also accept the `[object, null]` union, and a restricted `if`/`then` on a constant property that requires one non-null object. The tools use them so that only a `cannot-apply` answer may leave `publication` null. Other unions, general conditionals, unknown keywords and malformed objects are rejected.
 
 ## Claude Code settings
 
@@ -29,15 +29,18 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 | `sandbox` | Run commands in Claude Code's sandbox and edit only the working copies. The run fails if the sandbox isn't available |
 | `restricted` | Only read, without shell or edit tools. A run that needs to write is refused before anything is staged |
 
+**What a call may change** is its `access`. A `read-only` call can't edit the working copies, and its commands have no network. A `write` call can edit them and reach any host. It needs `sandbox`, and at least one working copy whose git metadata is outside it, as `LocalGitWorkspace` leaves it.
+
 - **Compaction:** both pass `autoCompactWindow: 100000` for `claude-haiku-5-5`, and remove `CLAUDE_CODE_AUTO_COMPACT_WINDOW` from the environment, which would win over it. It controls when the CLI compacts; it isn't a hard limit per request.
 - **Why 2.1.312:** it's the lowest version where we verified that this per-model setting works inline with no user settings loaded. The public changelog doesn't say when it was introduced, and an older CLI could ignore it silently.
+- **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
 ## Credentials
 
 `SkillCall.credentials` is `{ env, secrets }`, or an async function that returns it: the environment for the agent's commands, and which of its values to redact.
 
-The function runs once per `runSkill` call, after every check has passed and before the runner starts, so credentials are resolved only for calls that will run. If it fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` or `null` means no credentials.
+The function runs once per `runSkill` call, after `runSkill`'s own checks have passed and before it calls the runner. The runner can still refuse the call, for example a `write` one under `restricted`. If the function fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` or `null` means no credentials.
 
 ## Isolation policy
 
@@ -46,11 +49,11 @@ An `IsolationPolicy` has four fields:
 | Field | Meaning |
 | --- | --- |
 | `readDenied` | What the agent's commands may not read |
-| `env` | The environment they get |
+| `env` | Variables added to the environment they get |
 | `buildCacheRoot` | Where the build tools' caches go |
 | `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses |
 
-`isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, your configured ones and the Codex login, its symlink target included. It sets the tool's commit identity, npm without lifecycle scripts and with the repository's release age, and the `gh` and `git` guards first on the `PATH`. You can also write a policy by hand: nothing in it needs settings, a home or a login.
+`isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, your configured ones and the Codex login, its symlink target included. It sets the commit identity, if you give one, and npm without lifecycle scripts and with the repository's release age. It also puts your `commandPath` first on the `PATH`: include `guardDir()` (`./guard-dir`) there to get the `gh` and `git` guards, as secure-it and bump-it do. You can also write a policy by hand: nothing in it needs settings, a home or a login.
 
 Pass it to a runner through `codexRunnerOptions(policy, tuning?)` or `claudeCodeRunnerOptions(policy, confinement, tuning?)`, which check it. `assertValidPolicy(policy, entry)` is that same check, for other uses.
 

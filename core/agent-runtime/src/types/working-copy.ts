@@ -2,7 +2,7 @@
 // Local changes: the `remote-merging` start and its `conflicted` result; `PublishBranchArgs.beforePush`.
 /**
  * Runtime-owned references to checked-out project working copies. Returned
- * by `runtime.syncWorkingCopies(projects)` and consumed by `runtime.runSkill`.
+ * by `Workspace.sync(projects)` and consumed by `runSkill`.
  *
  * Phase-1 choices:
  *   - `path` is an absolute filesystem path under the runtime's
@@ -28,7 +28,7 @@ export interface WorkingCopy {
 }
 
 /**
- * Per-project outcome from a `syncWorkingCopies` call.
+ * Per-project outcome from a `Workspace.sync` call.
  *
  *   - `cloned` — the working copy did not exist; created from scratch.
  *   - `fast-forward` — existed at a strict ancestor of the remote head; advanced.

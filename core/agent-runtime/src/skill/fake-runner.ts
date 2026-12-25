@@ -22,10 +22,7 @@ import { synthesizeFixture } from "./synthesize-fixture.ts";
  *
  * Tests that want the smoke-test ergonomics (every declared entrypoint
  * answered with a synthesised schema-valid placeholder from
- * `outputSchema`) opt in with `{ synthesiseDefault: true }`. The
- * `agent-runtime run-local --fake-runner` CLI sets this on the runners
- * it constructs so the local smoke pipeline (`atc-dev-publish |
- * run-local --fake-runner`) keeps working without per-skill setup.
+ * `outputSchema`) opt in with `{ synthesiseDefault: true }`.
  *
  * Registered responses always win over the synthesised default when
  * synthesis is opted into.

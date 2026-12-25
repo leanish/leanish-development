@@ -5,7 +5,7 @@ import type { SkillUsage, TokenUsage } from "./skill-usage.ts";
 
 /**
  * One `runSkill` call's usage as `runSkill` logs it (`runSkill usage`) and
- * hands it to `BuildRuntimeOptions.usageRecorder`: the runner's snapshot,
+ * hands it to `SkillContext.usageRecorder`: the runner's snapshot,
  * per-request detail folded into counts, with the call's identity and the
  * API-price estimate. Recorded for every call that reached the runner, also
  * when the runner failed or its answer was rejected afterwards.
@@ -35,7 +35,7 @@ export interface SkillUsageRecord {
 export type SkillUsageOutcome = "succeeded" | "runner-failed" | "output-rejected";
 
 /**
- * Where `runSkill` reports usage (`BuildRuntimeOptions.usageRecorder`):
+ * Where `runSkill` reports usage (`SkillContext.usageRecorder`):
  * `started` as a call hands over to its runner, then `record` once it's done —
  * so a recorder knows which calls are still in flight (their usage unknown).
  */

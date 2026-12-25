@@ -86,8 +86,8 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  * subprocess can read/edit across all of them. (Codex CLI's `--add-dir`
  * is the canonical mechanism.)
  *
- * `effort` mapping: when `RunSkillArgs.effort` resolves to a non-undefined
- * value the runner sets `-c model_reasoning_effort=<value>`. Codex uses
+ * `effort` mapping: when `SkillInvocation.effort` is set, the
+ * runner sets `-c model_reasoning_effort=<value>`. Codex uses
  * `model_reasoning_effort` as the config key; values typically map to
  * `minimal | low | medium | high` but unknown values are propagated
  * verbatim so the CLI's own validation owns the surface.
@@ -113,8 +113,8 @@ export interface CodexRunnerOptions {
   /** stdout / stderr capture cap, in bytes. Defaults to 8 MiB. */
   readonly captureCapBytes?: number;
   /**
-   * Optional override of the suppression flags. Defaults to the ADR-0002
-   * pair (`--ignore-user-config`, `-c project_doc_max_bytes=0`). Tests
+   * Optional override of the suppression flags. Defaults to
+   * `DEFAULT_SUPPRESS_FLAGS`, and replaces all of them. Tests
    * pass `[]` so a stub binary doesn't have to know about Codex flags.
    */
   readonly suppressFlags?: ReadonlyArray<string>;

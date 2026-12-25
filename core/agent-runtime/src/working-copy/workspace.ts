@@ -15,8 +15,8 @@ import type {
 } from "../types/working-copy.ts";
 
 /**
- * Workspace abstraction. AWS-mode + local-mode (CLI-driven `git`)
- * implementations live alongside each other and share this interface.
+ * Workspace abstraction, implemented by `LocalGitWorkspace` (CLI-driven
+ * `git`) and the test double `InMemoryWorkspace`.
  *
  * Implementations MUST deduplicate within a single process: a second
  * `sync()` for an already-synced project returns the same `WorkingCopy`
