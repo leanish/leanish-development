@@ -194,7 +194,7 @@ launchd doesn't rotate the logs, and they can contain details of the repository 
 
 `skills` and `totals` have the model calls, their tokens and an estimate of what they would cost through the API, not a bill. What couldn't be measured is a lower bound or a gap, never a zero. Prices for OpenAI's Standard tier are built in; for Claude or other tiers, add a [price table](tool-configuration.md#optional-price-table).
 
-**What uses the model:** every secure-it version fix, bump-it's Gradle edits and the pins it can't write itself, majors, conflicts and failed CI. Reviews of pending or green PRs don't, nor do bump-it's other routines. Failed attempts count too. `maxNewMajorsPerRun` limits new majors, not spending.
+**What uses the model:** every secure-it version fix, its removals of Gradle floors, bump-it's Gradle edits and the pins it can't write itself, majors, conflicts and failed CI. Reviews of pending or green PRs don't, nor do bump-it's other routines. Failed attempts count too. `maxNewMajorsPerRun` limits new majors, not spending.
 
 ## Troubleshooting real runs
 
