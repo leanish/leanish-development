@@ -1,3 +1,5 @@
+import type { Origin } from "./export-record.ts";
+
 export interface Finding {
   readonly type: "stale" | "wrong" | "missing";
   readonly location: string;
@@ -24,7 +26,7 @@ export interface Audit {
 
 /** The audit of pages published outside the `projects` they describe. */
 export interface ExternalAudit extends Audit {
-  readonly docs: { readonly name: string; readonly commit: string };
+  readonly docs: { readonly name: string } & Origin;
   readonly projects: ReadonlyArray<{ readonly name: string; readonly branch: string; readonly commit: string }>;
 }
 
@@ -34,12 +36,16 @@ export function markdownReport(name: string, audit: Audit | ExternalAudit): stri
   return [
     `# Documentation audit: ${name}`,
     inert(audit.summary),
-    ...("projects" in audit ? [`**Pages from:** ${inert(audit.docs.name)} (${shortCommit(audit.docs.commit)})`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
+    ...("projects" in audit ? [`**Pages from:** ${inert(originOf(audit.docs))}`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
     ...(findings.length === 0 ? [withoutFindings(audit)] : findings.map(findingSection)),
   ].join("\n\n") + "\n";
+}
+
+function originOf({ source, readAt, commit }: Origin): string {
+  return `${source}, read on ${readAt.slice(0, 10)}${commit === undefined ? "" : ` (${shortCommit(commit)})`}`;
 }
 
 function projectVersion({ name, branch, commit }: ExternalAudit["projects"][number]): string {

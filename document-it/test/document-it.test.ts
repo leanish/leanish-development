@@ -11,7 +11,7 @@ import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner"
 
 import { documentIt } from "../src/document-it.ts";
 import type { Audit } from "../src/report.ts";
-import { put, wikiWith } from "./wiki-fixture.ts";
+import { exportWith, put } from "./fixtures.ts";
 
 const AUDIT: Audit = {
   summary: "Checked README.md.",
@@ -120,21 +120,12 @@ describe("documentIt", () => {
 });
 
 describe("documentIt --external", () => {
-  afterEach(() => vi.unstubAllEnvs());
-
-  function config(covers: ReadonlyArray<string>, name = "widget-docs"): string {
-    const entry = { name, type: "github-wiki", url: "https://github.com/leanish/widget/wiki", covers };
+  function config(covers: ReadonlyArray<string>, name = "widget-docs", directory = exportWith({ "Home.md": "It retries 5 times.", "Setup.md": "x" })): string {
+    const entry = { name, directory, covers };
     return put(join(tempDir(), "agent.yaml"), JSON.stringify({ externalDocs: [entry] }));
   }
 
-  /** Has Git read the wiki of leanish/widget from this disk. */
-  function publish(pages: Readonly<Record<string, string>>): void {
-    const settings = put(join(tempDir(), "gitconfig"), `[url "${wikiWith(pages)}"]\n\tinsteadOf = https://github.com/leanish/widget.wiki.git\n`);
-    vi.stubEnv("GIT_CONFIG_GLOBAL", settings);
-  }
-
-  it("audits the wiki against every checkout it covers, and says which versions they were", async () => {
-    publish({ "Home.md": "It retries 5 times.", "Setup.md": "x" });
+  it("audits an export against every checkout it covers, and says which versions they were", async () => {
     const projects = [checkout(), checkout()].map((path) => realpathSync(path));
     const answer = { ...AUDIT, audited: ["Home.md"], leftOut: [] };
     const args = ["--external", "widget-docs", "--config", config(projects), "--read-deny", "/a"];
@@ -163,9 +154,8 @@ describe("documentIt --external", () => {
       symlinkSync(directory, link);
       return config([directory, link]);
     }, "twice"],
-  ])("downloads nothing when %s", async (_, configPath, error) => {
-    // The wiki doesn't exist either: had it been asked for, the error would say so.
-    vi.stubEnv("GIT_CONFIG_GLOBAL", put(join(tempDir(), "gitconfig"), '[url "/none/"]\n\tinsteadOf = https://github.com/\n'));
+    ["the export isn't finished", () => config([checkout()], "widget-docs", tempDir()), "isn't a finished export"],
+  ])("starts no agent when %s", async (_, configPath, error) => {
     const { exitCode, final, agent } = await run(["--external", "widget-docs", "--config", configPath()]);
     expect(exitCode).toBe(1);
     expect(final["error"]).toContain(error);

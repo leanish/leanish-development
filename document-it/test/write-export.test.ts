@@ -1,0 +1,126 @@
+import { readdirSync, readFileSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+import { describe, expect, it, vi } from "vitest";
+
+import { exportCommand, type Gather, writeExport } from "../src/write-export.ts";
+import { exportWith, filesIn, put, tempDir } from "./fixtures.ts";
+
+const SOURCE = "https://widget.example/";
+
+const gatherOf = (text: string): Gather => async (_source, pages) => {
+  await pages.add({ file: "Home.md", address: SOURCE }, text.length, () => Buffer.from(text));
+  pages.skip("Old.md", "gone");
+  return {};
+};
+
+describe("writeExport", () => {
+  it("writes the pages and their record, and leaves nothing else around", async () => {
+    const directory = join(tempDir(), "docs", "widget");
+    await writeExport(SOURCE, directory, gatherOf("x"));
+    expect(filesIn(dirname(directory))).toEqual(["widget/Home.md", "widget/document-it.json"]);
+    expect(JSON.parse(readFileSync(join(directory, "document-it.json"), "utf8"))).toEqual({
+      source: SOURCE,
+      readAt: expect.any(String),
+      pages: [{ file: "Home.md", address: SOURCE }],
+      skipped: [{ page: "Old.md", reason: "gone" }],
+    });
+    expect(readdirSync(dirname(directory))).toEqual(["widget"]);
+  });
+
+  it.each([
+    ["an earlier export", () => exportWith({ "Gone.md": "x", ".DS_Store": "x" }, { pages: [{ file: "Gone.md" }] })],
+    ["an earlier export that lost a page", () => {
+      const directory = exportWith({ "Gone.md": "x" });
+      rmSync(join(directory, "Gone.md"));
+      return directory;
+    }],
+    ["an empty directory", tempDir],
+  ])("replaces %s", async (_, make) => {
+    const directory = make();
+    await writeExport(SOURCE, directory, gatherOf("new"));
+    expect(filesIn(directory)).toEqual(["Home.md", "document-it.json"]);
+  });
+
+  it.each<[string, Readonly<Record<string, string>>, string]>([
+    ["files and no record", { "widget/thesis.txt": "x" }, "isn't an earlier export"],
+    ["a record that isn't one", { "widget/document-it.json": "{}" }, "isn't an earlier export"],
+    ["a file added to an export", { "widget/document-it.json": JSON.stringify({ source: SOURCE, readAt: "2026-12-25", pages: [{ file: "Home.md" }], skipped: [] }), "widget/notes/mine.txt": "x" }, "move them first: notes/mine.txt"],
+    ["a file in place of the directory", { widget: "x" }, "ENOTDIR"],
+  ])("doesn't touch %s, nor asks for the pages", async (_, files, error) => {
+    const target = join(tempDir(), "widget");
+    for (const [path, content] of Object.entries(files)) put(join(dirname(target), path), content);
+    const before = readdirSync(dirname(target), { recursive: true });
+    const gather = vi.fn<Gather>();
+    await expect(writeExport(SOURCE, target, gather)).rejects.toThrow(error);
+    expect(gather).not.toHaveBeenCalled();
+    expect(readdirSync(dirname(target), { recursive: true })).toEqual(before);
+  });
+
+  it("doesn't delete a file that someone adds during the export", async () => {
+    const directory = exportWith({ "Home.md": "old" });
+    await expect(writeExport(SOURCE, directory, async (...args) => {
+      put(join(directory, "mine.txt"), "x");
+      return gatherOf("new")(...args);
+    })).rejects.toThrow("move them first: mine.txt");
+    expect(filesIn(directory)).toEqual(["Home.md", "document-it.json", "mine.txt"]);
+  });
+
+  it.each<[string, Gather, string]>([
+    ["fails halfway", async (...args) => {
+      await gatherOf("new")(...args);
+      throw new Error("connection lost");
+    }, "connection lost"],
+    ["finds no pages", async (_source, pages) => {
+      pages.skip("Home.md", "HTTP 500");
+      return {};
+    }, "no pages that can be read (Home.md: HTTP 500)"],
+  ])("keeps the earlier export when the new one %s", async (_, gather, error) => {
+    const parent = tempDir();
+    const directory = join(parent, "widget");
+    await writeExport(SOURCE, directory, gatherOf("old"));
+    const record = readFileSync(join(directory, "document-it.json"), "utf8");
+    await expect(writeExport(SOURCE, directory, gather)).rejects.toThrow(error);
+    expect(readFileSync(join(directory, "Home.md"), "utf8")).toBe("old");
+    expect(readFileSync(join(directory, "document-it.json"), "utf8")).toBe(record);
+    expect(readdirSync(parent)).toEqual(["widget"]);
+
+    await expect(writeExport(SOURCE, join(parent, "first"), gather)).rejects.toThrow(error);
+    expect(readdirSync(parent)).toEqual(["widget"]);
+  });
+
+  it("accounts for the pages over the limit", async () => {
+    const record = await writeExport(SOURCE, join(tempDir(), "widget"), async (_source, pages) => {
+      for (let i = 1000; i < 1502; i++) await pages.add({ file: `${i}.md` }, 1, () => Buffer.from("x"));
+      return {};
+    });
+    expect(record.pages).toHaveLength(500);
+    expect(record.skipped).toEqual(["1500.md", "1501.md"].map((page) => ({ page, reason: "beyond the first 500 pages" })));
+  });
+});
+
+describe("exportCommand", () => {
+  async function run(...argv: string[]) {
+    const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      return { exitCode: await exportCommand("export <address> <directory>", gatherOf("x"), argv), stdout: out.mock.calls.join(""), stderr: err.mock.calls.join("") };
+    } finally {
+      out.mockRestore();
+      err.mockRestore();
+    }
+  }
+
+  it("says what it exported", async () => {
+    const directory = join(tempDir(), "widget");
+    expect(await run(SOURCE, directory)).toEqual({ exitCode: 0, stdout: `Exported to ${directory}: 1 pages. Skipped: 1, listed in document-it.json.\n`, stderr: "" });
+  });
+
+  it("exits with 1 when it can't export", async () => {
+    expect(await run(SOURCE, dirname(put(join(tempDir(), "thesis.txt"), "x")))).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("isn't an earlier export") });
+  });
+
+  it.each([[[]], [[SOURCE]], [[SOURCE, "a", "b"]], [[SOURCE, "a", "--force"]]])("rejects %j as wrong usage", async (argv) => {
+    expect(await run(...argv)).toMatchObject({ exitCode: 64, stderr: expect.stringContaining("usage: export <address> <directory>") });
+  });
+});
