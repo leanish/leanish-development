@@ -205,7 +205,7 @@ export async function scheduleCheck(options: ScheduleOptions & { readonly taskFi
   }
   if (differences.length === 0 && found["folder"] === undefined) {
     return result("schedule-check", "task", "needs-confirmation",
-      "What the app returned matches, but not the task's folder, which it doesn't return. Ask the person to check in the app that the task doesn't run in a folder with the release or the tools' files, and that its permission mode doesn't approve edits outside its own folder",
+      "The fields the app returned match, but the task's folder isn't among them. The person must check in the app that the task runs outside the release's and the installation's folders, and that its permission mode doesn't approve edits outside its own. Running this again with the same export asks the same",
       { taskId: expected.taskId, differences });
   }
   return result("schedule-check", "task", differences.length === 0 ? "already-done" : "blocked",
