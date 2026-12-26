@@ -45,6 +45,7 @@ export const CREDENTIAL_FD = 3;
  * A credential helper, set for this call and this host only, reads the token from a pipe: it must not be in git's
  * arguments, its environment or the clone's `.git/config`. Git asks for it once the host answers 401, so a public
  * repository is read without it. The caller must hide `~/.netrc` from git, which would use an account there first.
+ * The pipe answers once, so a git call that authenticates several times, such as a recursive clone, needs separate calls.
  */
 export function gitCallAuth(auth: GitCloneAuth | undefined, url: string): GitCallAuth | undefined {
   if (auth === undefined) return undefined;
@@ -56,6 +57,9 @@ export function gitCallAuth(auth: GitCloneAuth | undefined, url: string): GitCal
   }
   if (parsed.protocol !== "https:") return undefined;
   if (parsed.hostname !== auth.host) return undefined;
+  // Git would use the URL's account instead of the token's, even to push. A user alone is fine: the helper replaces it.
+  const account = url.split("/")[2]?.split("@").slice(0, -1).join("@");
+  if (parsed.password !== "" || account?.includes(":")) throw new Error(`a URL with its own password can't be used with the token for ${auth.host}`);
   // Git reads the credential by lines: one with more could set other fields, or be quoted in a warning.
   if (/[\r\n\0]/.test(auth.token)) throw new Error("the git token can't contain line breaks or null characters");
   // Git also calls the helper to store or erase what it used: only `get` has an answer. Shell builtins alone, because

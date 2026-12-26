@@ -68,9 +68,9 @@ export interface LocalGitWorkspaceOptions {
   readonly gitBin?: string;
   /**
    * GitHub credentials (ADR-0014). When set, git can read the token in each
-   * network call for repos on `gitAuth.host` (`gitCallAuth`), unless the
-   * repo's URL has a user and password of its own: git uses those. When
-   * absent, clones rely on the remote needing none.
+   * network call for repos on `gitAuth.host` (`gitCallAuth`), whose URLs can't
+   * have a password of their own. When absent, clones rely on the remote
+   * needing none.
    */
   readonly gitAuth?: GitCloneAuth;
   /** Author and committer of what `publishBranch` and a `remote-merged` preparation commit. */
@@ -289,6 +289,7 @@ export class LocalGitWorkspace implements Workspace {
       };
     }
     const fromSha = await this.#rev(repo, "HEAD");
+    await this.#assertOriginUsesToken(repo);
     await this.#fetch(repo, branch);
     const remoteHead = await this.#rev(repo, `refs/remotes/origin/${branch}`);
     // An earlier run may have left the copy on another branch (e.g. an agent's
@@ -421,6 +422,15 @@ export class LocalGitWorkspace implements Workspace {
   #identityArgs(operation: string): string[] {
     if (this.#identity === undefined) throw new Error(`LocalGitWorkspace: git ${operation} needs a commitIdentity`);
     return ["-c", `user.name=${this.#identity.name}`, "-c", `user.email=${this.#identity.email}`];
+  }
+
+  /** Git talks to the URLs the clone has, not to the configured one, and any with a password of its own would go before the token. */
+  async #assertOriginUsesToken(repo: Repo): Promise<void> {
+    if (this.#gitAuth === undefined) return;
+    for (const kind of [[], ["--push"]]) {
+      const { stdout } = await this.#capture(repo, ["remote", "get-url", ...kind, "--all", "origin"]);
+      for (const url of stdout.split("\n")) gitCallAuth(this.#gitAuth, url);
+    }
   }
 
   /** Runs git in `repo`; `remote` is the URL a network call talks to, so it can authenticate. */

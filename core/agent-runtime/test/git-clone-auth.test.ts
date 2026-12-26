@@ -1,6 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/git-clone-auth.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: `gitCloneAuth` tests replace the `resolveGitCloneAuth` ones; imports this package's modules from `../src/` instead of `../../src/`;
-// `gitCallAuth` tests, one of them with the real git, replace the header's.
+// `gitCallAuth` tests, some with the real git, replace the `cloneAuthArgs` ones.
 import { spawnSync } from "node:child_process";
 
 import { describe, expect, it } from "vitest";
@@ -65,6 +65,17 @@ describe("gitCallAuth", () => {
     const call = () => gitCallAuth({ host: "github.com", token: `first${character}second` }, url);
     expect(call).toThrow("can't contain line breaks or null characters");
     expect(call).not.toThrow(/first|second/);
+  });
+
+  it.each(["someone:secret", "someone:", ":secret"])("refuses a URL that has a password of its own (%s), without quoting it", (account) => {
+    const call = () => gitCallAuth(auth, `https://${account}@github.com/leanish/foo.git`);
+    expect(call).toThrow("a URL with its own password can't be used with the token for github.com");
+    expect(call).not.toThrow("secret");
+  });
+
+  it.skipIf(!hasGit)("takes a URL that has only a user", () => {
+    expect(gitCallAuth(auth, "https://someone@github.com/leanish/foo.git")).toEqual(gitCallAuth(auth, url));
+    expect(askGit("github.com\\nusername=someone").stdout).toContain(`password=${TOKEN}\n`);
   });
 
   it.each([

@@ -173,6 +173,23 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     expect(second.report[0]).toMatchObject({ outcome: "fast-forward", toSha: gitOut(src, ["rev-parse", "HEAD"]) });
   });
 
+  it.each([
+    ["its URL", ["remote", "set-url", "origin"]],
+    ["its push URL", ["remote", "set-url", "--push", "origin"]],
+  ])("refuses a clone that has a password in %s, and leaves it as it was", async (_, setUrl) => {
+    const src = makeSourceRepo();
+    const root = makeRoot();
+    const { path, gitDir } = (await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)])).workingCopies[0]!;
+    git(path, ["--git-dir", gitDir!, ...setUrl, "https://someone:secret@github.com/acme/widget.git"]);
+    const config = readFileSync(join(gitDir!, "config"), "utf8");
+
+    const error = await new LocalGitWorkspace({ workspaceRoot: root, gitAuth: { host: "github.com", token: TOKEN } })
+      .sync([project("https://github.com/acme/widget.git")]).then(() => null, (e: unknown) => e as Error);
+
+    expect(error?.message).toBe("a URL with its own password can't be used with the token for github.com");
+    expect(readFileSync(join(gitDir!, "config"), "utf8")).toBe(config);
+  });
+
   // `reads`: whether the call reads the token, as git does only when GitHub answers 401. The recorder does it in git's
   // place, because the repository is local; git-clone-auth.test.ts covers git's own helper.
   it.each([true, false])("keeps the token out of git's arguments and environment in every network call (token read: %s)", async (reads) => {
