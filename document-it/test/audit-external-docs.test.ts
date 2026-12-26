@@ -48,7 +48,7 @@ it("says where the pages come from, when they were read and their commit", async
 it("names the pages by their addresses, except in what it quotes or proposes", async () => {
   const addresses = { "index.txt": "https://widget.example/", "guide/index.txt": "https://widget.example/guide/", "guide/setup.txt": "https://widget.example/guide/setup" };
   const docs = { ...docsWith(addresses, ["https://widget.example/old: HTTP 404"]), pages: Object.entries(addresses).map(([file, address]) => ({ file, address })) };
-  const finding = { type: "wrong", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/index.txt says 1, and guide/index.txt 2", confidence: 1 };
+  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/index.txt says 1, and guide/index.txt 2", confidence: 1 };
   const { result } = await audit(docs, { summary: "Read index.txt.", audited: ["index.txt, except News"], leftOut: ["guide/index.txt: for developers"], findings: [finding] });
   expect(result).toMatchObject({
     summary: "Read https://widget.example/.",
