@@ -204,6 +204,23 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     expect(second.report[0]).toMatchObject({ outcome: "fast-forward", toSha: gitOut(src, ["rev-parse", "HEAD"]) });
   });
 
+  it("reads a branch's head from origin, and doesn't publish on a new branch someone created meanwhile", async () => {
+    const src = makeSourceRepo();
+    const base = gitOut(src, ["rev-parse", "HEAD"]);
+    const ws = new LocalGitWorkspace({ workspaceRoot: makeRoot(), commitIdentity: { name: "Tool", email: "tool@example.com" } });
+    const workingCopy = (await ws.sync([project(src)])).workingCopies[0]!;
+    expect(await ws.remoteHead(workingCopy, "secure-it/x")).toBeNull();
+    const preparation = await ws.prepareBranch(workingCopy, { branch: "secure-it/x", start: "default" });
+    if (preparation.kind !== "prepared") throw new Error("expected a prepared branch");
+    writeFileSync(join(workingCopy.path, "README.md"), "edited\n");
+
+    // Created after the last look, at the base, which a plain push would fast-forward.
+    const beforePush = async () => git(src, ["branch", "secure-it/x", base]);
+    await expect(ws.publishBranch(workingCopy, preparation.prepared, { message: "edit", beforePush })).rejects.toThrow("git push exited with code");
+
+    expect(await ws.remoteHead(workingCopy, "secure-it/x")).toBe(base);
+  });
+
   it("masks the token in git failure error messages", async () => {
     const ws = new LocalGitWorkspace({
       workspaceRoot: makeRoot(),

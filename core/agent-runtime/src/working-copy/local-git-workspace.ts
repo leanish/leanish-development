@@ -228,16 +228,23 @@ export class LocalGitWorkspace implements Workspace {
     await args.beforePush?.(head);
     // The push also stores origin/<branch> locally, which a stale conflicting ref would make fail after the push landed.
     await this.#dropConflictingTrackingRefs(repo, preparation.branch);
-    // A plain push: GitHub refuses anything but a fast-forward or a new branch.
+    // GitHub refuses anything but a fast-forward, and the lease a new branch whose name someone took meanwhile, even at
+    // a commit this push would fast-forward.
     await this.#run(repo, "push", [
       ...cloneAuthArgs(this.#gitAuth, repo.url),
       "push",
       "--no-verify",
       "--quiet",
+      ...(preparation.remoteHeadSha === null ? [`--force-with-lease=refs/heads/${preparation.branch}:`] : []),
       "origin",
       `${head}:refs/heads/${preparation.branch}`,
     ]);
     return { kind: "pushed", sha: head };
+  }
+
+  async remoteHead(workingCopy: WorkingCopy, branch: string): Promise<string | null> {
+    assertBranch(branch);
+    return this.#remoteHead(this.#repoOf(workingCopy), branch);
   }
 
   async deleteRemoteBranch(workingCopy: WorkingCopy, args: DeleteRemoteBranchArgs): Promise<DeleteRemoteBranchResult> {
