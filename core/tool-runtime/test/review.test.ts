@@ -37,6 +37,7 @@ function steps(calls: string[] = [], outcome: "retired" | "rebased" = "rebased")
       await publishUpdate(publication, merge.prepared, pr.number, { title: pr.title, body: pr.body, commitMessage: "merging the default branch" });
       return "rebased";
     },
+    unadaptable: () => undefined,
     async adapt(pr: GitHubPullRequest, prepared, publication, attempt) {
       calls.push(`adapt #${pr.number} attempt ${attempt}`);
       const { pushed } = await publishUpdate(publication, prepared, pr.number, { title: pr.title, body: pr.body, commitMessage: "adapting" }, attempt);
@@ -308,6 +309,18 @@ describe("reviewOpenPullRequests", () => {
     const entries = await reviewOpenPullRequests(context(github, new InMemoryWorkspace(), workingCopy()), steps());
     expect(entries[0]).toMatchObject({ outcome: "left-alone", detail: "its body has no state the tool signed for this PR: someone made or edited it, or the key changed" });
     expect(github.calls.filter((call) => !call.startsWith("listOpenPullRequests"))).toEqual([]);
+  });
+
+  it.each([0, MAX_ADAPTATIONS])("only reports a failed CI it can't adapt to, however many reviews find it (attempts already spent: %i)", async (adaptations) => {
+    const body = marked("Body.", { head: HEAD_SHA, base: BASE_SHA, adaptations });
+    const github = new FakeGitHub(ownPr({ body }));
+    github.checks = RED;
+    const calls: string[] = [];
+    for (let review = 0; review < MAX_ADAPTATIONS + 2; review++) {
+      expect((await reviewOpenPullRequests(context(github), { ...steps(calls), unadaptable: () => "nothing to adapt" }))[0]).toMatchObject({ outcome: "adaptation-unchanged", detail: "nothing to adapt" });
+    }
+    expect(calls).toEqual([]);
+    expect(github.prs.get(7)).toMatchObject({ state: "open", body });
   });
 
   it("counts an adaptation before the agent starts, so failing attempts still run out", async () => {

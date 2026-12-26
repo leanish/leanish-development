@@ -176,7 +176,7 @@ A floor goes only with proof: without it, every advisory it recorded stays absen
 
 **Verification** requires exactly the planned records and declarations to be gone, every other floor and direct version as in base, and `compare` to pass without the removed floors' advisories. It doesn't check a transitive copy that npm simply drops.
 
-**Review** proves it again when the base moves. It closes the PR when base has no security floors left. If some remain but none can be removed, it reports an error and keeps the PR. Failed CI is reported, not adapted: there's no other legitimate edit. Each review that finds it failed still spends one of the PR's two attempts, and the next one closes the PR.
+**Review** proves it again when the base moves. It closes the PR when base has no security floors left. If some remain but none can be removed, it reports an error and keeps the PR. Failed CI is reported, not adapted: there's no other legitimate edit. The PR stays open.
 
 ## What a review does
 
