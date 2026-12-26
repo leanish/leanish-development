@@ -68,8 +68,9 @@ export interface LocalGitWorkspaceOptions {
   readonly gitBin?: string;
   /**
    * GitHub credentials (ADR-0014). When set, git can read the token in each
-   * network call for repos on `gitAuth.host` (`gitCallAuth`). When absent,
-   * clones rely on the remote needing none.
+   * network call for repos on `gitAuth.host` (`gitCallAuth`), unless the
+   * repo's URL has a user and password of its own: git uses those. When
+   * absent, clones rely on the remote needing none.
    */
   readonly gitAuth?: GitCloneAuth;
   /** Author and committer of what `publishBranch` and a `remote-merged` preparation commit. */

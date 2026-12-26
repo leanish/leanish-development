@@ -56,11 +56,14 @@ export function gitCallAuth(auth: GitCloneAuth | undefined, url: string): GitCal
   }
   if (parsed.protocol !== "https:") return undefined;
   if (parsed.hostname !== auth.host) return undefined;
-  // Git also calls the helper to store or erase what it used: only `get` has an answer.
-  const helper = `!f() { test "$1" != get || cat <&${CREDENTIAL_FD}; }; f`;
+  // Git reads the credential by lines: one with more could set other fields, or be quoted in a warning.
+  if (/[\r\n\0]/.test(auth.token)) throw new Error("the git token can't contain line breaks or null characters");
+  // Git also calls the helper to store or erase what it used: only `get` has an answer. Shell builtins alone, because
+  // the caller's PATH may have nothing else.
+  const helper = `!f() { test "$1" = get || return 0; while IFS= read -r line; do printf '%s\\n' "$line"; done <&${CREDENTIAL_FD}; }; f`;
   return {
-    // The empty helper drops any set before it.
-    args: ["-c", "credential.helper=", "-c", `credential.https://${auth.host}.helper=${helper}`],
+    // The empty helper drops the ones already set for this host, and leaves other hosts' alone.
+    args: ["-c", `credential.https://${auth.host}.helper=`, "-c", `credential.https://${auth.host}.helper=${helper}`],
     credential: `username=x-access-token\npassword=${auth.token}\n`,
   };
 }

@@ -181,10 +181,12 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     const dir = mkdtempSync(join(tmpdir(), "lgw-recorder-"));
     tmpDirs.push(dir);
     const log = join(dir, "log");
-    // Records git's arguments and environment, then runs the real git with the GitHub URL led to the local repository.
+    const basic = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
+    // Records git's arguments, and whether its environment has the token, then runs the real git with the GitHub URL led to the local repository.
     const bin = join(dir, "git");
     writeFileSync(bin, `#!/bin/sh
-{ printf 'call %s\\n' "$*"; env; } >> '${log}'
+printf 'call %s\\n' "$*" >> '${log}'
+case "$(env)" in *'${TOKEN}'* | *'${basic}'*) echo 'token in the environment' >> '${log}' ;; esac
 case "$*" in *credential.https://github.com.helper=*) ${reads ? `cat <&3 >> '${dir}/credentials'` : ":"} ;; esac
 exec git -c 'url.${src}.insteadOf=https://github.com/acme/widget.git' "$@"
 `, { mode: 0o755 });
@@ -206,7 +208,8 @@ exec git -c 'url.${src}.insteadOf=https://github.com/acme/widget.git' "$@"
     // clone, prepare's fetch, publish's ls-remote and push, and the deletion.
     expect(authenticated.map((line) => / (clone|fetch|ls-remote|push) /.exec(line)?.[1])).toEqual(["clone", "fetch", "ls-remote", "push", "push"]);
     expect(recorded).not.toContain(TOKEN);
-    expect(recorded).not.toContain(Buffer.from(`x-access-token:${TOKEN}`).toString("base64"));
+    expect(recorded).not.toContain(basic);
+    expect(recorded).not.toContain("token in the environment");
     if (reads) expect(readFileSync(join(dir, "credentials"), "utf8")).toBe(`username=x-access-token\npassword=${TOKEN}\n`.repeat(authenticated.length));
   });
 

@@ -6,8 +6,11 @@
 
 - `git` gets the write token through a credential helper set for each call and only for GitHub's host. It asks for the
   token only when GitHub requires it, so public repositories are read without it.
-- In `@leanish/agent-runtime`, `gitCallAuth` replaces `cloneAuthArgs`, so a project that imports `cloneAuthArgs` has to
-  change that call when it upgrades; none is known to. `LocalGitWorkspace` is used as before.
+- In `@leanish/agent-runtime`, `LocalGitWorkspace` is used as before, but a token with a line break or a null character is
+  refused, and a repository URL with its own user and password is read with those instead of `gitAuth`.
+- In `@leanish/agent-runtime`, `gitCallAuth` replaces `cloneAuthArgs`; no project is known to import it. It returns
+  `undefined` when the URL gets no token. Otherwise, put its `args` before git's command, open a pipe on the child's
+  `CREDENTIAL_FD`, write `credential` to it and close it.
 
 ## 0.12.2 - 2026-12-24
 
