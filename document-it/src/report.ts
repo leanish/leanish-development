@@ -88,8 +88,9 @@ function inert(text: string): string {
   return withoutControls(text).replace(/\s+/g, " ").replace(/(?<!\\)(\\*)(!\[|<(?=[a-z/!]))/gi, "$1$1\\$2");
 }
 
-function fenced(text: string): string {
-  const longestRun = Math.max(2, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
+export function fenced(text: string): string {
+  let longestRun = 2;
+  for (const [run] of text.matchAll(/`+/g)) longestRun = Math.max(longestRun, run.length);
   const fence = "`".repeat(longestRun + 1);
   return `${fence}text\n${withoutControls(text)}\n${fence}`;
 }

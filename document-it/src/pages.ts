@@ -32,17 +32,22 @@ export class PageWriter {
     return [...this.#written];
   }
 
+  get full(): boolean {
+    return this.#written.length === MAX_PAGES;
+  }
+
   get skipped(): ReadonlyArray<SkippedPage> {
     return [...this.#skipped];
   }
 
-  /** `read` is only called when the page's path and size are fine. */
-  async add(page: Page, size: number, read: () => Buffer | Promise<Buffer>): Promise<void> {
-    const reason = this.#written.length === MAX_PAGES
+  /** Whether it wrote the page. `read` is only called when the page's path and size are fine. */
+  async add(page: Page, size: number, read: () => Buffer | Promise<Buffer>): Promise<boolean> {
+    const reason = this.full
       ? `beyond the first ${MAX_PAGES} pages`
       : whyNot(page.file, size) ?? write(await read(), join(this.#directory, page.file));
     if (reason === undefined) this.#written.push(page);
     else this.skip(page.address ?? page.file, reason);
+    return reason === undefined;
   }
 
   skip(page: string, reason: string): void {

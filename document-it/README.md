@@ -44,20 +44,24 @@ It reads files, so it checks a site's sources, not the published site. For docum
 
 For a wiki, or any documentation that isn't in the project's repository. It takes two steps: export the pages to a directory, then audit it.
 
-**1. Export the pages.** For a GitHub wiki, there's a command:
+**1. Export the pages,** with the command for a GitHub wiki or the one for a website:
 
 ```bash
-node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/docs/widget
+node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/docs/widget-wiki
 ```
 
-It uses your own Git access. Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it.
+```bash
+node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widget-site
+```
+
+Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it.
 
 **2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
 ```yaml
 externalDocs:
   - name: widget-docs
-    directory: ~/docs/widget
+    directory: ~/docs/widget-wiki
     covers:
       - ~/dev/widget-server
       - ~/dev/widget-client
@@ -73,6 +77,16 @@ All three fields are required. `covers` lists your local checkouts of the projec
 - **Some files aren't given to the agent:** hidden ones, instructions for coding agents, links, files over 1 MiB or not in UTF-8, and those beyond the first 500. "Not checked" lists them.
 - **It doesn't know if an export is old.** Export again before an audit.
 - **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the pages can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
+
+### What the commands export
+
+- **A wiki:** its latest pages, with your own Git access.
+- **A website:** the page at that address and those it links to at or under it, up to 500. After 5 minutes it starts no more, and "Not checked" says how many links were left. A narrower address costs less and leaves out what you don't need, such as a blog, old versions or translations.
+  - Only public pages over HTTPS. It sends no credentials or cookies, and doesn't connect to private addresses.
+  - It exports the text, not the image files. A page that needs JavaScript to show its text goes to "Not checked", like any other link it can't read, such as a PDF.
+  - It ignores what follows a `?`, doesn't see a page that nothing links to, and doesn't read `robots.txt`.
+
+If your site is built from a project you have, `document-it <directory>` already checks its sources.
 
 ### Export from anywhere else
 
