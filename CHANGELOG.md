@@ -38,6 +38,9 @@
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
   where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
   ordinary PR whose plan doesn't change can keep naming its old issue.
+- `schedule-check` answers `needs-confirmation`, with exit code 2, for a Claude task that matches but whose folder the app
+  doesn't return. It used to answer `already-done`. It says what to check in the app: where the task runs, and that its
+  permission mode doesn't approve edits outside its own folder.
 - When the coding agent's CLI fails, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
