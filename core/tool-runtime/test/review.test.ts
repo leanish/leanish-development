@@ -37,7 +37,6 @@ function steps(calls: string[] = [], outcome: "retired" | "rebased" = "rebased")
       await publishUpdate(publication, merge.prepared, pr.number, { title: pr.title, body: pr.body, commitMessage: "merging the default branch" });
       return "rebased";
     },
-    unadaptable: () => undefined,
     async adapt(pr: GitHubPullRequest, prepared, publication, attempt) {
       calls.push(`adapt #${pr.number} attempt ${attempt}`);
       const { pushed } = await publishUpdate(publication, prepared, pr.number, { title: pr.title, body: pr.body, commitMessage: "adapting" }, attempt);

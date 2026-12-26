@@ -75,10 +75,10 @@ export interface ReviewSteps {
    */
   rebase(pr: GitHubPullRequest, merge: BaseMerge, context: PublicationContext): Promise<"retired" | "rebased" | "deferred">;
   /**
-   * Why the tool can't adapt `pr` to a failed CI; undefined when it can. Such a PR spends no attempt and stays open:
+   * Why the tool can't adapt `pr` to a failed CI; undefined, or absent, when it can. Such a PR spends no attempt and stays open:
    * closing it would only make the next run open the same one, maybe while someone looks into the failure.
    */
-  unadaptable(pr: GitHubPullRequest): string | undefined;
+  unadaptable?(pr: GitHubPullRequest): string | undefined;
   /**
    * CI failed: the agent adapts the change once (`attempt` from 1); whether a change was published, or `deferred` when
    * it couldn't execute at all (the attempt is then given back, so it must mean nothing ran). `failingChecks`
@@ -209,7 +209,7 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     }
     return result("marked-ready", unseen);
   }
-  const unadaptable = steps.unadaptable(pr);
+  const unadaptable = steps.unadaptable?.(pr);
   if (unadaptable !== undefined) return result("adaptation-unchanged", unadaptable);
   if (state.adaptations >= MAX_ADAPTATIONS) {
     await closeAndDelete(
