@@ -261,11 +261,13 @@ describe("task folder", () => {
     expect(await readdir(join(home, "elsewhere"))).toEqual([]);
   });
 
-  it("accepts a folderless Claude readback without needing the task folder, and keeps checking any folder it returns", async () => {
+  it("asks the person about a folderless Claude readback that matches, without needing the task folder, and keeps checking any folder it returns", async () => {
     const spec = await scheduleSpec({ ...options, agent: "claude-code" }, host);
     const file = join(home, "readback.json");
     await writeFile(file, JSON.stringify({ id: spec.taskId, cron: spec.cron, enabled: true, prompt: spec.prompt }));
-    expect(await scheduleCheck({ ...options, agent: "claude-code", taskFile: file }, host)).toMatchObject({ status: "already-done" });
+    expect(await scheduleCheck({ ...options, agent: "claude-code", taskFile: file }, host)).toMatchObject({ status: "needs-confirmation", message: expect.stringContaining("permission mode") });
+    await writeFile(file, JSON.stringify({ id: spec.taskId, cron: spec.cron, enabled: false, prompt: spec.prompt }));
+    expect(await scheduleCheck({ ...options, agent: "claude-code", taskFile: file }, host)).toMatchObject({ status: "blocked", data: { differences: ["enabled"] } });
     expect(await readdir(join(home, ".local/share/leanish"))).not.toContain("tasks");
     await writeFile(file, JSON.stringify({ id: spec.taskId, cron: spec.cron, enabled: true, prompt: spec.prompt, folder: spec.folder }));
     expect(await scheduleCheck({ ...options, agent: "claude-code", taskFile: file }, host)).toMatchObject({ status: "blocked", data: { differences: ["folder"] } });

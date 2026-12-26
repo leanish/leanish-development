@@ -106,9 +106,10 @@ their separate JSONL outcome/summary contract.
    Reconcile differences through the app. When the app returns no readback,
    `schedule-check` blocks: ask the person to check the task in the app (name,
    prompt, schedule, folder, enabled) and report the readback as unverified. A match proves task fields only.
-   For Claude, whose scheduling tool stores no folder, also check that the task
-   doesn't run in a folder holding the release or installation state, nor in a
-   permission mode that approves edits elsewhere; otherwise report that boundary unverified. If unattended command
+   For Claude, whose scheduling tool stores no folder, a match is
+   `needs-confirmation`: ask the person to check that the task doesn't run in a
+   folder holding the release or installation state, nor in a permission mode that
+   approves edits elsewhere. Until they confirm it, report that boundary unverified. If unattended command
    permission, waiting for the command (Claude's completion notification, Codex's
    session continuation) or output reading are unavailable,
    report that the app cannot run this task unattended here; leave it pending.
