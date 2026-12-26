@@ -187,7 +187,7 @@ One package can have several floors in a file if their configurations don't over
 
 ## Release age, source and identity (npm)
 
-Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile. **An npm copy bundled inside another package isn't checked on its own,** unless the lockfile gives it a registry URL: only the package that ships it is.
+Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile. For npm, separate age and publisher checks apply to new or changed entries with their own tarball URL on an allowed registry. **Bundled copies** normally lack that URL and are checked for advisories.
 
 **Release age.** It must have been published at least `releaseAgeDays` ago, 7 by default, unless it is:
 
