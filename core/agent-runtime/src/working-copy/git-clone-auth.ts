@@ -44,7 +44,7 @@ export const CREDENTIAL_FD = 3;
  *
  * A credential helper, set for this call and this host only, reads the token from a pipe: it must not be in git's
  * arguments, its environment or the clone's `.git/config`. Git asks for it once the host answers 401, so a public
- * repository is read without it.
+ * repository is read without it. The caller must hide `~/.netrc` from git, which would use an account there first.
  */
 export function gitCallAuth(auth: GitCloneAuth | undefined, url: string): GitCallAuth | undefined {
   if (auth === undefined) return undefined;

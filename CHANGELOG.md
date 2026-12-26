@@ -10,7 +10,8 @@
   refused, and a repository URL with its own user and password is read with those instead of `gitAuth`.
 - In `@leanish/agent-runtime`, `gitCallAuth` replaces `cloneAuthArgs`; no project is known to import it. It returns
   `undefined` when the URL gets no token. Otherwise, put its `args` before git's command, open a pipe on the child's
-  `CREDENTIAL_FD`, write `credential` to it and close it.
+  `CREDENTIAL_FD`, write `credential` to it and close it. Handle the pipe's errors, since git can end without reading it,
+  and run git with `HOME=/dev/null`, so an account in `~/.netrc` isn't used instead of the token.
 
 ## 0.12.2 - 2026-12-24
 

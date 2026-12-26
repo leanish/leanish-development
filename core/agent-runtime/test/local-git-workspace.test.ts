@@ -182,10 +182,10 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     tmpDirs.push(dir);
     const log = join(dir, "log");
     const basic = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
-    // Records git's arguments, and whether its environment has the token, then runs the real git with the GitHub URL led to the local repository.
+    // Records git's home and arguments, and whether its environment has the token, then runs the real git with the GitHub URL led to the local repository.
     const bin = join(dir, "git");
     writeFileSync(bin, `#!/bin/sh
-printf 'call %s\\n' "$*" >> '${log}'
+printf 'home %s\\ncall %s\\n' "$HOME" "$*" >> '${log}'
 case "$(env)" in *'${TOKEN}'* | *'${basic}'*) echo 'token in the environment' >> '${log}' ;; esac
 case "$*" in *credential.https://github.com.helper=*) ${reads ? `cat <&3 >> '${dir}/credentials'` : ":"} ;; esac
 exec git -c 'url.${src}.insteadOf=https://github.com/acme/widget.git' "$@"
@@ -210,6 +210,10 @@ exec git -c 'url.${src}.insteadOf=https://github.com/acme/widget.git' "$@"
     expect(recorded).not.toContain(TOKEN);
     expect(recorded).not.toContain(basic);
     expect(recorded).not.toContain("token in the environment");
+    // An account in ~/.netrc would go before the token.
+    const homes = recorded.split("home ").slice(1).map((entry) => ({ home: entry.split("\n")[0], authenticates: entry.includes("credential.https://github.com.helper=") }));
+    expect(new Set(homes.filter((call) => call.authenticates).map((call) => call.home))).toEqual(new Set(["/dev/null"]));
+    expect(new Set(homes.filter((call) => !call.authenticates).map((call) => call.home))).toEqual(new Set([process.env["HOME"]]));
     if (reads) expect(readFileSync(join(dir, "credentials"), "utf8")).toBe(`username=x-access-token\npassword=${TOKEN}\n`.repeat(authenticated.length));
   });
 

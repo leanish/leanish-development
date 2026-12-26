@@ -41,8 +41,8 @@ const BRANCH_PATTERN = /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/;
  * Local-mode workspace backed by the `git` CLI. Assumes:
  *   - `git` is on PATH;
  *   - clone URLs the host can reach without extra credentials — unless
- *     `gitAuth` is supplied, in which case the matching-host clones carry a
- *     token (ADR-0014);
+ *     `gitAuth` is supplied, in which case git can ask for its token in every
+ *     network call to that host (ADR-0014);
  *   - we may force-reset when the local copy has diverged from the remote
  *     tracked branch (phase-1 default; agents that care about local edits
  *     should bring their own workspace) — and a re-sync always leaves the copy
@@ -457,7 +457,8 @@ export class LocalGitWorkspace implements Workspace {
     const auth = remote === undefined ? undefined : gitCallAuth(this.#gitAuth, remote);
     const child = spawn(this.#git, [...TRUSTED_CONFIG_ARGS, ...(auth?.args ?? []), ...args], {
       cwd,
-      env: trustedGitEnv(),
+      // Without a home, because git's HTTP library would use an account in ~/.netrc before asking for the token.
+      env: auth === undefined ? trustedGitEnv() : { ...trustedGitEnv(), HOME: "/dev/null" },
       stdio: auth === undefined ? [...stdio] : [...stdio, "pipe"],
     });
     if (auth === undefined) return child;
