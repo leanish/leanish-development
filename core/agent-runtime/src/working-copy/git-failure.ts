@@ -38,7 +38,7 @@ export class StderrTail {
 
 /**
  * Mask what can carry a credential in git output or arguments: the tool's own
- * token (raw, and as the Basic header value the clone auth sends), any
+ * token (raw, and as the Basic header value git makes of it), any
  * `Authorization:` header value through the end of its line, and the userinfo
  * of an http(s) URL.
  */

@@ -66,7 +66,7 @@ It reads the archive in memory and keeps only the package manifests: nothing is 
 
 | Secret, in the macOS Keychain | Who gets it |
 | --- | --- |
-| Write PAT | Only the tool's own process. It never goes into an environment variable |
+| Write PAT | The tool's own process, and `git` when GitHub asks it to authenticate, through a pipe. It's never in a command's arguments, an environment variable or the clone's Git configuration |
 | Read-only PAT | The coding agent, as `GH_TOKEN` |
 | Signing key | Only the tool's own process, and only with signed records |
 
