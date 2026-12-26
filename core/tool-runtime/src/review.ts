@@ -12,7 +12,8 @@
  *   3. CI pending → nothing; green → ready for review; no checks → report;
  *   4. CI failed → `steps.adapt` (the agent), at most `MAX_ADAPTATIONS` times
  *      per PR, each attempt counted in its body before the agent starts (a
- *      failed attempt counts too); after that, close it with a comment.
+ *      failed attempt counts too); after that, close it with a comment. A PR
+ *      with nothing to adapt (`steps.unadaptable`) is only reported.
  *
  * A tool may keep a PR a draft through its disposition, until the display time it supplies. A person who marked
  * that PR ready owns it: the tick leaves it alone. The tool also reports any graduation it completed there, before
@@ -73,6 +74,11 @@ export interface ReviewSteps {
    * when it did neither for now.
    */
   rebase(pr: GitHubPullRequest, merge: BaseMerge, context: PublicationContext): Promise<"retired" | "rebased" | "deferred">;
+  /**
+   * Why the tool can't adapt `pr` to a failed CI; undefined, or absent, when it can. Such a PR spends no attempt and stays open:
+   * closing it would only make the next run open the same one, maybe while someone looks into the failure.
+   */
+  unadaptable?(pr: GitHubPullRequest): string | undefined;
   /**
    * CI failed: the agent adapts the change once (`attempt` from 1); whether a change was published, or `deferred` when
    * it couldn't execute at all (the attempt is then given back, so it must mean nothing ran). `failingChecks`
@@ -203,6 +209,8 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     }
     return result("marked-ready", unseen);
   }
+  const unadaptable = steps.unadaptable?.(pr);
+  if (unadaptable !== undefined) return result("adaptation-unchanged", unadaptable);
   if (state.adaptations >= MAX_ADAPTATIONS) {
     await closeAndDelete(
       publication,

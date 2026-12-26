@@ -45,6 +45,8 @@
 
 ### Fixed
 
+- A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
+  review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
   its floor. When every parent's range allowed the fixed version, it tried to change only the lockfile, npm put the old
   version back, and the fix failed with "did not land exactly at".
