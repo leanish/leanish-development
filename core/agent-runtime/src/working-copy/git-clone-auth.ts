@@ -1,5 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/src/working-copy/git-clone-auth.ts at c6282df; see PROVENANCE.md.
-// Local changes: `gitCloneAuth(token, host)` replaces `resolveGitCloneAuth(needs, env)`; the tool passes its token.
+// Local changes: `gitCloneAuth(token, host)` replaces `resolveGitCloneAuth(needs, env)`; the tool passes its token;
+// `gitCallAuth` gives git the token through a pipe instead of its arguments.
 /**
  * Clone-time GitHub credential plumbing.
  *
@@ -28,30 +29,38 @@ export function gitCloneAuth(token: string, host = "github.com"): GitCloneAuth {
   return { host, token };
 }
 
+/** What makes one git call authenticate: its extra arguments, and what the caller must write on `CREDENTIAL_FD`. */
+export interface GitCallAuth {
+  readonly args: ReadonlyArray<string>;
+  readonly credential: string;
+}
+
+/** The file descriptor on which git's credential helper reads the token. */
+export const CREDENTIAL_FD = 3;
+
 /**
- * Build the one-shot git args that attach `auth` to a network call against
- * `url`. Returns `[]` (no token attached) unless `url` is an `https:` URL whose
- * host matches `auth.host` — so the PAT is never broadcast to a different host,
- * an SSH URL, or a malformed value.
+ * How to authenticate one network call against `url`; `undefined` (no token) unless `url` is an `https:` URL on
+ * `auth.host`, so the token never goes to another host, an SSH URL or a malformed value.
  *
- * The token rides a per-invocation `-c http.extraheader=...` rather than the
- * remote URL or a persisted `git config`, so it never lands in the clone's
- * `.git/config` where the (credential-scrubbed) coding-agent subprocess could
- * read it. The config key is **URL-scoped to the host** (`http.https://<host>/`)
- * rather than the global `http.extraheader`, so git only ever sends the header
- * to that host — a redirect target or a drifted `origin` on another host gets
- * nothing.
+ * A credential helper, set for this call and this host only, reads the token from a pipe: it must not be in git's
+ * arguments, its environment or the clone's `.git/config`. Git asks for it once the host answers 401, so a public
+ * repository is read without it.
  */
-export function cloneAuthArgs(auth: GitCloneAuth | undefined, url: string): string[] {
-  if (auth === undefined) return [];
+export function gitCallAuth(auth: GitCloneAuth | undefined, url: string): GitCallAuth | undefined {
+  if (auth === undefined) return undefined;
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return [];
+    return undefined;
   }
-  if (parsed.protocol !== "https:") return [];
-  if (parsed.hostname !== auth.host) return [];
-  const basic = Buffer.from(`x-access-token:${auth.token}`).toString("base64");
-  return ["-c", `http.https://${auth.host}/.extraheader=Authorization: Basic ${basic}`];
+  if (parsed.protocol !== "https:") return undefined;
+  if (parsed.hostname !== auth.host) return undefined;
+  // Git also calls the helper to store or erase what it used: only `get` has an answer.
+  const helper = `!f() { test "$1" != get || cat <&${CREDENTIAL_FD}; }; f`;
+  return {
+    // The empty helper drops any set before it.
+    args: ["-c", "credential.helper=", "-c", `credential.https://${auth.host}.helper=${helper}`],
+    credential: `username=x-access-token\npassword=${auth.token}\n`,
+  };
 }

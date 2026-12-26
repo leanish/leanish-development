@@ -81,7 +81,7 @@ publishing one can't turn a repository's default branch or its unrelated PRs red
 Both tools are in this tree: [`secure-it`](../secure-it) and [`bump-it`](../bump-it), using [`core/tool-runtime`](../core/tool-runtime).
 
 - **Two GitHub tokens per tool**, both personal access tokens for now (PAT mode will remain an alternative when the planned GitHub App mode lands):
-  - one that writes (branches, PRs, comments), only for the tool's own process;
+  - one that writes (branches, PRs, comments), only for the tool's own process, and for `git` when GitHub asks it to authenticate, through a pipe. It's never in a command's arguments, an environment variable or the clone's Git configuration;
   - one read-only, which the coding agent gets as `GH_TOKEN`.
 
   The tool refuses two Keychain items holding the same token. A third item, the signing key below, holds no token, and

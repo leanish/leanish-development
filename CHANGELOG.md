@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.3 - 2026-12-26
+
+### Changed
+
+- `git` gets the write token through a credential helper set for each call and only for GitHub's host. It asks for the
+  token only when GitHub requires it, so public repositories are read without it.
+- In `@leanish/agent-runtime`, `gitCallAuth` replaces `cloneAuthArgs`, so a project that imports `cloneAuthArgs` has to
+  change that call when it upgrades; none is known to. `LocalGitWorkspace` is used as before.
+
 ## 0.12.2 - 2026-12-24
 
 ### Added

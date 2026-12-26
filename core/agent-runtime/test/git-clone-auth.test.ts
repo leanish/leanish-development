@@ -1,14 +1,14 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/git-clone-auth.test.ts at c6282df; see PROVENANCE.md.
-// Local changes: `gitCloneAuth` tests replace the `resolveGitCloneAuth` ones; imports this package's modules from `../src/` instead of `../../src/`.
+// Local changes: `gitCloneAuth` tests replace the `resolveGitCloneAuth` ones; imports this package's modules from `../src/` instead of `../../src/`;
+// `gitCallAuth` tests, one of them with the real git, replace the header's.
+import { spawnSync } from "node:child_process";
+
 import { describe, expect, it } from "vitest";
 
-import { cloneAuthArgs, gitCloneAuth } from "../src/working-copy/git-clone-auth.ts";
+import { CREDENTIAL_FD, gitCallAuth, gitCloneAuth } from "../src/working-copy/git-clone-auth.ts";
 
 const TOKEN = "ghp_test_token_123";
-// URL-scoped to the host (not a global http.extraheader), so git only sends it
-// to https://<host>/… — see cloneAuthArgs.
-const scopedHeaderFor = (host: string, token: string): string =>
-  `http.https://${host}/.extraheader=Authorization: Basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}`;
+const hasGit = spawnSync("git", ["--version"]).status === 0;
 
 describe("gitCloneAuth", () => {
   it("is github.com unless the config names another host", () => {
@@ -22,33 +22,44 @@ describe("gitCloneAuth", () => {
   });
 });
 
-describe("cloneAuthArgs", () => {
+describe("gitCallAuth", () => {
   const auth = { host: "github.com", token: TOKEN } as const;
+  const url = "https://github.com/leanish/foo.git";
 
-  it("returns no args when auth is undefined", () => {
-    expect(cloneAuthArgs(undefined, "https://github.com/leanish/foo.git")).toEqual([]);
+  /** What git gets for `host` when it asks its credential helpers, with the pipe where the workspace puts it. */
+  function askGit(host: string): { readonly status: number | null; readonly stdout: string } {
+    const { args, credential } = gitCallAuth(auth, url)!;
+    const { status, stdout } = spawnSync("/bin/sh", ["-c", `printf '%s' "$CREDENTIAL" | { exec ${CREDENTIAL_FD}<&0; printf 'protocol=https\\nhost=${host}\\n\\n' | git "$@" credential fill; }`, "sh", ...args], {
+      encoding: "utf8",
+      env: { PATH: process.env["PATH"], CREDENTIAL: credential, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" },
+    });
+    return { status, stdout };
+  }
+
+  it("keeps the token out of the arguments", () => {
+    const { args, credential } = gitCallAuth(auth, url)!;
+    expect(credential).toBe(`username=x-access-token\npassword=${TOKEN}\n`);
+    expect(args.join(" ")).not.toContain(TOKEN);
+    expect(args.join(" ")).not.toContain(Buffer.from(`x-access-token:${TOKEN}`).toString("base64"));
   });
 
-  it("injects a one-shot, host-scoped extraheader for an https url on the matching host", () => {
-    expect(cloneAuthArgs(auth, "https://github.com/leanish/foo.git")).toEqual([
-      "-c",
-      scopedHeaderFor("github.com", TOKEN),
-    ]);
+  it.skipIf(!hasGit)("makes git read the token from the pipe, for its host only", () => {
+    expect(askGit("github.com")).toMatchObject({ status: 0, stdout: expect.stringContaining(`username=x-access-token\npassword=${TOKEN}\n`) });
+    const other = askGit("gitlab.com");
+    expect(other.status).not.toBe(0);
+    expect(other.stdout).not.toContain(TOKEN);
   });
 
-  it("does not attach the token to a different host", () => {
-    expect(cloneAuthArgs(auth, "https://gitlab.com/leanish/foo.git")).toEqual([]);
+  it.each([
+    ["another host", "https://gitlab.com/leanish/foo.git"],
+    ["a non-https (ssh) url", "git@github.com:leanish/foo.git"],
+    ["plain http", "http://github.com/leanish/foo.git"],
+    ["a malformed url", "not a url"],
+  ])("does nothing for %s", (_, other) => {
+    expect(gitCallAuth(auth, other)).toBeUndefined();
   });
 
-  it("does not attach the token to a non-https (ssh) url", () => {
-    expect(cloneAuthArgs(auth, "git@github.com:leanish/foo.git")).toEqual([]);
-  });
-
-  it("does not attach the token over plain http", () => {
-    expect(cloneAuthArgs(auth, "http://github.com/leanish/foo.git")).toEqual([]);
-  });
-
-  it("returns no args for a malformed url", () => {
-    expect(cloneAuthArgs(auth, "not a url")).toEqual([]);
+  it("does nothing without a token", () => {
+    expect(gitCallAuth(undefined, url)).toBeUndefined();
   });
 });
