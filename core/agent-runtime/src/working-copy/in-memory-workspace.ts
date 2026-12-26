@@ -51,7 +51,7 @@ import type { Workspace } from "./workspace.ts";
  * `remote-merging` preparation of that branch conflict, `setPublishUnchanged()` the next publication report
  * `unchanged`. `deleteRemoteBranch` records `deletions` and deletes, unless
  * `setDeleteMoved(branch, found)` made the next deletion of that branch find
- * another head.
+ * another head. `remoteHead` answers what `setRemoteHead` gave the branch, or `null`.
  *
  * Per-test overrides are queued via `setExpectedOutcome`; the next `sync()`
  * for that project consumes the queue entry and reverts to the default
@@ -116,6 +116,10 @@ export class InMemoryWorkspace implements Workspace {
     await args.beforePush?.(sha);
     this.pushes.push({ projectId: workingCopy.projectId, branch: prepared.branch, sha });
     return { kind: "pushed", sha };
+  }
+
+  async remoteHead(_workingCopy: WorkingCopy, branch: string): Promise<string | null> {
+    return this.#remoteHeads.get(branch) ?? null;
   }
 
   async deleteRemoteBranch(workingCopy: WorkingCopy, args: DeleteRemoteBranchArgs): Promise<DeleteRemoteBranchResult> {

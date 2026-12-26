@@ -20,8 +20,7 @@ import type { RecordTrust } from "./record-signature.ts";
  * the tool's, open, and at the head the run was prepared from. GitHub can't
  * condition closing a PR or marking it ready on its head, so a push landing
  * between that re-read and the write still gets through; deleting a branch is
- * conditioned on its head (`Workspace.deleteRemoteBranch`), except a leftover
- * without an open PR (`clearLeftoverBranch`).
+ * conditioned on its head (`Workspace.deleteRemoteBranch`).
  */
 export interface PublicationContext {
   readonly rules: OwnPullRequests;
@@ -100,8 +99,7 @@ export interface PullRequestContent {
 /**
  * The tool's open PRs in the repository, oldest first. `occupied`, when given, gets the branch of every open PR from the
  * repository itself, the tool's or not: a PR someone else opened from a branch the tool would name keeps that branch
- * taken, so a run picks a suffixed one instead of meeting it (`clearLeftoverBranch` refuses an open PR's branch). A
- * fork's branch takes no name here.
+ * taken, so a run picks a suffixed one. A fork's branch takes no name here.
  */
 export async function ownOpenPullRequests(
   github: GitHubClient,
@@ -116,24 +114,6 @@ export async function ownOpenPullRequests(
     if (pr.headRepo?.toLowerCase() === repo.toLowerCase()) occupied?.add(pr.headRef);
   }
   return open.filter((pr) => isOwnPullRequest(rules, pr, repo, base, login)).sort((a, b) => a.number - b.number);
-}
-
-/**
- * Make room for a new branch: a remote branch of that name with no open PR is
- * a leftover and goes (its commits must not ride along); one with an open PR
- * stops the run.
- */
-export async function clearLeftoverBranch(github: GitHubClient, rules: OwnPullRequests, repo: string, branch: string): Promise<void> {
-  const open = (await github.findPullRequests({ repo, branch })).filter((pr) => pr.state === "open");
-  if (open.length > 0) {
-    throw new Error(`${rules.tool}: ${repo} branch ${branch} already has an open PR (#${open[0]!.number})`);
-  }
-  try {
-    await github.deleteBranch({ repo, branch });
-  } catch (err) {
-    // 422: no such ref — nothing left over.
-    if (!(err instanceof GitHubApiError) || err.status !== 422) throw err;
-  }
 }
 
 /** Commit and push the agent's edits on a new branch and open a draft PR; `undefined` when there was nothing to publish. */

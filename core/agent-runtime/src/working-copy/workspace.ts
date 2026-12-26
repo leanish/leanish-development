@@ -32,5 +32,7 @@ export interface Workspace {
   sync(projects: ReadonlyArray<Project>): Promise<SyncResult>;
   prepareBranch(workingCopy: WorkingCopy, args: PrepareBranchArgs): Promise<PrepareBranchResult>;
   publishBranch(workingCopy: WorkingCopy, prepared: PreparedBranch, args: PublishBranchArgs): Promise<PublishBranchResult>;
+  /** The branch's head on origin, read now; `null` when it has none. */
+  remoteHead(workingCopy: WorkingCopy, branch: string): Promise<string | null>;
   deleteRemoteBranch(workingCopy: WorkingCopy, args: DeleteRemoteBranchArgs): Promise<DeleteRemoteBranchResult>;
 }
