@@ -1,13 +1,17 @@
-/** `document-it [directory]`: audits the documentation for a project's users against its code, in a git checkout, read-only, and prints the report. */
+/**
+ * Audits the documentation for a project's users against its code, read-only, and prints the report. `document-it [directory]`
+ * audits the documentation in a git checkout; `document-it --external <name>`, an export of pages published elsewhere, against every checkout they cover.
+ */
 import { execFile } from "node:child_process";
+import { readFile, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
 import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
-import { startRunReport } from "@leanish/agent-runtime/report/run-report";
+import { type StartedRunReport, startRunReport } from "@leanish/agent-runtime/report/run-report";
 import { ClaudeCodeRunner } from "@leanish/agent-runtime/skill/claude-code-runner";
 import { runSkill } from "@leanish/agent-runtime/skill/run-skill";
 import type { CodingAgentRunner } from "@leanish/agent-runtime/skill/runner";
@@ -15,9 +19,13 @@ import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
-import { type Audit, markdownReport } from "./report.ts";
+import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
+import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
+import type { Page } from "./pages.ts";
+import { projectNames } from "./projects.ts";
+import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
 
-export const USAGE = "usage: document-it [directory] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
+export const USAGE = "usage: document-it [directory | --external <name> [--config <agent.yaml>]] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 
 const SKILLS_DIR = fileURLToPath(new URL("../skills", import.meta.url));
 // Claude Code's own default can be Haiku, which found nothing useful in the trials.
@@ -33,7 +41,7 @@ export interface Machine {
 }
 
 interface Options {
-  readonly directory: string;
+  readonly target: { readonly directory: string } | { readonly external: string; readonly config: string };
   readonly json: boolean;
   readonly readDeny: ReadonlyArray<string>;
   readonly model: string;
@@ -56,37 +64,111 @@ export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<M
     return fail(64, err);
   }
 
-  report.identified({ tool: "document-it", directory: options.directory });
+  const { target } = options;
+  report.identified({ tool: "document-it", ...target });
   try {
-    const workingCopy = await checkoutAt(options.directory);
-    const agent = runner(options.readDeny);
-    const audit = await runSkill<object, Audit>(
-      {
-        entrypoints: ["verify-docs"],
-        supportSkills: [],
-        skillLoader: new SkillLoader({ skillsDirs: [SKILLS_DIR] }),
-        runnerFor: () => agent,
-        validator: new SchemaValidator(),
-        logger: new ConsoleLogger({ minLevel: "warn", stream: stderr }),
-        usageRecorder: report.usageRecorder,
-      },
-      {
-        entrypoint: "verify-docs",
-        input: {},
-        workingCopies: [workingCopy],
-        codingAgent: agent.codingAgent,
-        access: "read-only",
-        model: options.model,
-        ...(options.effort !== undefined ? { effort: options.effort } : {}),
-      },
-    );
-    if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
-    await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(workingCopy.projectId, audit));
+    const run = { ...options, agent: runner(options.readDeny), report, stderr };
+    const { name, audit } = "external" in target ? await auditExternal(target, run) : await auditDirectory(target.directory, run);
+    await write(stdout, options.json ? `${JSON.stringify(audit, null, 2)}\n` : markdownReport(name, audit));
     await report.end({ status: "ok", exitCode: 0, result: { findings: audit.findings.length } });
     return 0;
   } catch (err) {
     return fail(1, err);
   }
+}
+
+interface AuditRun extends Pick<Options, "readDeny" | "model" | "effort"> {
+  readonly agent: CodingAgentRunner;
+  readonly report: Pick<StartedRunReport, "usageRecorder">;
+  readonly stderr: NodeJS.WritableStream;
+}
+
+async function auditDirectory(directory: string, run: AuditRun): Promise<{ name: string; audit: Audit }> {
+  const workingCopy = await checkoutAt(directory);
+  return { name: workingCopy.projectId, audit: await runAudit([workingCopy], {}, run) };
+}
+
+async function auditExternal({ external, config }: { external: string; config: string }, run: AuditRun): Promise<{ name: string; audit: ExternalAudit }> {
+  const { directory, covers } = await sourceNamed(external, config);
+  // By their real paths, so that a link can't list a checkout twice.
+  const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
+  projectNames(projects.map(({ path }) => path));
+  return { name: external, audit: await withExternalDocs(external, directory, run.readDeny, (docs) => auditExternalDocs(docs, projects, run)) };
+}
+
+async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
+  const sources = parseExternalDocs(await readFile(config, "utf8"), config);
+  const source = sources.find((entry) => entry.name === name);
+  if (source === undefined) throw new Error(`${config} has no externalDocs called '${name}'; it has ${sources.map((entry) => `'${entry.name}'`).join(", ")}`);
+  return source;
+}
+
+/** Audits the documentation in the first directory; the agent can read the others too. */
+async function runAudit(workingCopies: readonly [WorkingCopy, ...WorkingCopy[]], input: object, run: AuditRun): Promise<Audit> {
+  const { agent } = run;
+  const audit = await runSkill<object, Audit>(
+    {
+      entrypoints: ["verify-docs"],
+      supportSkills: [],
+      skillLoader: new SkillLoader({ skillsDirs: [SKILLS_DIR] }),
+      runnerFor: () => agent,
+      validator: new SchemaValidator(),
+      logger: new ConsoleLogger({ minLevel: "warn", stream: run.stderr }),
+      usageRecorder: run.report.usageRecorder,
+    },
+    {
+      entrypoint: "verify-docs",
+      input,
+      workingCopies,
+      codingAgent: agent.codingAgent,
+      access: "read-only",
+      model: run.model,
+      ...(run.effort !== undefined ? { effort: run.effort } : {}),
+    },
+  );
+  if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
+  return audit;
+}
+
+/** Audits pages published outside the repositories against the `projects` they describe. */
+export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyArray<WorkingCopy>, run: AuditRun): Promise<ExternalAudit> {
+  const names = projectNames(projects.map(({ path }) => path));
+  const input = { projects: projects.map(({ path }, i) => ({ name: names[i], directory: path })) };
+  // The pages first: they are what's audited, and no project comes before another.
+  const audit = await runAudit([docs.workingCopy, ...projects], input, run);
+  const paths = docs.pages.map(({ file }) => file);
+  const complete = { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
+  return {
+    ...withAddresses(complete, docs.pages),
+    docs: { name: docs.name, ...docs.origin },
+    projects: projects.map(({ branch, headSha }, i) => ({ name: names[i]!, branch, commit: headSha })),
+  };
+}
+
+/** The audit with each page that has an address named by it instead of by its path, except in what it quotes or proposes. */
+function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
+  const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
+  if (addresses.size === 0) return audit;
+  // Also those without an address: one path can start with another.
+  const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
+  // Not a path that only starts or ends like a page's, such as a project's file.
+  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})(?![\\w/-]|\\.\\w)`, "g");
+  const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
+  return {
+    ...audit,
+    summary: located(audit.summary),
+    audited: audit.audited.map(located),
+    notChecked: audit.notChecked.map(located),
+    leftOut: audit.leftOut.map(located),
+    findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location), evidence: located(finding.evidence) })),
+  };
+}
+
+/** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
+function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
+  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page))));
+  return pages.filter((page) => !mentioned.has(page));
 }
 
 function parseOptions(argv: ReadonlyArray<string>): Options {
@@ -96,17 +178,22 @@ function parseOptions(argv: ReadonlyArray<string>): Options {
       json: { type: "boolean", default: false },
       model: { type: "string", default: DEFAULT_MODEL },
       effort: { type: "string" },
+      external: { type: "string" },
+      config: { type: "string" },
       "read-deny": { type: "string", multiple: true, default: [] },
     },
     allowPositionals: true,
   });
-  if (positionals.length > 1) throw new Error(USAGE);
+  const { external, config, "read-deny": readDeny } = values;
+  if (positionals.length > (external === undefined ? 1 : 0) || (config !== undefined && external === undefined)) throw new Error(USAGE);
   const directory = resolve(positionals[0] ?? ".");
+  // With several checkouts, a relative path wouldn't say which one it's in.
+  if (external !== undefined && !readDeny.every((path) => isAbsolute(path))) throw new Error("with --external, --read-deny takes absolute paths");
   return {
-    directory,
+    target: external === undefined ? { directory } : { external, config: resolve(config ?? defaultConfigPath()) },
     json: values.json,
     model: values.model,
-    readDeny: values["read-deny"].map((path) => resolve(directory, path)),
+    readDeny: readDeny.map((path) => resolve(directory, path)),
     ...(values.effort !== undefined ? { effort: values.effort } : {}),
   };
 }

@@ -2,11 +2,17 @@ import { expect, it } from "vitest";
 
 import { type Audit, type Finding, markdownReport } from "../src/report.ts";
 
-const finding = (location: string, confidence: number): Finding => ({ type: "wrong", location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
+const finding = (location: string, confidence: number, impact: Finding["impact"] = "misleads"): Finding => ({ type: "wrong", impact, location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
 const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], ...parts });
 
-it("lists the surest findings first", () => {
-  expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5), finding("README.md", 1)] }))).toBe(
+it("lists first the findings that affect a reader most, and among those the surest", () => {
+  const findings = [finding("a.md", 1, "detail"), finding("b.md", 0.5), finding("c.md", 0.6, "breaks"), finding("d.md", 0.9), finding("e.md", 0.7, "breaks"), finding("f.md", 0.4, "unsafe")];
+  const headings = markdownReport("widget", audit({ findings })).match(/^## .+/gm);
+  expect(headings).toEqual(["## 1. f.md", "## 2. e.md", "## 3. c.md", "## 4. d.md", "## 5. b.md", "## 6. a.md"]);
+});
+
+it("shows each finding with its effect, what it proposes and the evidence", () => {
+  expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5, "detail"), finding("README.md", 1, "breaks")] }))).toBe(
     `# Documentation audit: widget
 
 Read it all.
@@ -19,7 +25,7 @@ Read it all.
 
 ## 1. README.md
 
-**wrong**, 100% sure
+**breaks** (wrong, 100% sure)
 
 **Now:**
 
@@ -37,7 +43,7 @@ New.
 
 ## 2. docs/a.md
 
-**wrong**, 50% sure
+**detail** (wrong, 50% sure)
 
 **Now:**
 
@@ -74,8 +80,8 @@ it("says no drift was found only when something was checked", () => {
 });
 
 it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {
-  const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x>";
+  const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x> \\<b> \\\\![y](z)";
   const report = markdownReport("widget", audit({ summary: hostile, findings: [{ ...finding("README.md", 1), correction: "```\n## Fake\n```" }] }));
-  expect(report).toContain("a[2J ## Fake \\![x](https://example.com/?s=1) \\<img src=x>\n");
+  expect(report).toContain("a[2J ## Fake \\![x](https://example.com/?s=1) \\<img src=x> \\\\\\<b> \\\\\\\\\\![y](z)\n");
   expect(report).toContain("````text\n```\n## Fake\n```\n````");
 });

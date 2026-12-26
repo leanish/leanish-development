@@ -254,6 +254,8 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
             DISABLE_AUTOUPDATER: "1",
             // The global env override takes precedence over modelSettings in CLI 2.1.312.
             CLAUDE_CODE_AUTO_COMPACT_WINDOW: undefined,
+            // Set, it loads the instructions of every `--add-dir` directory; claudeMdExcludes doesn't cover its rules.
+            CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: undefined,
             BASH_DEFAULT_TIMEOUT_MS: String(Math.floor(this.#timeoutMs * 12 / 14)),
             BASH_MAX_TIMEOUT_MS: String(Math.floor(this.#timeoutMs * 12 / 14)),
             CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
