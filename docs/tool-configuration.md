@@ -88,7 +88,7 @@ The gate judges a PR by the policy that the PR itself has. The tools read it fro
 
 ## Optional price table
 
-`modelPrices` names a JSON file with one entry per **model id as it appears in the report**, not a family such as `sol`:
+`modelPrices` names a JSON file with one entry per **model id as it appears in the report**, not a family such as `sol`. It replaces the built-in table, so include every model you want priced:
 
 | Field | What it has |
 | --- | --- |

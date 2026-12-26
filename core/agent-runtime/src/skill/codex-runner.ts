@@ -52,7 +52,7 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  *     [--add-dir <wc-path>] ... [-c model_reasoning_effort=<effort>] \
  *     [--model <model>] -        # the entrypoint's SKILL.md and its input, on stdin
  *
- * Access (`invocation.access`, from the descriptor) picks the permission
+ * Access (`invocation.access`, from the call) picks the permission
  * profile (see `codex-permissions.ts`): `read-only` can read, not write, and
  * has no network; `write` can also write its working copies' files (their git
  * metadata stays read-only, so it can't commit or push), the temp dirs and

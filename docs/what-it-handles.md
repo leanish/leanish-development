@@ -12,7 +12,7 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 
 ## What a passing gate means
 
-**A PR can't add a vulnerability that the base branch didn't have,** unless a valid exception covers it. The ones base already had only warn. Known malware fails, and so do versions that break the age, source, publisher or floor rules. The daily scan of the default branch fails on all of them, unless a valid exception covers them.
+**A PR can't add a vulnerability that the base branch didn't have,** unless a valid exception covers it. The ones base already had only warn. Known malware fails, and so do versions that break the age, source, publisher or floor rules. The daily scan of the default branch looks at vulnerabilities, malware, sources and floors, but not at age or publisher. It fails on what it finds, unless a valid exception covers it or [it only warns](../core/gate/reference.md#how-each-source-counts).
 
 | Situation | On a PR | On the default branch |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ In a major, the agent may change code, tests and scripts. In secure-it's other f
 - **Build code can mislead the gate.** A Gradle build runs its own code while the gate inventories it, so review changes to builds and workflows, especially from forks.
 - **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
 - **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, partial tags such as `v1.1`. The tools report what they skip.
-- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with more than 2,000 releases can't have a young fix proved.
+- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with more than 2,000 releases gets no update from bump-it and no fix from secure-it.
 - **The local tools need a Mac with Apple silicon** and [these programs](adopting-tools.md#prerequisites). There is a read-only preview, but no dry run.
 
 The full list is in [coverage gaps](coverage-gaps.md).
