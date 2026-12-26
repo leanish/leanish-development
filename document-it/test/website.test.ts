@@ -140,6 +140,34 @@ describe("gatherWebsite", () => {
     expect(skipped).toEqual([`2 more links under ${SITE}/docs/: not reached in 0.01 minutes`]);
   });
 
+  it.each([
+    ["page", 'Hi <a href="a">a</a>', `1 more links under ${SITE}/docs/: not reached in 5 minutes`],
+    ["redirect", undefined, "no pages that can be read"],
+  ])("starts no %s after its time, even if the timer couldn't fire", async (_, html, message) => {
+    let late = false;
+    vi.spyOn(performance, "now").mockImplementation(() => (late ? 1e9 : 0));
+    onTestFinished(() => void vi.restoreAllMocks());
+    const paths: string[] = [];
+    const answers = {
+      get "/docs/"() {
+        late = true;
+        return html === undefined ? redirect("a") : page(html);
+      },
+      get "/docs/a"() {
+        paths.push("/docs/a");
+        return page("A");
+      },
+    };
+    const said = await copy(answers).then(({ skipped }) => skipped.join(), (err: Error) => err.message);
+    expect(said).toContain(message);
+    expect(paths).toEqual([]);
+  });
+
+  it("goes on when a page answers with another protocol", async () => {
+    const { skipped } = await copy({ "/docs/": page('Hi <a href="a">a</a>'), "/docs/a": { status: 101, headers: { connection: "upgrade", upgrade: "websocket" }, body: "" } });
+    expect(skipped).toEqual([`${SITE}/docs/a: HTTP 101`]);
+  });
+
   it("stops asking at the most pages an export can have, and says how many links it left", async () => {
     const links = Array.from({ length: 502 }, (_, i) => String(i));
     const answers = Object.fromEntries(links.map((link) => [`/docs/${link}`, page("x")]));
@@ -215,6 +243,10 @@ describe("readHtml", () => {
     ["with line numbers in a table", "<table><tr><td><pre>1\n2</pre></td><td><pre>if a:\n    b()</pre></td></tr></table>"],
   ])("keeps a code block %s", (_, html) => {
     expect(read(html).text).toContain("```text\nif a:\n    b()\n```");
+  });
+
+  it("leaves out line numbers that are marked as such", () => {
+    expect(read('<table><tr><td class="rouge-gutter gl"><pre class="lineno">1\n2</pre></td><td><pre>a</pre></td></tr></table>').text).toBe("```text\na\n```");
   });
 
   it("resolves links from the page's base", () => {

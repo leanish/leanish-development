@@ -41,6 +41,9 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
     const inScope = (link: URL): boolean => link.origin === start.origin && (link.pathname === scope || link.pathname.startsWith(`${scope}/`));
     const agent = new Agent({ keepAlive: true });
     const deadline = AbortSignal.timeout(siteTimeoutMs);
+    const cutoff = performance.now() + siteTimeoutMs;
+    // Both: converting a page can keep the signal's timer from firing.
+    const outOfTime = (): boolean => deadline.aborted || performance.now() >= cutoff;
     const seen = new Set([start.href]);
     const queue = [start];
     let dropped = 0;
@@ -57,19 +60,19 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
     const addresses = new Set<string>();
     const digests = new Map<string, string>();
     try {
-      while (queue.length > 0 && !pages.full && !deadline.aborted) {
+      while (queue.length > 0 && !pages.full && !outOfTime()) {
         const link = queue.shift()!;
         if (addresses.has(link.href)) continue;
         let ready: { page: Page & { address: string }; content: Buffer };
         try {
-          const { url, html } = await fetchPage(link, { inScope, agent, request, deadline });
+          const { url, html } = await fetchPage(link, { inScope, agent, request, deadline, outOfTime });
           if (addresses.has(url.href)) continue;
           const { text, links } = readHtml(html, url);
           for (const next of links) follow(next);
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
           ready = { page: { file: fileOf(url.pathname.slice(scope.length)), address: url.href }, content: Buffer.from(text) };
         } catch (err) {
-          if (deadline.aborted) queue.unshift(link);
+          if (outOfTime()) queue.unshift(link);
           else pages.skip(link.href, (err as Error).message);
           continue;
         }
@@ -107,12 +110,14 @@ interface FetchOptions extends Pick<Limits, "request"> {
   readonly agent: Agent;
   /** When the whole export runs out of time. */
   readonly deadline: AbortSignal;
+  readonly outOfTime: () => boolean;
 }
 
 /** The page at `url`, or where its redirects lead. */
 async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; html: string }> {
   let current = url;
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
+    if (options.outOfTime()) throw new Error("out of time");
     const response = await get(current, options);
     try {
       const { statusCode = 0, headers } = response;
@@ -137,6 +142,12 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
 function get(url: URL, { agent, request, deadline }: FetchOptions): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
     request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html" } }, resolve)
+      // Without this, an answer that changes the protocol would never settle the promise.
+      .on("upgrade", ({ statusCode }, socket) => {
+        socket.destroy();
+        reject(new Error(`HTTP ${statusCode}`));
+      })
+      .on("close", () => reject(new Error("the connection closed without an answer")))
       .on("error", (err) => reject(err.name === "AbortError" ? new Error(`no answer in ${REQUEST_TIMEOUT_MS / 1000} seconds`) : err))
       .end();
   });
@@ -194,7 +205,7 @@ function address(href: string, from: URL): URL | undefined {
 }
 
 /** Where highlighters put them: Pygments, Rouge, Chroma and highlight.js. */
-const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, td.gutter, .hljs-ln-numbers";
+const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, td.gutter, td.rouge-gutter, .hljs-ln-numbers";
 
 export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL> } {
   const document = createDocument(html);
