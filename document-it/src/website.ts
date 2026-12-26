@@ -1,4 +1,5 @@
 /** Brings the pages of a public website, as text. */
+import { hash } from "node:crypto";
 import { lookup as dnsLookup, type LookupAddress, type LookupOptions } from "node:dns";
 import type { IncomingMessage } from "node:http";
 import { Agent, request as httpsRequest } from "node:https";
@@ -14,6 +15,11 @@ import type { Gather } from "./write-export.ts";
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
+const MAX_LINKS = 5000;
+const MAX_ADDRESS_LENGTH = 2048;
+// A server may decode these before it looks for the page: `..%2f` would lead out of the site's url.
+const AMBIGUOUS_PATH = /%(2f|5c|25)/i;
+const AMBIGUOUS = "its path has an encoded /, \\ or %, which could lead outside the site's url";
 const REQUEST_TIMEOUT_MS = 30 * 1000;
 const SITE_TIMEOUT_MS = 5 * 60 * 1000;
 
@@ -29,45 +35,58 @@ export interface Limits {
  */
 export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIMEOUT_MS }: Partial<Limits> = {}): Gather {
   return async (source, pages) => {
-    if (!isSiteAddress(source)) throw new Error("the site's address must be like https://docs.example.com/guide/, with a name and not a number, and without credentials, ? or #");
+    if (!isSiteAddress(source)) throw new Error("the site's address must be like https://docs.example.com/guide/, with a name and not a number, and without credentials, ?, # or an encoded /, \\ or %");
     const start = new URL(source);
     const scope = start.pathname.replace(/\/$/, "");
     const inScope = (link: URL): boolean => link.origin === start.origin && (link.pathname === scope || link.pathname.startsWith(`${scope}/`));
     const agent = new Agent({ keepAlive: true });
-    const deadline = Date.now() + siteTimeoutMs;
-    const files = new Set<string>();
+    const deadline = AbortSignal.timeout(siteTimeoutMs);
     const seen = new Set([start.href]);
     const queue = [start];
+    let dropped = 0;
+    const follow = (link: URL): void => {
+      if (!inScope(link) || seen.has(link.href)) return;
+      if (seen.size > MAX_LINKS || link.href.length > MAX_ADDRESS_LENGTH) {
+        dropped++;
+        return;
+      }
+      seen.add(link.href);
+      if (AMBIGUOUS_PATH.test(link.pathname)) pages.skip(link.href, AMBIGUOUS);
+      else queue.push(link);
+    };
+    const addresses = new Set<string>();
+    const digests = new Map<string, string>();
     try {
-      while (queue.length > 0 && !pages.full && Date.now() < deadline) {
+      while (queue.length > 0 && !pages.full && !deadline.aborted) {
         const link = queue.shift()!;
-        let ready: { page: Page; content: Buffer };
+        if (addresses.has(link.href)) continue;
+        let ready: { page: Page & { address: string }; content: Buffer };
         try {
-          const page = await fetchPage(link, { inScope, agent, request });
-          const file = fileOf(page.url.pathname.slice(scope.length));
-          // Two addresses can lead to one page.
-          if ((page.url.href !== link.href && seen.has(page.url.href)) || files.has(file)) continue;
-          seen.add(page.url.href);
-          files.add(file);
-          const { text, links } = readHtml(page.html, page.url);
-          for (const next of links) {
-            if (!inScope(next) || seen.has(next.href)) continue;
-            seen.add(next.href);
-            queue.push(next);
-          }
+          const { url, html } = await fetchPage(link, { inScope, agent, request, deadline });
+          if (addresses.has(url.href)) continue;
+          const { text, links } = readHtml(html, url);
+          for (const next of links) follow(next);
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
-          ready = { page: { file, address: page.url.href }, content: Buffer.from(text) };
+          ready = { page: { file: fileOf(url.pathname.slice(scope.length)), address: url.href }, content: Buffer.from(text) };
         } catch (err) {
-          pages.skip(link.href, (err as Error).message);
+          if (deadline.aborted) queue.unshift(link);
+          else pages.skip(link.href, (err as Error).message);
           continue;
         }
+        const { page, content } = ready;
+        // The same page at another address, such as /docs/ and /docs/index.html. A different one is for `add` to refuse.
+        const digest = hash("sha256", content);
+        if (digests.get(page.file) === digest) continue;
         // Not in the `try`: a full disk isn't a page's problem, and has to stop the export.
-        await pages.add(ready.page, ready.content.length, () => ready.content);
+        if (!await pages.add(page, content.length, () => content)) continue;
+        addresses.add(page.address);
+        digests.set(page.file, digest);
       }
     } finally {
       agent.destroy();
     }
     if (queue.length > 0) pages.skip(`${queue.length} more links under ${source}`, pages.full ? `beyond the first ${pages.written.length} pages` : `not reached in ${siteTimeoutMs / 60_000} minutes`);
+    if (dropped > 0) pages.skip(`${dropped} links under ${source}`, "too many or too long to follow");
     return {};
   };
 }
@@ -75,17 +94,19 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
 function isSiteAddress(text: string): boolean {
   const url = URL.parse(text);
   // An address in place of a name wouldn't go through the check that it's public.
-  return url?.protocol === "https:" && url.username === "" && url.password === "" && !/[?#]/.test(text) && isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0;
+  return url?.protocol === "https:" && url.username === "" && url.password === "" && !/[?#]/.test(text) && !AMBIGUOUS_PATH.test(url.pathname) && isIP(url.hostname.replace(/^\[|\]$/g, "")) === 0;
 }
 
-/** A text file for the page at `path`, which starts with `/` unless it's empty. */
+/** A text file for the page at `path`, which starts with `/` unless it's empty. `/a/` and `/a/index.html` are one page. */
 function fileOf(path: string): string {
-  return `${path.replace(/\/+/g, "/").slice(1).replace(/(^|\/)$/, "$1index")}.txt`;
+  return `${path.replace(/\/+/g, "/").replace(/\/index\.html?$/, "/").slice(1).replace(/(^|\/)$/, "$1index")}.txt`;
 }
 
 interface FetchOptions extends Pick<Limits, "request"> {
   readonly inScope: (url: URL) => boolean;
   readonly agent: Agent;
+  /** When the whole export runs out of time. */
+  readonly deadline: AbortSignal;
 }
 
 /** The page at `url`, or where its redirects lead. */
@@ -98,6 +119,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
       if (statusCode >= 300 && statusCode < 400 && headers.location !== undefined) {
         const target = address(headers.location, current);
         if (target === undefined || !options.inScope(target)) throw new Error(`it redirects to ${headers.location}, outside the site's url`);
+        if (AMBIGUOUS_PATH.test(target.pathname)) throw new Error(AMBIGUOUS);
         current = target;
         continue;
       }
@@ -112,9 +134,9 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
   throw new Error(`more than ${MAX_REDIRECTS} redirects`);
 }
 
-function get(url: URL, { agent, request }: FetchOptions): Promise<IncomingMessage> {
+function get(url: URL, { agent, request, deadline }: FetchOptions): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), headers: { "user-agent": "document-it", accept: "text/html" } }, resolve)
+    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html" } }, resolve)
       .on("error", (err) => reject(err.name === "AbortError" ? new Error(`no answer in ${REQUEST_TIMEOUT_MS / 1000} seconds`) : err))
       .end();
   });
@@ -133,8 +155,8 @@ async function body(response: IncomingMessage): Promise<Buffer> {
 
 const NOT_PUBLIC_IPV4 = blockList("ipv4", ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3"]);
 const GLOBAL_IPV6 = blockList("ipv6", ["2000::/3"]);
-// Within it: documentation, and two ways to reach an IPv4 address.
-const NOT_PUBLIC_IPV6 = blockList("ipv6", ["2001:db8::/32", "2001::/32", "2002::/16"]);
+// Within it: protocols and benchmarks, documentation, and a way to reach an IPv4 address.
+const NOT_PUBLIC_IPV6 = blockList("ipv6", ["2001::/23", "2001:db8::/32", "3fff::/20", "2002::/16"]);
 
 function blockList(family: "ipv4" | "ipv6", subnets: ReadonlyArray<string>): BlockList {
   const blocked = new BlockList();
@@ -168,18 +190,29 @@ function address(href: string, from: URL): URL | undefined {
   const url = new URL(href, from.href);
   url.hash = "";
   url.search = "";
-  url.pathname = url.pathname.replace(/\/index\.html?$/, "/");
   return url;
 }
 
-export function readHtml(html: string, url: URL): { text: string; links: ReadonlyArray<URL> } {
+/** Where highlighters put them: Pygments, Rouge, Chroma and highlight.js. */
+const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, td.gutter, .hljs-ln-numbers";
+
+export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL> } {
   const document = createDocument(html);
   const base = address(document.querySelector("base[href]")?.getAttribute("href") ?? "", url) ?? url;
-  const links = [...document.querySelectorAll("a[href]")].flatMap((link) => address(link.getAttribute("href")!, base) ?? []);
+  if (base.href.length > MAX_ADDRESS_LENGTH) throw new Error("its base address is too long");
+  const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
   const content = document.querySelector("main") ?? document.querySelector("[role=main]") ?? document.body;
-  for (const element of content.querySelectorAll("script, style, template, nav, svg, button")) element.remove();
+  for (const element of content.querySelectorAll("script, style, template, nav, svg, button, " + LINE_NUMBERS)) element.remove();
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");
-  return { text: toMarkdown().turndown(content).trim(), links };
+  return { text: toMarkdown().turndown(content).trim(), links: resolved(hrefs, base) };
+}
+
+// One at a time: all of them at once could be far larger than the page.
+function* resolved(hrefs: ReadonlyArray<string>, base: URL): Iterable<URL> {
+  for (const href of hrefs) {
+    const url = address(href, base);
+    if (url !== undefined) yield url;
+  }
 }
 
 function toMarkdown(): TurndownService {

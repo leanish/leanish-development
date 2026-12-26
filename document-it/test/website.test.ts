@@ -39,10 +39,10 @@ describe("gatherWebsite", () => {
   it("copies every page that links lead to under the url, each once", async () => {
     const { record, pages, skipped, files, requests } = await copy({
       "/docs/": page('<nav><a href="setup.html#a">Setup</a><a href="/docs/setup.html?theme=dark">Setup</a></nav><main><h1>Widget</h1></main><a href="api/">API</a>'),
-      "/docs/setup.html": page('<h1>Setup</h1><a href="index.html">Home</a>'),
+      "/docs/setup.html": page('<h1>Setup</h1><a href="./">Home</a>'),
       "/docs/api/": page("<h1>API</h1>"),
     });
-    expect(files).toEqual({ "index.txt": "# Widget", "setup.html.txt": "# Setup\n\n[Home](index.html)", "api/index.txt": "# API" });
+    expect(files).toEqual({ "index.txt": "# Widget", "setup.html.txt": "# Setup\n\n[Home](./)", "api/index.txt": "# API" });
     expect(pages).toEqual(["index.txt", "setup.html.txt", "api/index.txt"]);
     expect(record.source).toBe(`${SITE}/docs/`);
     expect(record.pages[2]).toEqual({ file: "api/index.txt", address: `${SITE}/docs/api/` });
@@ -80,9 +80,39 @@ describe("gatherWebsite", () => {
   });
 
   it("copies a page once when a link leaves out its last slash or adds index", async () => {
-    const { pages, skipped } = await copy({ "/docs/": page('Hi <a href="/docs">a</a><a href="index">b</a>'), "/docs": page("Hi"), "/docs/index": page("Hi") });
+    const home = page('<nav><a href="/docs">a</a><a href="index">b</a><a href="index.html">c</a></nav>Hi');
+    const { pages, skipped } = await copy({ "/docs/": home, "/docs": home, "/docs/index": page("Other"), "/docs/index.html": home });
     expect(pages).toEqual(["index.txt"]);
+    expect(skipped).toEqual([`${SITE}/docs/index: its name clashes with another page's on this disk`]);
+  });
+
+  it("follows a redirect to the site's index.html", async () => {
+    const { record } = await copy({ "/docs/": redirect("/docs/index.html"), "/docs/index.html": page("Hi") });
+    expect(record.pages).toEqual([{ file: "index.txt", address: `${SITE}/docs/index.html` }]);
+  });
+
+  it("asks for a page once when a redirect got there first", async () => {
+    const { pages, skipped, requests } = await copy({ "/docs/": page('Hi <a href="old">o</a><a href="new">n</a><a href="older">o</a>'), "/docs/old": redirect("new"), "/docs/older": redirect("new"), "/docs/new": page("New") });
+    expect(pages).toEqual(["index.txt", "new.txt"]);
     expect(skipped).toEqual([]);
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/old", "/docs/new", "/docs/older", "/docs/new"]);
+  });
+
+  it("doesn't ask for a path that a server could take for one outside the url", async () => {
+    const { skipped, requests } = await copy({ "/docs/": page('Hi <a href="..%2Fadmin">a</a><a href="..%5cadmin">b</a><a href="%252e%252e/admin">c</a><a href="d">d</a>'), "/docs/d": redirect("/docs/..%2fadmin") });
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/d"]);
+    expect(skipped).toEqual(["..%2Fadmin", "..%5cadmin", "%252e%252e/admin", "d"].map((path) => `${SITE}/docs/${path}: its path has an encoded /, \\ or %, which could lead outside the site's url`));
+  });
+
+  it("counts the links that are too many or too long to follow", async () => {
+    const links = Array.from({ length: 5001 }, (_, i) => `<a href="${i}">x</a>`).join("");
+    const { skipped } = await copy({ "/docs/": page(`<a href="${"a".repeat(3000)}">x</a>${links}`) }, { siteTimeoutMs: 300 });
+    expect(skipped.at(-1)).toBe(`2 links under ${SITE}/docs/: too many or too long to follow`);
+  });
+
+  it("doesn't resolve links from a base that is too long", async () => {
+    const { skipped } = await copy({ "/docs/": page('Hi <a href="a">a</a>'), "/docs/a": page(`<base href="/docs/${"b".repeat(3000)}/">A<a href="c">c</a>`) });
+    expect(skipped).toEqual([`${SITE}/docs/a: its base address is too long`]);
   });
 
   it("says why a page couldn't be read", async () => {
@@ -106,7 +136,7 @@ describe("gatherWebsite", () => {
   });
 
   it("says how many links it left when it runs out of time", async () => {
-    const { skipped } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a><a href="b">b</a>'), delayMs: 700 } }, { siteTimeoutMs: 600 });
+    const { skipped } = await copy({ "/docs/": page('Hi <a href="a">a</a><a href="b">b</a>'), "/docs/a": { ...page("A"), delayMs: 900 } }, { siteTimeoutMs: 600 });
     expect(skipped).toEqual([`2 more links under ${SITE}/docs/: not reached in 0.01 minutes`]);
   });
 
@@ -124,7 +154,7 @@ describe("gatherWebsite", () => {
     expect(pages).toEqual(["index.txt", "a/b/index.txt"]);
   });
 
-  it.each(["http://widget.example/", "https://me:token@widget.example/", "https://widget.example/?v=1", "https://widget.example/#a", "https://127.0.0.1/", "https://0x7f.1/", "https://[::1]/", "widget.example"])("doesn't take %s as a site, nor repeats it", async (url) => {
+  it.each(["http://widget.example/", "https://me:token@widget.example/", "https://widget.example/?v=1", "https://widget.example/#a", "https://widget.example/a%2Fb/", "https://127.0.0.1/", "https://0x7f.1/", "https://[::1]/", "widget.example"])("doesn't take %s as a site, nor repeats it", async (url) => {
     const failure = await copy({}, { url }).then(() => "", (err: Error) => err.message);
     expect(failure).toContain("must be like https://docs.example.com/guide/");
     expect(failure).not.toContain("token");
@@ -153,7 +183,7 @@ it.each(["8.8.8.8", "172.15.0.1", "172.32.0.1", "2606:4700::1111"])("takes %s as
   expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(true);
 });
 
-it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1"])("doesn't take %s as public", (address) => {
+it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1", "2001:2::1", "3fff::1"])("doesn't take %s as public", (address) => {
   expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(false);
 });
 
@@ -181,12 +211,17 @@ describe("readHtml", () => {
   it.each([
     ["with highlighting", '<div class="highlight"><pre><span>if</span> a:\n    b()\n</pre></div>'],
     ["with a line break per line", "<pre><code><span>if a:<br></span><span>    b()<br></span></code></pre>"],
+    ["with line numbers in it", '<pre><span class="linenos">1</span><span class="hljs">if a:</span>\n<span class="ln">2</span>    b()</pre>'],
     ["with line numbers in a table", "<table><tr><td><pre>1\n2</pre></td><td><pre>if a:\n    b()</pre></td></tr></table>"],
   ])("keeps a code block %s", (_, html) => {
     expect(read(html).text).toContain("```text\nif a:\n    b()\n```");
   });
 
   it("resolves links from the page's base", () => {
-    expect(read('<base href="/docs/v2/"><a href="a">a</a><a href="http://[">bad</a>').links.map(String)).toEqual([`${SITE}/docs/v2/a`]);
+    expect([...read('<base href="/docs/v2/"><a href="a">a</a><a href="http://[">bad</a>').links].map(String)).toEqual([`${SITE}/docs/v2/a`]);
+  });
+
+  it("reads a page with more code marks than a call can take arguments", () => {
+    expect(read(`<pre>${"` ".repeat(200_000)}</pre>`).text).toContain("```text");
   });
 });
