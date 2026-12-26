@@ -88,13 +88,13 @@ The gate judges a PR by the policy that the PR itself has. The tools read it fro
 
 ## Optional price table
 
-`modelPrices` names a JSON file with one entry per **model id as it appears in the report**, not a family such as `sol`:
+`modelPrices` names a JSON file with one entry per **model id as it appears in the report**, not a family such as `sol`. It replaces the built-in table, so include every model you want priced:
 
 | Field | What it has |
 | --- | --- |
 | `inputPerMTok`, `cachedInputPerMTok`, `cacheWritePerMTok`, `outputPerMTok` | US dollars per million tokens, 0 or more |
 | `basis`, `source`, `asOf` | What the prices assume, the provider's page, and the date you checked it (`YYYY-MM-DD`) |
-| `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, those requests have no cost estimate |
+| `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, one request above it leaves the whole call without a cost estimate |
 
 Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a warning.
 

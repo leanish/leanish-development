@@ -25,12 +25,8 @@ import type { LoadedSkill } from "./skill.ts";
  * the whole file is the body.
  *
  * **Multi-directory search** — the loader walks `skillsDirs` in order
- * and returns the first match. Agents pass `[<agent-pkg>/skills,
- * <runtime-pkg>/skills]` so agent-specific entry-point skills (e.g.
- * ATC's `ask`) live with the agent, while truly shared support skills
- * (e.g. `karpathy-guidelines`) live in the runtime and are inherited.
- * An agent can override a runtime-bundled skill by shadowing it in its
- * own skills directory (same name, agent wins).
+ * and returns the first match, so a skill shadows one of the same name in
+ * a later directory. This package has no skills of its own.
  *
  * When a skill name resolves to a file in one of the configured
  * directories, the cache keys the result by skill name (not by path) —

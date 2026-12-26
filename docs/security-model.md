@@ -123,4 +123,4 @@ secure-it keeps its record hidden in the issue's description, which anyone who c
 
 ### Scheduled app tasks
 
-An app task runs one exact launcher command outside the app's sandbox. So its folder is its own (`~/.local/share/leanish/tasks/<task>`), never the tools' checkout: the task can write in its folder, and must not be able to change what it launches. A Claude task must not use a permission mode that approves edits outside that folder. [Setup](../core/setup/commands.md#local-app-schedules) enforces it.
+An app task runs one exact launcher command outside the app's sandbox. So run it from its own folder (`~/.local/share/leanish/tasks/<task>`), never the tools' checkout: the task can write in its folder, and must not be able to change what it launches. [Setup](../core/setup/commands.md#local-app-schedules) prepares that folder. For a Claude task, check yourself which folder it really runs in, and that its permission mode doesn't approve edits outside it.

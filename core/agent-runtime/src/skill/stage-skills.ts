@@ -15,8 +15,7 @@ import type { LoadedSkill } from "./skill.ts";
  *       ├── <entrypoint>/SKILL.md
  *       └── <support>/SKILL.md   (one per support skill)
  *
- * The layout itself is written by `writePluginDir` (shared with the seat-mode
- * installer, so "valid plugin layout" has exactly one definition). This
+ * The layout itself is written by `writePluginDir`. This
  * function adds the per-invocation concerns: a fresh temp dir and a
  * `cleanup()` the caller must run when the subprocess finishes.
  *
@@ -78,9 +77,7 @@ export interface WritePluginDirArgs {
  * preserving companion files the author shipped (scripts/, references/, …)
  * without round-tripping frontmatter through a YAML emitter.
  *
- * This is the single definition of "valid plugin layout", shared by the
- * runtime's per-invocation staging (`stageSkills`) and the seat-mode
- * installer (`install-skills`).
+ * This is the single definition of "valid plugin layout"; `stageSkills` uses it.
  */
 export async function writePluginDir(args: WritePluginDirArgs): Promise<void> {
   await mkdir(args.dir, { recursive: true });

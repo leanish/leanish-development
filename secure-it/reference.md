@@ -25,7 +25,7 @@ Every finding on the base branch (the default one, unless [`repos[].branch`](../
 | --- | --- |
 | **A decision**, the exact moves of one PR, all old enough or trusted | The run tries to fix it right away. The PR says `Tracks #N.`, never a closing keyword |
 | **A decision that takes a young version** | No PR. The issue says when each version is past the wait, and a run tries then. Age counts from the registry's publication. A malware fix always waits, trusted packages included |
-| **A package without a decision** | Nothing runs. It's *blocked* (no version fixes it, or the rule refused them all), *informational* (no reviewed source confirms the advisory) or *unassessed* (planning or a check failed; the issue shows the cause, with credentials and local paths removed) |
+| **A package without a decision** | Nothing runs. It's *blocked* (no version fixes it, or the rule refused them all), *informational* (no reviewed source confirms the advisory) or *unassessed* (planning or a check failed; the issue shows the cause, with credentials and local paths removed; or malware went first in this run) |
 
 **What you can do**
 
@@ -110,11 +110,11 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | npm | A direct dependency | Its range and lock |
    | npm | A transitive one that every parent's range allows, unless the row below applies | The lock, at exactly the target |
    | npm | A transitive one that a plain override in the root `package.json` keeps from the target | That override, raised, and its floor entry |
-   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough, adds no advisory and keeps its publisher | That parent too. Among several, the one that admits the most copies, then the lowest |
+   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough or trusted, adds no advisory, keeps its publisher and needs no override itself. Never for malware or a bundled parent | That parent too. Among several, the one that admits the most copies, then the lowest |
    | npm | Otherwise | A lasting override and a floor entry. The PR says why no parent could move |
    | npm | A copy its parent bundles | The carrier, to the version [the gate's carrier rule](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm) picks. One that would need an override is reported instead |
    | Gradle | A dependency the repository's sources declare | Its version |
-   | Gradle | A transitive one, or one only a plugin declares, that a declared dependency brings in every affected configuration | That declaration, to its lowest version old enough, in its line, that brings the fix. Gradle proves it, in at most 6 resolutions per vulnerable module |
+   | Gradle | A transitive one, or one only a plugin declares, that a declared dependency brings in every affected configuration. Never for malware | That declaration, to its lowest version old enough, in its line, that brings the fix. Gradle proves it, in at most 6 resolutions per vulnerable module |
    | Gradle | Otherwise | A floor: an explicit dependency with `because(...)` and its entry in `.github/dependency-floors.json` |
    | Actions | Any | The pin, to the tag's commit |
 
@@ -176,7 +176,7 @@ A floor goes only with proof: without it, every advisory it recorded stays absen
 
 **Verification** requires exactly the planned records and declarations to be gone, every other floor and direct version as in base, and `compare` to pass without the removed floors' advisories. It doesn't check a transitive copy that npm simply drops.
 
-**Review** proves it again when the base moves, and closes the PR when base has no floors left to remove. Failed CI is reported, not adapted: there's no other legitimate edit.
+**Review** proves it again when the base moves. It closes the PR when base has no security floors left. If some remain but none can be removed, it reports an error and keeps the PR. Failed CI is reported, not adapted: there's no other legitimate edit. Each review that finds it failed still spends one of the PR's two attempts, and the next one closes the PR.
 
 ## What a review does
 
@@ -212,7 +212,7 @@ When a PR brings young versions, its description opens with a warning that the c
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.
 
-**When it doesn't fit** in GitHub's description limit, the table loses its last rows, with a count, and the plan keeps all the evidence. If not even one row fits, the PR goes out without the table and lists those fixes as unchecked. A body that still doesn't fit is refused before the push. The size budgets are conservative, so this can happen a little before GitHub's own limit.
+**When it doesn't fit** in GitHub's description limit, the table loses its last rows, with a count, and the plan keeps all the evidence. If the body doesn't fit even without rows, the evidence is left out of the plan too, and those fixes are listed as unchecked. A body that still doesn't fit is refused before the push. The size budgets are conservative, so this can happen a little before GitHub's own limit.
 
 ## Isolation
 

@@ -52,15 +52,14 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  *     [--add-dir <wc-path>] ... [-c model_reasoning_effort=<effort>] \
  *     [--model <model>] -        # the entrypoint's SKILL.md and its input, on stdin
  *
- * Access (`invocation.access`, from the descriptor) picks the permission
+ * Access (`invocation.access`, from the call) picks the permission
  * profile (see `codex-permissions.ts`): `read-only` can read, not write, and
  * has no network; `write` can also write its working copies' files (their git
  * metadata stays read-only, so it can't commit or push), the temp dirs and
  * `writableRoots`, and reach the network — it needs at least one working copy,
  * each with its git metadata in a separate directory outside the working tree.
- * `readDenied` / `readAllowed` keep sandboxed commands away from paths (a
- * local run denies the developer's home — working copies and writable roots
- * must then live outside it); the staged `CODEX_HOME`'s `auth.json` is always
+ * `readDenied` / `readAllowed` keep sandboxed commands away from paths
+ * (working copies and writable roots must live outside the denied ones); the staged `CODEX_HOME`'s `auth.json` is always
  * unreadable to them. On Linux the profile needs
  * bubblewrap, i.e. unprivileged user namespaces; where they're unavailable
  * (e.g. Lambda) Codex refuses sandboxed commands rather than running them
@@ -86,8 +85,8 @@ import { resolveWorkingCopyMount } from "./wc-mount.ts";
  * subprocess can read/edit across all of them. (Codex CLI's `--add-dir`
  * is the canonical mechanism.)
  *
- * `effort` mapping: when `RunSkillArgs.effort` resolves to a non-undefined
- * value the runner sets `-c model_reasoning_effort=<value>`. Codex uses
+ * `effort` mapping: when `SkillInvocation.effort` is set, the
+ * runner sets `-c model_reasoning_effort=<value>`. Codex uses
  * `model_reasoning_effort` as the config key; values typically map to
  * `minimal | low | medium | high` but unknown values are propagated
  * verbatim so the CLI's own validation owns the surface.
@@ -113,8 +112,8 @@ export interface CodexRunnerOptions {
   /** stdout / stderr capture cap, in bytes. Defaults to 8 MiB. */
   readonly captureCapBytes?: number;
   /**
-   * Optional override of the suppression flags. Defaults to the ADR-0002
-   * pair (`--ignore-user-config`, `-c project_doc_max_bytes=0`). Tests
+   * Optional override of the suppression flags. Defaults to
+   * `DEFAULT_SUPPRESS_FLAGS`, and replaces all of them. Tests
    * pass `[]` so a stub binary doesn't have to know about Codex flags.
    */
   readonly suppressFlags?: ReadonlyArray<string>;

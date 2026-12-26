@@ -1,4 +1,4 @@
-/** Shared macOS lookup: credentials stay in the calling tool's process. */
+/** Shared macOS lookup, in the calling tool's process. Of what it reads, the tool hands the agent only the read-only token. */
 export { KeychainStore, type SecretStore } from "@leanish/agent-runtime/secret-store";
 
 /** The key stored in Keychain item `service`, as bytes. The message never includes the value. */

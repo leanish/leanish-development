@@ -55,7 +55,7 @@ export function cleanContent(content: PullRequestContent, roots: LocalRoots): Pu
 }
 
 /**
- * A body's text cleaned the same way, outside its HTML comments. Cleaning can turn a path into a plan marker
+ * A body's text cleaned the same way, outside the tool's own comments (`<!-- leanish:`). Cleaning can turn a path into a plan marker
  * (`<!-- /working/copy/leanish:plan … -->` loses its root), so what it leaves is defused: the only blocks are the
  * ones the tool's own sections carry.
  */

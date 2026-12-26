@@ -4,10 +4,9 @@
  * the runtime to scrub log lines and captured `EntrypointInvocationError`
  * fields before they leave the process (ADR-0004 §Secret redaction).
  *
- * No regex heuristics — exact-string match against the set of values the
- * runtime *actually loaded* at cold-start (via the needs registry's
- * `secretBacked` env vars). No false positives, no leakage of secrets the
- * runtime never knew about.
+ * No regex heuristics — exact-string match against the values it's given
+ * (for `runSkill`, the call's `credentials.secrets`), so a secret that isn't
+ * among them isn't redacted.
  */
 export interface SecretEntry {
   /** The env-var name, used to label the redaction placeholder. */

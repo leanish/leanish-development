@@ -1,5 +1,5 @@
 /**
- * Read-only git helpers over a working copy the workspace synced (its git
+ * Git helpers that leave the files and index of a working copy the workspace synced alone (its git
  * metadata in a separate directory the workspace created, so the repository
  * can't bring config, hooks or filters into these commands):
  *
@@ -7,7 +7,8 @@
  *     committed (no `export-ignore`, `export-subst`, line-ending or filter
  *     attributes applied), for the sandboxed Gradle inventory of a commit the
  *     working copy doesn't have checked out;
- *   - `changedSince`: what the working tree changed relative to a commit.
+ *   - `changedSince`: what the working tree changed relative to a commit;
+ *   - `snapshotCandidate`: the working tree as a commit, which adds objects and a ref to its git metadata.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";

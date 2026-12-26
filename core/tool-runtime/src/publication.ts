@@ -20,7 +20,8 @@ import type { RecordTrust } from "./record-signature.ts";
  * the tool's, open, and at the head the run was prepared from. GitHub can't
  * condition closing a PR or marking it ready on its head, so a push landing
  * between that re-read and the write still gets through; deleting a branch is
- * conditioned on its head (`Workspace.deleteRemoteBranch`).
+ * conditioned on its head (`Workspace.deleteRemoteBranch`), except a leftover
+ * without an open PR (`clearLeftoverBranch`).
  */
 export interface PublicationContext {
   readonly rules: OwnPullRequests;
@@ -32,7 +33,7 @@ export interface PublicationContext {
   readonly trust: RecordTrust;
   /** The login the write token acts as: every PR of the tool's is its. */
   readonly login: string;
-  /** The default branch every PR of the tool targets. */
+  /** The branch every PR of the tool targets: the configured one, or else the repository's default. */
   readonly base: string;
   readonly workingCopy: WorkingCopy;
   /** Directories outside the working copy whose paths never reach a PR (see publication-text.ts). */

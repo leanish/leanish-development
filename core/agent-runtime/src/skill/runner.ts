@@ -7,9 +7,8 @@ import type { SkillUsage } from "../usage/skill-usage.ts";
 import type { LoadedSkill } from "./skill.ts";
 
 /**
- * Subprocess-level abstraction for invoking a coding agent. The runtime
- * picks an implementation based on `descriptor.codingAgent` (`claude-code`
- * or `codex` in phase 1).
+ * Subprocess-level abstraction for invoking a coding agent. `runSkill` gets
+ * the implementation from `SkillContext.runnerFor(SkillCall.codingAgent)`.
  *
  * One implementation per coding agent CLI; phase-2+ direct-API runners
  * land as additional implementations behind the same interface.
@@ -28,15 +27,13 @@ export interface SkillInvocation {
   readonly effort?: string;
   /**
    * What the coding agent may change; absent means `read-only`. `runSkill`
-   * sets it from the descriptor only (never from `RunSkillArgs` or a message
-   * payload). A runner that can't grant it must fail before spawning.
+   * sets it from `SkillCall.access`. A runner that can't grant it must fail before spawning.
    */
   readonly access?: Access;
   /**
    * Per-invocation env vars merged onto the subprocess (after the runner's
-   * own configured env base). Populated by `runSkill` from the
-   * `TargetCredentialsResolver` when the agent declares the
-   * `target-credentials` need; absent otherwise.
+   * own configured env base). Populated by `runSkill` from
+   * `SkillCall.credentials` when they have at least one variable; absent otherwise.
    */
   readonly env?: Readonly<Record<string, string>>;
   /**
@@ -63,6 +60,6 @@ export interface SkillInvocationResult {
   readonly responseText: string;
   /** Tail of stderr when the subprocess emitted anything there. */
   readonly stderrTail?: string;
-  /** Concrete model the coding agent ran, when the runner resolved it from a family name. */
+  /** Concrete model the coding agent ran, when it isn't the one asked for: resolved from a family name, or reported by the CLI. */
   readonly model?: string;
 }

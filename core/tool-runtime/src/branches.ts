@@ -22,7 +22,7 @@ export interface UnitBranch {
    * stays, so a later unit never takes a branch this run may have pushed (two topics can cut to the same name).
    */
   readonly taken: Set<string>;
-  /** The default branch's head the unit's plan was computed on. */
+  /** The base branch's head the unit's plan was computed on. */
   readonly baseSha: string;
   readonly now: Date;
   /** Starts the reused PR's redo detached at `baseSha`, with a clean index and worktree (`revertToBase`). */
@@ -33,7 +33,7 @@ export interface UnitBranch {
  * The unit's branch, prepared from the base its plan was computed on. A reused PR's branch keeps its history: the base
  * merged in (a conflicting merge is fine, its edits go anyway), then, only once its head and the base are the ones
  * expected, `revert` drops its earlier edits for the new plan to start clean. A fresh branch starts at the base.
- * Throws when the default branch or the PR moved meanwhile: the next run starts over.
+ * Throws when the base branch or the PR moved meanwhile: the next run starts over.
  */
 export async function prepareUnitBranch(context: PublicationContext, unit: UnitBranch): Promise<PreparedBranch> {
   return unit.reusable === undefined ? freshBranch(context, unit) : reusedBranch(context, unit.reusable, unit);

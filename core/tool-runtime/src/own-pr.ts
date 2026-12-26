@@ -127,7 +127,7 @@ export function carriesLabel(rules: OwnPullRequests, pr: GitHubPullRequest): boo
 export interface RecordContext {
   readonly rules: OwnPullRequests;
   readonly repo: string;
-  /** The default branch every PR of the tool targets. */
+  /** The branch every PR of the tool targets: the configured one, or else the repository's default. */
   readonly base: string;
   /** The login the tool's write token acts as: the author of every PR of the tool's. */
   readonly login: string;

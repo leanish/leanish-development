@@ -52,8 +52,8 @@ export interface SpawnCaptureOptions {
  * The scrub applies to the inherited base only: an operator who genuinely
  * needs to hand AWS credentials to the subprocess (e.g. a Bedrock-auth
  * CLI) re-adds them deliberately via the runner's `options.env`, which
- * merges after the scrub. Catalog data can never re-add them — the
- * credentials schema bans the `AWS_` prefix outright.
+ * merges after the scrub. So do a call's credentials: nothing here stops
+ * them from carrying `AWS_` variables.
  */
 /** The longest stdout line handed to `onStdoutLine` whole, even under a smaller capture cap. */
 export const MIN_LINE_CAP = 1024 * 1024;
@@ -102,8 +102,9 @@ export function withoutAmbientCredentials(
  * `label` used in error messages.
  *
  * Behaviour:
- *   - stdout / stderr captured up to `captureCapBytes` (bytes beyond the cap
- *     are counted but dropped, so a runaway subprocess can't exhaust memory);
+ *   - only the last `captureCapBytes` UTF-16 code units of stdout and of
+ *     stderr are kept, so a runaway subprocess can't exhaust memory. The
+ *     optional stdout callback gets the earlier lines too, each with its cap;
  *   - the CLI runs in its own process group: on a timeout, and after it
  *     exits, the whole group is SIGKILLed and awaited — every command it
  *     started, orphaned ones included, is gone before this settles, so a

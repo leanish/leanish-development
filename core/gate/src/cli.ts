@@ -7,6 +7,7 @@
  *   supply-chain gradle-inventory --out <file> [--head worktree] [--repo <dir>] [--init-script <file> --define <key>=<value>]
  *   supply-chain candidates --rule security|bump [--head <rev> | --head worktree] [--head-gradle <file>] [--repo <dir>] [--out <file>]
  *   supply-chain cooldown --report <file> --head <sha>
+ *   supply-chain npm-signatures [--repo <dir>]
  *
  * `compare` (pull requests) fails on findings head adds, on malware anywhere
  * in head (it warns when only the package's own repository reports it and the
@@ -25,7 +26,7 @@
  * not, with `held=true|false` in GITHUB_OUTPUT; 2 when the report can't be
  * trusted.
  *
- * Exit codes: 0 pass, 1 fail, 2 the gate couldn't complete (also a failure).
+ * Exit codes: 0 pass, 1 fail, 2 the gate couldn't complete (also a failure; `npm-signatures` exits 1 for it).
  * Environment: OSV_SCANNER (default `osv-scanner` on PATH), GITHUB_TOKEN or
  * GH_TOKEN for the GitHub API, GITHUB_STEP_SUMMARY and GITHUB_ACTIONS in CI,
  * SUPPLY_CHAIN_COMMIT to record the tool's own commit.
