@@ -2,11 +2,13 @@
 // Local changes: `RepoSource` instead of catalog-it's `Project`, its id checked before the workspace touches any directory;
 // the `remote-merging` start (a conflicting merge left in progress) and publishing that merge once resolved;
 // `beforePush`, called with the commit before it's pushed; stale remote-tracking refs that would block storing a
-// fetched or pushed branch are dropped first; replace refs disabled; a failed call's error quotes git's stderr, credentials masked.
-import { spawn } from "node:child_process";
+// fetched or pushed branch are dropped first; replace refs disabled; a failed call's error quotes git's stderr, credentials masked;
+// the token reaches git through a pipe (git-clone-auth.ts).
+import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
+import type { Writable } from "node:stream";
 
 import { assertRepoSourceId, type RepoSource as Project } from "../types/repo-source.ts";
 
@@ -24,7 +26,7 @@ import type {
   WorkingCopy,
 } from "../types/working-copy.ts";
 
-import { cloneAuthArgs, type GitCloneAuth } from "./git-clone-auth.ts";
+import { CREDENTIAL_FD, gitCallAuth, type GitCloneAuth } from "./git-clone-auth.ts";
 import { maskGitCredentials, StderrTail, stderrSuffix } from "./git-failure.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -39,8 +41,8 @@ const BRANCH_PATTERN = /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/;
  * Local-mode workspace backed by the `git` CLI. Assumes:
  *   - `git` is on PATH;
  *   - clone URLs the host can reach without extra credentials — unless
- *     `gitAuth` is supplied, in which case the matching-host clones carry a
- *     token (ADR-0014);
+ *     `gitAuth` is supplied, in which case git can ask for its token in every
+ *     network call to that host (ADR-0014);
  *   - we may force-reset when the local copy has diverged from the remote
  *     tracked branch (phase-1 default; agents that care about local edits
  *     should bring their own workspace) — and a re-sync always leaves the copy
@@ -65,9 +67,10 @@ export interface LocalGitWorkspaceOptions {
   /** Override `git` binary path (defaults to looking it up on PATH). */
   readonly gitBin?: string;
   /**
-   * Clone-time GitHub credentials (ADR-0014). When set, the token is attached
-   * — one-shot, host-matched — to the clone, fetch and push of repos on
-   * `gitAuth.host`. When absent, clones rely on the remote needing none.
+   * GitHub credentials (ADR-0014). When set, git can read the token in each
+   * network call for repos on `gitAuth.host` (`gitCallAuth`), whose URLs can't
+   * have a password of their own. When absent, clones rely on the remote
+   * needing none.
    */
   readonly gitAuth?: GitCloneAuth;
   /** Author and committer of what `publishBranch` and a `remote-merged` or `remote-merging` preparation commit. */
@@ -230,13 +233,12 @@ export class LocalGitWorkspace implements Workspace {
     await this.#dropConflictingTrackingRefs(repo, preparation.branch);
     // A plain push: GitHub refuses anything but a fast-forward or a new branch.
     await this.#run(repo, "push", [
-      ...cloneAuthArgs(this.#gitAuth, repo.url),
       "push",
       "--no-verify",
       "--quiet",
       "origin",
       `${head}:refs/heads/${preparation.branch}`,
-    ]);
+    ], repo.url);
     return { kind: "pushed", sha: head };
   }
 
@@ -245,14 +247,13 @@ export class LocalGitWorkspace implements Workspace {
     assertBranch(args.branch);
     // The lease makes the remote refuse the deletion unless the branch is still at `expectedSha`.
     const code = await this.#runStatus(repo, [
-      ...cloneAuthArgs(this.#gitAuth, repo.url),
       "push",
       "--no-verify",
       "--quiet",
       `--force-with-lease=refs/heads/${args.branch}:${args.expectedSha}`,
       "origin",
       `:refs/heads/${args.branch}`,
-    ]);
+    ], repo.url);
     if (code === 0) return { kind: "deleted" };
     const found = await this.#remoteHead(repo, args.branch);
     if (found !== args.expectedSha) return { kind: "moved", found };
@@ -273,7 +274,6 @@ export class LocalGitWorkspace implements Workspace {
       await rm(repo.workTree, { recursive: true, force: true });
       await rm(repo.gitDir, { recursive: true, force: true });
       await this.#runIn(this.#root, "clone", [
-        ...cloneAuthArgs(this.#gitAuth, repo.url),
         "clone",
         `--separate-git-dir=${repo.gitDir}`,
         "--branch",
@@ -281,7 +281,7 @@ export class LocalGitWorkspace implements Workspace {
         "--",
         repo.url,
         repo.workTree,
-      ]);
+      ], repo.url);
       const headSha = await this.#rev(repo, "HEAD");
       return {
         workingCopy: workingCopyOf(project.id, repo, branch, headSha),
@@ -289,6 +289,7 @@ export class LocalGitWorkspace implements Workspace {
       };
     }
     const fromSha = await this.#rev(repo, "HEAD");
+    await this.#assertOriginUsesToken(repo);
     await this.#fetch(repo, branch);
     const remoteHead = await this.#rev(repo, `refs/remotes/origin/${branch}`);
     // An earlier run may have left the copy on another branch (e.g. an agent's
@@ -321,12 +322,11 @@ export class LocalGitWorkspace implements Workspace {
   async #fetch(repo: Repo, branch: string): Promise<void> {
     await this.#dropConflictingTrackingRefs(repo, branch);
     await this.#run(repo, "fetch", [
-      ...cloneAuthArgs(this.#gitAuth, repo.url),
       "fetch",
       "--quiet",
       "origin",
       `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-    ]);
+    ], repo.url);
   }
 
   /**
@@ -379,12 +379,11 @@ export class LocalGitWorkspace implements Workspace {
   /** The branch's head on origin, or `null` when it has none. */
   async #remoteHead(repo: Repo, branch: string): Promise<string | null> {
     const { stdout } = await this.#capture(repo, [
-      ...cloneAuthArgs(this.#gitAuth, repo.url),
       "ls-remote",
       "--heads",
       "origin",
       `refs/heads/${branch}`,
-    ]);
+    ], repo.url);
     const line = stdout.split("\n").find((entry) => entry.endsWith(`\trefs/heads/${branch}`));
     return line === undefined ? null : line.split("\t")[0]!;
   }
@@ -425,40 +424,61 @@ export class LocalGitWorkspace implements Workspace {
     return ["-c", `user.name=${this.#identity.name}`, "-c", `user.email=${this.#identity.email}`];
   }
 
-  async #run(repo: Repo, label: string, args: ReadonlyArray<string>): Promise<void> {
-    await this.#runIn(repo.workTree, label, [...repoArgs(repo), ...args]);
+  /** Git talks to the URLs the clone has, not to the configured one, and any with a password of its own would go before the token. */
+  async #assertOriginUsesToken(repo: Repo): Promise<void> {
+    if (this.#gitAuth === undefined) return;
+    for (const kind of [[], ["--push"]]) {
+      const { stdout } = await this.#capture(repo, ["remote", "get-url", ...kind, "--all", "origin"]);
+      for (const url of stdout.split("\n")) gitCallAuth(this.#gitAuth, url);
+    }
   }
 
-  async #runIn(cwd: string, label: string, args: ReadonlyArray<string>): Promise<void> {
+  /** Runs git in `repo`; `remote` is the URL a network call talks to, so it can authenticate. */
+  async #run(repo: Repo, label: string, args: ReadonlyArray<string>, remote?: string): Promise<void> {
+    await this.#runIn(repo.workTree, label, [...repoArgs(repo), ...args], remote);
+  }
+
+  async #runIn(cwd: string, label: string, args: ReadonlyArray<string>, remote?: string): Promise<void> {
     const stderr = new StderrTail();
     const code = await new Promise<number>((resolve, reject) => {
-      const child = spawn(this.#git, [...TRUSTED_CONFIG_ARGS, ...args], {
-        cwd,
-        env: trustedGitEnv(),
-        stdio: ["ignore", "ignore", "pipe"],
-      });
-      child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (chunk: string) => stderr.append(chunk));
+      const child = this.#spawn(cwd, args, ["ignore", "ignore", "pipe"], remote);
+      child.stderr!.setEncoding("utf8");
+      child.stderr!.on("data", (chunk: string) => stderr.append(chunk));
       child.on("error", reject);
       child.on("close", (exit) => resolve(exit ?? -1));
     });
     if (code !== 0) {
       throw new Error(
-        `git ${label} exited with code ${code}; args=[${this.#redactArgs(args)}]${stderrSuffix(stderr.text(), this.#gitAuth)}`,
+        `git ${label} exited with code ${code}; args=[${this.#maskArgs(args)}]${stderrSuffix(stderr.text(), this.#gitAuth)}`,
       );
     }
   }
 
-  #runStatus(repo: Repo, args: ReadonlyArray<string>): Promise<number> {
-    return this.#spawnStatus(repo.workTree, [...repoArgs(repo), ...args]);
-  }
-
-  #spawnStatus(cwd: string, args: ReadonlyArray<string>): Promise<number> {
+  #runStatus(repo: Repo, args: ReadonlyArray<string>, remote?: string): Promise<number> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.#git, [...TRUSTED_CONFIG_ARGS, ...args], { cwd, env: trustedGitEnv(), stdio: "ignore" });
+      const child = this.#spawn(repo.workTree, [...repoArgs(repo), ...args], ["ignore", "ignore", "ignore"], remote);
       child.on("error", reject);
       child.on("close", (code) => resolve(code ?? -1));
     });
+  }
+
+  /** Every git call starts here. With a `remote` the workspace has a token for, git's credential helper can read it. */
+  #spawn(cwd: string, args: ReadonlyArray<string>, stdio: ReadonlyArray<"ignore" | "pipe">, remote: string | undefined): ChildProcess {
+    const auth = remote === undefined ? undefined : gitCallAuth(this.#gitAuth, remote);
+    const child = spawn(this.#git, [...TRUSTED_CONFIG_ARGS, ...(auth?.args ?? []), ...args], {
+      cwd,
+      // Without a home, because git's HTTP library would use an account in ~/.netrc before asking for the token.
+      env: auth === undefined ? trustedGitEnv() : { ...trustedGitEnv(), HOME: "/dev/null" },
+      stdio: auth === undefined ? [...stdio] : [...stdio, "pipe"],
+    });
+    if (auth === undefined) return child;
+    const pipe = child.stdio[CREDENTIAL_FD] as Writable | null | undefined;
+    // Git may end without asking for the token, which breaks the pipe; its exit code says how the call went.
+    pipe?.on("error", () => {});
+    pipe?.end(auth.credential);
+    // A process git left in the background may hold the other end, and `close` would wait for it.
+    child.on("exit", () => pipe?.destroy());
+    return child;
   }
 
   /** The `conflict-marker-size` the staged `.gitattributes` give `path`, which git used for its markers; 7 by default. */
@@ -469,32 +489,28 @@ export class LocalGitWorkspace implements Workspace {
     return Number.isInteger(size) && size > 0 ? size : 7;
   }
 
-  #capture(repo: Repo, args: ReadonlyArray<string>): Promise<{ stdout: string }> {
+  #capture(repo: Repo, args: ReadonlyArray<string>, remote?: string): Promise<{ stdout: string }> {
     return new Promise((resolve, reject) => {
-      const child = spawn(this.#git, [...TRUSTED_CONFIG_ARGS, ...repoArgs(repo), ...args], {
-        cwd: repo.workTree,
-        env: trustedGitEnv(),
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      const child = this.#spawn(repo.workTree, [...repoArgs(repo), ...args], ["ignore", "pipe", "pipe"], remote);
       let stdout = "";
       const stderr = new StderrTail();
-      child.stdout.on("data", (chunk) => {
+      child.stdout!.on("data", (chunk: Buffer) => {
         stdout += chunk.toString("utf8");
       });
-      child.stderr.setEncoding("utf8");
-      child.stderr.on("data", (chunk: string) => stderr.append(chunk));
+      child.stderr!.setEncoding("utf8");
+      child.stderr!.on("data", (chunk: string) => stderr.append(chunk));
       child.on("error", reject);
       child.on("close", (code) => {
         if (code === 0) resolve({ stdout });
         else {
-          reject(new Error(`git ${this.#redactArgs(args)} exited with code ${code}${stderrSuffix(stderr.text(), this.#gitAuth)}`));
+          reject(new Error(`git ${this.#maskArgs(args)} exited with code ${code}${stderrSuffix(stderr.text(), this.#gitAuth)}`));
         }
       });
     });
   }
 
-  #redactArgs(args: ReadonlyArray<string>): string {
-    return maskGitCredentials(redactArgs(args), this.#gitAuth);
+  #maskArgs(args: ReadonlyArray<string>): string {
+    return maskGitCredentials(args.join(" "), this.#gitAuth);
   }
 }
 
@@ -535,18 +551,6 @@ function assertBranch(branch: string): void {
   if (!BRANCH_PATTERN.test(branch) || branch.includes("..") || branch.endsWith(".lock") || branch.endsWith("/")) {
     throw new Error(`LocalGitWorkspace: '${branch}' isn't a branch name it handles`);
   }
-}
-
-/**
- * Render git args for an error message with any credential value masked. The
- * clone-auth `-c http.…extraheader=Authorization: Basic <base64>` arg carries a
- * reversible token; git failures surface in logs, local stderr, and terminal
- * replies, so the value must never appear there. Keeps the key (host) visible.
- */
-function redactArgs(args: ReadonlyArray<string>): string {
-  return args
-    .map((arg) => (arg.includes("extraheader=") ? arg.replace(/extraheader=.*/s, "extraheader=<redacted>") : arg))
-    .join(" ");
 }
 
 function sanitizeProjectId(id: string): string {
