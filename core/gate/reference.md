@@ -74,7 +74,7 @@ Base, head and the candidate versions share one snapshot per run, except that bu
 
 - **[OSV-Scanner](https://github.com/google/osv-scanner)**, once over every npm and Maven version of both sides. It runs in an empty directory with an empty config, so no `osv-scanner.toml` in the repository can ignore anything, and every requested package must come back in its output.
 - **GitHub's advisory database**, for Actions: both `owner/repo` and the exact `owner/repo/path`, asking for reviewed advisories and for malware.
-- **Each dependency's own repository advisories**, which can appear days before GitHub reviews them and OSV imports them. The repository comes from the config's `repositories`, else from the npm manifest's `repository`, or the POM's `scm` or `url` (up to 5 parents). An action's is its own.
+- **Each dependency's own repository advisories**, which can appear days before GitHub reviews them and OSV imports them. The repository comes from the config's `repositories`, else from the npm manifest's `repository`, or the POM's `scm` or `url` (up to 5 parents). An action's is, by default, the one that hosts it.
 
 A package without a GitHub repository, a repository that can't be read, or a range the gate can't parse is a **coverage gap**: listed in the report, never taken for clean.
 
@@ -187,7 +187,7 @@ One package can have several floors in a file if their configurations don't over
 
 ## Release age, source and identity (npm)
 
-Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile. **A copy bundled inside another package has no age or identity of its own:** only the package that ships it is checked.
+Age and identity apply to every version a PR adds or changes; source and bundles, to every package in the lockfile. **An npm copy bundled inside another package isn't checked on its own,** unless the lockfile gives it a registry URL: only the package that ships it is.
 
 **Release age.** It must have been published at least `releaseAgeDays` ago, 7 by default, unless it is:
 
@@ -257,7 +257,7 @@ Ordinary bumps don't qualify, and neither do Maven, Gradle or Actions.
 
 ## The cooldown: young versions are held, however justified
 
-Passing the age rule makes a young version *acceptable*, not *trusted* ([why](../../docs/security-model.md#young-versions-the-cooldown)). Every version a PR adds or changes that is younger than `releaseAgeDays`, and isn't trusted or bundled, is **held**, whether the rule picked it, a fix requires it or an exception names it.
+Passing the age rule makes a young version *acceptable*, not *trusted* ([why](../../docs/security-model.md#young-versions-the-cooldown)). Every version whose age the gate checks and that is younger than `releaseAgeDays` is **held**, whether the rule picked it, a fix requires it or an exception names it.
 
 Two checks, two questions. `supply-chain` says whether the change is right. `cooldown` stays red while anything is held, and lists each held version and when it turns old enough. It's also red when it can't tell: a comparison that didn't pass, or a missing report or one for another commit.
 
@@ -388,7 +388,7 @@ For every direct dependency, it gives the highest version old enough (trusted pa
 - every `uses:` pinned to a release;
 - Gradle dependencies declared with a version whose coordinate the repository's sources name.
 
-Recorded floors, Gradle transitives and strict pins (`strictly(...)`) are never moved. `notes` lists the strict pins, and the Gradle dependencies whose coordinate the sources don't name.
+Recorded floors, Gradle transitives and strict pins (`strictly(...)`) are never moved. `notes` lists the strict pins, the Gradle dependencies whose coordinate the sources don't name, and what the advisory lookups noted.
 
 `@types/node` never goes above the lowest Node major that the repository declares (`engines.node`, `volta.node`, `.nvmrc`, `.node-version` or a workflow's `node-version`). If none can be read, it stays in its major.
 

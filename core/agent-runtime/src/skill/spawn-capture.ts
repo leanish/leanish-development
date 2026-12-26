@@ -102,8 +102,9 @@ export function withoutAmbientCredentials(
  * `label` used in error messages.
  *
  * Behaviour:
- *   - only the last `captureCapBytes` characters of stdout and of stderr are
- *     kept, so a runaway subprocess can't exhaust memory;
+ *   - only the last `captureCapBytes` UTF-16 code units of stdout and of
+ *     stderr are kept, so a runaway subprocess can't exhaust memory. The
+ *     optional stdout callback gets the earlier lines too, each with its cap;
  *   - the CLI runs in its own process group: on a timeout, and after it
  *     exits, the whole group is SIGKILLed and awaited — every command it
  *     started, orphaned ones included, is gone before this settles, so a

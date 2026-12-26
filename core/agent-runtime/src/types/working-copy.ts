@@ -78,7 +78,7 @@ export interface PrepareBranchArgs {
 /** A branch checked out for an agent to edit, with the heads it was prepared from. */
 export interface PreparedBranch {
   readonly branch: string;
-  /** The default branch's remote head when the branch was prepared. */
+  /** The base branch's remote head when the branch was prepared. */
   readonly baseSha: string;
   /** The branch's remote head when it was prepared; `null` for a new branch. */
   readonly remoteHeadSha: string | null;
@@ -88,10 +88,10 @@ export interface PreparedBranch {
 
 export type PrepareBranchResult =
   | { readonly kind: "prepared"; readonly prepared: PreparedBranch }
-  /** `remote-merged` only: merging the default branch failed, normally on a conflict; nothing is prepared for an agent. */
+  /** `remote-merged` only: merging the working copy's base branch failed, normally on a conflict; nothing is prepared for an agent. */
   | { readonly kind: "conflict" }
   /**
-   * `remote-merging` only: merging the default branch conflicted and the merge is in progress: `conflicted` lists
+   * `remote-merging` only: merging that base branch conflicted and the merge is in progress: `conflicted` lists
    * the paths to resolve in the working tree (`prepared.preparedSha` is the branch's head, the merge's first parent).
    */
   | { readonly kind: "conflicted"; readonly prepared: PreparedBranch; readonly conflicted: ReadonlyArray<string> };
