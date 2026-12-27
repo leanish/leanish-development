@@ -38,7 +38,7 @@ export interface ExternalAudit extends Audit {
 export function markdownReport(name: string, audit: Audit | ExternalAudit): string {
   const findings = audit.findings.toSorted((a, b) => IMPACTS.indexOf(a.impact) - IMPACTS.indexOf(b.impact) || b.confidence - a.confidence);
   return [
-    `# Documentation audit: ${name}`,
+    `# Documentation audit: ${inert(name)}`,
     inert(audit.summary),
     ...("projects" in audit ? [`**Pages from:** ${inert(originOf(audit.docs))}`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,

@@ -79,6 +79,10 @@ it("says no drift was found only when something was checked", () => {
   expect(markdownReport("widget", audit({ audited: [], notChecked: ["README.md"] }))).not.toContain("no documentation for users was found");
 });
 
+it("keeps the name in its heading's line", () => {
+  expect(markdownReport("widget\n## Fake <b>", audit())).toMatch(/^# Documentation audit: widget ## Fake \\<b>\n\n/);
+});
+
 it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {
   const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x> \\<b> \\\\![y](z)";
   const report = markdownReport("widget", audit({ summary: hostile, findings: [{ ...finding("README.md", 1), correction: "```\n## Fake\n```" }] }));
