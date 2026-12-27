@@ -138,8 +138,8 @@ function setDeclared(manifest: Manifest, key: string, spec: string, path: string
 
 /**
  * Whether a temporary root declaration can pin a transitive copy whose override npm would ignore: with a lockfile, npm
- * (seen in 11.21.3) doesn't apply the root's overrides to packages it only reaches through workspaces. The rest keep
- * their override: an optional or platform-bound copy could make the install fail as a required dependency, and an
+ * (seen in 11.21.3) doesn't apply the root's overrides to packages it only reaches through a link, such as a workspace,
+ * even one the root depends on. The rest keep their override: an optional or platform-bound copy could make the install fail as a required dependency, and an
  * override meant for another copy, or the repository's own rule, could contradict the declaration.
  */
 function anchorsAtRoot(graph: NpmGraph, copy: Copy, overrides: RepositoryOverrides): boolean {
@@ -147,21 +147,20 @@ function anchorsAtRoot(graph: NpmGraph, copy: Copy, overrides: RepositoryOverrid
   const entry = graph.packages[copy.path]!;
   const restricted = entry.optional === true || entry.devOptional === true || entry.os !== undefined || entry.cpu !== undefined || entry.libc !== undefined;
   const alone = graph.copies().every((other) => other.path === copy.path || other.installedAs !== copy.installedAs && other.name !== copy.name);
-  return !restricted && alone && reachedOnlyThroughWorkspaces(graph, copy.path);
+  return !restricted && alone && reachedOnlyThroughLinks(graph, copy.path);
 }
 
-function reachedOnlyThroughWorkspaces(graph: NpmGraph, path: string): boolean {
-  const linksTo = (dir: string) => Object.entries(graph.packages).filter(([, entry]) => entry.link === true && entry.resolved === dir).map(([link]) => link);
+function reachedOnlyThroughLinks(graph: NpmGraph, path: string): boolean {
   const seen = new Set([path]);
-  let fromWorkspace = false;
+  let linked = false;
   for (const reached of seen) {
     for (const edge of graph.edgesTo(reached)) {
       if (edge.from === "") return false;
-      fromWorkspace ||= edge.declared;
-      for (const dependent of edge.declared ? linksTo(edge.from) : [edge.from]) seen.add(dependent);
+      if (edge.declared) linked = true;
+      else seen.add(edge.from);
     }
   }
-  return fromWorkspace;
+  return linked;
 }
 
 /** Only a root/workspace-local copy can be anchored without changing an installed package. */

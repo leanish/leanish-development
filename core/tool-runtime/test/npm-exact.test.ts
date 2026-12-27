@@ -75,19 +75,9 @@ describe("temporary exact npm declarations", () => {
       expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws"], dependencies: { middle: "^1" } } })).toEqual(overridden);
     });
 
-    it("keeps the override for one the root reaches through a workspace it depends on", () => {
-      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws"], dependencies: { ws: "*" } } })).toEqual(overridden);
-      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws", "app"], dependencies: { app: "*" } }, app: { dependencies: { ws: "*" } }, "node_modules/app": { link: true, resolved: "app" } })).toEqual(overridden);
-    });
-
-    it("declares one that a workspace reaches through another", () => {
-      expect(pinLib({ ...inWorkspace, app: { dependencies: { ws: "*" } }, "node_modules/app": { link: true, resolved: "app" } })).toEqual({ devDependencies: { lib: "1.1.0" } });
-    });
-
-    it("tells a workspace's local folder from one the root declares", () => {
-      const app = { app: { dependencies: { ws: "file:../ws" } }, "node_modules/app": { link: true, resolved: "app" } };
-      expect(pinLib({ ...inWorkspace, ...app })).toEqual({ devDependencies: { lib: "1.1.0" } });
-      expect(pinLib({ ...inWorkspace, "": { dependencies: { ws: "file:ws" } } })).toEqual(overridden);
+    it("declares one that the root only reaches through a link, because npm ignores its override there too", () => {
+      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws"], dependencies: { ws: "*" } } })).toEqual({ devDependencies: { lib: "1.1.0" } });
+      expect(pinLib({ ...inWorkspace, "": { dependencies: { ws: "file:ws" } } })).toEqual({ devDependencies: { lib: "1.1.0" } });
     });
 
     it("keeps the override when another copy, or the repository's own rule, could contradict the declaration", () => {
