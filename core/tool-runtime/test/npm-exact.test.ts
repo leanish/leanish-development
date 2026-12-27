@@ -50,13 +50,13 @@ describe("temporary exact npm declarations", () => {
   });
 
   describe("a transitive copy when workspace copies may be anchored", () => {
-    const pinLib = (packages: Record<string, object>, options = { anchorWorkspaceCopies: true }) => {
+    const pinLib = (packages: Record<string, object>, options = { anchorWorkspaceCopies: true }, root: Record<string, unknown> = {}) => {
       const graph = new NpmGraph({ packages });
       const copy = graph.copies().find((candidate) => candidate.path.endsWith("node_modules/lib"))!;
-      return pinnedManifests(graph, [{ copy, target: "1.1.0" }], new Map([["", {}], ["ws", {}]]), repositoryOverrides({}), options).get("");
+      return pinnedManifests(graph, [{ copy, target: "1.1.0" }], new Map([["", root], ["ws", {}]]), repositoryOverrides(root), options).get("");
     };
     const lib = { version: "1.2.0" };
-    const inWorkspace = { "": {}, ws: { devDependencies: { parent: "^1" } }, "node_modules/ws": { link: true }, "node_modules/parent": { version: "1.0.0", dependencies: { middle: "^1" } }, "node_modules/middle": { version: "1.0.0", dependencies: { lib: "^1" } }, "node_modules/lib": lib };
+    const inWorkspace = { "": { workspaces: ["ws"] }, ws: { devDependencies: { parent: "^1" } }, "node_modules/ws": { link: true, resolved: "ws" }, "node_modules/parent": { version: "1.0.0", dependencies: { middle: "^1" } }, "node_modules/middle": { version: "1.0.0", dependencies: { lib: "^1" } }, "node_modules/lib": lib };
     const overridden = { overrides: { "lib@1.2.0": "1.1.0" } };
 
     it("declares one that only workspaces reach in the root, because npm ignores its override", () => {
@@ -72,7 +72,31 @@ describe("temporary exact npm declarations", () => {
     });
 
     it("keeps the override for one the root reaches too", () => {
-      expect(pinLib({ ...inWorkspace, "": { dependencies: { middle: "^1" } } })).toEqual(overridden);
+      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws"], dependencies: { middle: "^1" } } })).toEqual(overridden);
+    });
+
+    it("keeps the override for one the root reaches through a workspace it depends on", () => {
+      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws"], dependencies: { ws: "*" } } })).toEqual(overridden);
+      expect(pinLib({ ...inWorkspace, "": { workspaces: ["ws", "app"], dependencies: { app: "*" } }, app: { dependencies: { ws: "*" } }, "node_modules/app": { link: true, resolved: "app" } })).toEqual(overridden);
+    });
+
+    it("declares one that a workspace reaches through another", () => {
+      expect(pinLib({ ...inWorkspace, app: { dependencies: { ws: "*" } }, "node_modules/app": { link: true, resolved: "app" } })).toEqual({ devDependencies: { lib: "1.1.0" } });
+    });
+
+    it("keeps the override when a local folder reaches it, or the repository has no workspaces", () => {
+      expect(pinLib({ ...inWorkspace, app: { dependencies: { ws: "file:../ws" } } })).toEqual(overridden);
+      expect(pinLib({ ...inWorkspace, "": {} })).toEqual(overridden);
+    });
+
+    it("keeps the override when another copy, or the repository's own rule, could contradict the declaration", () => {
+      expect(pinLib({ ...inWorkspace, "node_modules/parent/node_modules/lib": { version: "1.1.0" } })).toEqual(overridden);
+      const root = { overrides: { "lib@^2": "2.1.0" } };
+      expect(pinLib(inWorkspace, undefined, root)).toEqual({ overrides: { ...root.overrides, "lib@1.2.0": "1.1.0" } });
+    });
+
+    it("names an alias's package in its declaration", () => {
+      expect(pinLib({ ...inWorkspace, "node_modules/lib": { ...lib, name: "real-lib" } })).toEqual({ devDependencies: { lib: "npm:real-lib@1.1.0" } });
     });
 
     it.each([{ optional: true }, { devOptional: true }, { os: ["darwin"] }, { cpu: ["arm64"] }, { libc: ["musl"] }])("keeps the override for one that not every install needs: %j", (limits) => {

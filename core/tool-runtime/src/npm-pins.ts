@@ -76,7 +76,7 @@ export function pinnedManifests(graph: NpmGraph, pins: ReadonlyArray<Pin>, manif
       rootOverrides()[overrideKey] = exactSpec(pin);
       continue;
     }
-    if (options.anchorWorkspaceCopies === true && anchorsAtRoot(graph, pin.copy)) {
+    if (options.anchorWorkspaceCopies === true && anchorsAtRoot(graph, pin.copy, overrides)) {
       declareTemporarily(pin, graph, manifests, edit);
       continue;
     }
@@ -138,28 +138,29 @@ function setDeclared(manifest: Manifest, key: string, spec: string, path: string
 
 /**
  * Whether a temporary root declaration can pin a transitive copy whose override npm would ignore: with a lockfile, npm
- * (seen in 11.21.3) doesn't apply the root's overrides to packages it only reaches through workspaces. An optional or
- * platform-bound copy keeps its override, because as a required dependency it could make the install fail elsewhere.
+ * (seen in 11.21.3) doesn't apply the root's overrides to packages it only reaches through workspaces. The rest keep
+ * their override: an optional or platform-bound copy could make the install fail as a required dependency, and an
+ * override meant for another copy, or the repository's own rule, could contradict the declaration.
  */
-function anchorsAtRoot(graph: NpmGraph, copy: Copy): boolean {
-  if (copy.path !== `node_modules/${copy.installedAs}`) return false;
+function anchorsAtRoot(graph: NpmGraph, copy: Copy, overrides: RepositoryOverrides): boolean {
+  if (copy.path !== `node_modules/${copy.installedAs}` || overrides.isComplex(copy.installedAs) || overrides.isComplex(copy.name)) return false;
   const entry = graph.packages[copy.path]!;
   const restricted = entry.optional === true || entry.devOptional === true || entry.os !== undefined || entry.cpu !== undefined || entry.libc !== undefined;
-  return !restricted && reachedOnlyThroughWorkspaces(graph, copy.path);
+  const alone = graph.copies().every((other) => other.path === copy.path || other.installedAs !== copy.installedAs && other.name !== copy.name);
+  return !restricted && alone && reachedOnlyThroughWorkspaces(graph, copy.path);
 }
 
 function reachedOnlyThroughWorkspaces(graph: NpmGraph, path: string): boolean {
+  if (graph.packages[""]?.workspaces === undefined) return false;
+  const linksTo = (dir: string) => Object.entries(graph.packages).filter(([, entry]) => entry.link === true && entry.resolved === dir).map(([link]) => link);
   const seen = new Set([path]);
   let fromWorkspace = false;
   for (const reached of seen) {
     for (const edge of graph.edgesTo(reached)) {
-      if (!edge.declared) {
-        seen.add(edge.from);
-      } else if (edge.from === "") {
-        return false;
-      } else {
-        fromWorkspace = true;
-      }
+      // The root reaches it, or a local folder that may not be a workspace does.
+      if (edge.from === "" || /^(?:file|link):/.test(edge.spec)) return false;
+      fromWorkspace ||= edge.declared;
+      for (const dependent of edge.declared ? linksTo(edge.from) : [edge.from]) seen.add(dependent);
     }
   }
   return fromWorkspace;

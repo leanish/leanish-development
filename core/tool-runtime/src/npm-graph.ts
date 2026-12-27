@@ -11,6 +11,10 @@ export interface LockEntry {
   readonly name?: string;
   readonly version?: string;
   readonly link?: boolean;
+  /** Where it comes from; a link's target directory. */
+  readonly resolved?: string;
+  /** The root's workspace patterns. */
+  readonly workspaces?: unknown;
   readonly inBundle?: boolean;
   readonly optional?: boolean;
   readonly devOptional?: boolean;

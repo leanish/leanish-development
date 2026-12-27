@@ -32,7 +32,7 @@ describe("retention under shared overrides", () => {
 
 it("anchors accepted and retained copies that only workspaces reach, whose overrides npm would ignore", () => {
   const graph = new NpmGraph({ packages: {
-    "": {},
+    "": { workspaces: ["ws"] },
     ws: { dependencies: { parent: "^1" } },
     "node_modules/parent": { version: "1.0.0", dependencies: { held: "^1", moved: "^1" } },
     "node_modules/held": { version: "1.9.0" },
