@@ -31,6 +31,7 @@ One PR's failure doesn't stop the others. While malware remains, bump-it publish
 | Recorded floors | They're a minimum with a reason. Security ones belong to secure-it |
 | Gradle transitives | They follow the dependency that brings them |
 | Gradle coordinates pinned with `strictly(...)` where they're declared | The pin is the owner's. The notes list each one |
+| Gradle's `kotlin-dsl` plugin | Each Gradle version expects one version of it. Declare `` `kotlin-dsl` `` without a version, and Gradle picks it |
 | Deprecated npm releases, as a target | One already in the base stays while nothing better exists. A major that would bring in a new deprecated copy fails |
 | `@types/node` above the oldest Node the repository supports | Types for a newer Node would hide errors. The minimum comes from `engines.node`, `.nvmrc`, `.node-version`, `volta.node` and the versions in `actions/setup-node`; with none readable, it stays within its major. One already above is left for a person |
 | Copies that can't be judged, such as those under complex scoped overrides | They stay at the base version, with a note |

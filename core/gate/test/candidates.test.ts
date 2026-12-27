@@ -724,6 +724,22 @@ describe("bumpCandidates", () => {
     ]);
   });
 
+  it("leaves the kotlin-dsl plugin to Gradle, and still moves the rest", async () => {
+    const head = await tree({}, {
+      "build.gradle.kts": 'plugins { id("org.gradle.kotlin.kotlin-dsl") version "6.7.13"; id("com.acme.free") version "1.0" }',
+    });
+    const plugin = (id: string, version: string) => ({ group: id, name: `${id}.gradle.plugin`, version, reason: undefined });
+    const gradle = { head: { tree: "worktree", builds: [{ build: ".", configurations: [
+      { id: ":buildscript.classpath", kind: "buildscript" as const, resolved: [], unresolved: [], error: undefined,
+        declared: [plugin("org.gradle.kotlin.kotlin-dsl", "6.7.13"), plugin("com.acme.free", "1.0")] },
+    ] }] } };
+    const found = await bumpCandidates(head, environment({}, {}), gradle as never);
+    expect(found.bumps.map((bump) => bump.name)).toEqual(["com.acme.free:com.acme.free.gradle.plugin"]);
+    expect(found.notes).toEqual([
+      "the kotlin-dsl plugin 6.7.13 (:buildscript.classpath) isn't moved: each Gradle version expects one version of it, which Gradle picks when the build declares `kotlin-dsl` without a version",
+    ]);
+  });
+
   it("never moves a coordinate pinned with strictly(...) anywhere, declared or as a constraint, noting the pins", async () => {
     const head = await tree({}, {
       "build.gradle.kts": 'dependencies { implementation("com.acme:shared:1.0"); implementation("com.acme:pinned:1.0"); implementation("com.acme:free:1.0") }',

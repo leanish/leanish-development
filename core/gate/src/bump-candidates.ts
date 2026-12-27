@@ -284,12 +284,15 @@ async function newestAged(
   return aged;
 }
 
+/** Each Gradle release expects one version of this plugin, so the newest one can be wrong for the repository's Gradle. */
+const KOTLIN_DSL_PLUGIN = "org.gradle.kotlin.kotlin-dsl:org.gradle.kotlin.kotlin-dsl.gradle.plugin";
+
 /**
  * The directly declared dependencies of the scanned tree, one per version, with where each is declared, sorted. A
  * Gradle dependency counts only when the repository's Gradle sources name it (see `gradleSourceIndex`): plugins add
  * dependencies too, and a bump needs a declaration to move. A coordinate pinned with `strictly(...)` (declared or as a
  * constraint) in any configuration that declares it isn't moved at all, in any configuration: the pin is the owner's.
- * The rest are listed in `notes`.
+ * Neither is the `kotlin-dsl` plugin, whose version follows Gradle's. The rest are listed in `notes`.
  */
 async function directOf(head: Tree, state: ScanState, floors: ReadonlyArray<Floor>): Promise<{ direct: Direct[]; notes: string[] }> {
   const byVersion = new Map<string, { pkg: PackageVersion; locations: Set<string>; declarations: NpmDeclaration[] }>();
@@ -316,6 +319,7 @@ async function directOf(head: Tree, state: ScanState, floors: ReadonlyArray<Floo
   const builds = state.inventory.gradle?.builds ?? [];
   const sources = builds.length === 0 ? undefined : await gradleSourceIndex(head);
   const unnamed = new Map<string, Set<string>>();
+  const kotlinDsl = new Set<string>();
   const declaredIn = new Map<string, Set<string>>();
   for (const build of builds) {
     for (const configuration of build.configurations) {
@@ -334,6 +338,10 @@ async function directOf(head: Tree, state: ScanState, floors: ReadonlyArray<Floo
         const name = `${declared.group}:${declared.name}`;
         if (floored.has(`${name}@${declared.version}`) || pins.has(name)) continue;
         const location = gradleLocation(build.build, configuration.id);
+        if (name === KOTLIN_DSL_PLUGIN) {
+          kotlinDsl.add(`${declared.version} (${location})`);
+          continue;
+        }
         if (!sources!.named(declared.group, declared.name)) {
           const key = `${name}@${declared.version}`;
           unnamed.set(key, (unnamed.get(key) ?? new Set()).add(location));
@@ -347,6 +355,7 @@ async function directOf(head: Tree, state: ScanState, floors: ReadonlyArray<Floo
     ...[...unnamed.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([key, locations]) =>
       `${key}: not named in the repository's Gradle sources (${[...locations].sort().join(", ")}), so it isn't moved automatically; a plugin may add it, or it uses notation bump-it doesn't read`),
     ...[...pins.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([name, locations]) => strictPinNote(name, locations)),
+    ...[...kotlinDsl].sort().map((declared) => `the kotlin-dsl plugin ${declared} isn't moved: each Gradle version expects one version of it, which Gradle picks when the build declares \`kotlin-dsl\` without a version`),
   ];
   for (const pkg of state.packages.filter((located) => located.ecosystem === "GitHub Actions")) {
     for (const location of pkg.locations) add(pkg, location);

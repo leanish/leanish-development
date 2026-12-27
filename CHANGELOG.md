@@ -49,6 +49,9 @@
 
 ### Fixed
 
+- bump-it no longer moves Gradle's `kotlin-dsl` plugin. Each Gradle version expects one version of it, and one update that
+  went past it kept the whole routine from opening. A note names the version it leaves; if the build declares
+  `kotlin-dsl` without a version, Gradle picks it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.
