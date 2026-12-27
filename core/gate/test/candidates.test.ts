@@ -724,7 +724,7 @@ describe("bumpCandidates", () => {
     ]);
   });
 
-  it("leaves the kotlin-dsl plugin to Gradle, and still moves the rest", async () => {
+  it("leaves the kotlin-dsl plugin to Gradle, and still considers the rest", async () => {
     const head = await tree({}, {
       "build.gradle.kts": 'plugins { id("org.gradle.kotlin.kotlin-dsl") version "6.7.13"; id("com.acme.free") version "1.0" }',
     });
