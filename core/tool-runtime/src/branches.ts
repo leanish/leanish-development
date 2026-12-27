@@ -3,7 +3,7 @@ import type { GitHubPullRequest } from "@leanish/agent-runtime/types/clients";
 import type { PreparedBranch, WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { freeBranch } from "./own-pr.ts";
-import { clearLeftoverBranch, type PublicationContext } from "./publication.ts";
+import type { PublicationContext } from "./publication.ts";
 
 export interface UnitBranch {
   /** The unit's topic, which names a fresh branch (`freeBranch`). */
@@ -49,15 +49,35 @@ async function reusedBranch(context: PublicationContext, pr: GitHubPullRequest, 
 }
 
 async function freshBranch(context: PublicationContext, unit: UnitBranch): Promise<PreparedBranch> {
-  const taken = new Set([...unit.own.map((pr) => pr.headRef), ...unit.taken]);
-  if (unit.reserved !== undefined && taken.has(unit.reserved)) throw new Error(`${unit.reserved} was reserved for this unit, but another PR or unit has it`);
-  const branch = unit.reserved ?? freeBranch(context.rules, unit.now, unit.topic, taken);
-  unit.taken.add(branch);
-  await clearLeftoverBranch(context.github, context.rules, context.repo, branch);
+  const branch = await freshName(context, unit);
   const fresh = await context.workspace.prepareBranch(context.workingCopy, { branch, start: "default" });
   if (fresh.kind !== "prepared") throw new Error(`${branch} couldn't be prepared`);
   assertBase(context, fresh.prepared, unit.baseSha);
   return fresh.prepared;
+}
+
+/**
+ * The fresh branch's name: the reserved one, or the first the topic gives that nobody has. A branch already in the
+ * repository keeps its name, even without a PR: nothing says whose commits it has.
+ */
+async function freshName(context: PublicationContext, unit: UnitBranch): Promise<string> {
+  const taken = new Set([...unit.own.map((pr) => pr.headRef), ...unit.taken]);
+  if (unit.reserved !== undefined) {
+    if (taken.has(unit.reserved)) throw new Error(`${unit.reserved} was reserved for this unit, but another PR or unit has it`);
+    unit.taken.add(unit.reserved);
+    if (await exists(context, unit.reserved)) throw new Error(`${unit.reserved} was reserved for this unit, but the repository already has that branch`);
+    return unit.reserved;
+  }
+  for (;;) {
+    const branch = freeBranch(context.rules, unit.now, unit.topic, taken);
+    taken.add(branch);
+    unit.taken.add(branch);
+    if (!await exists(context, branch)) return branch;
+  }
+}
+
+async function exists(context: PublicationContext, branch: string): Promise<boolean> {
+  return (await context.workspace.remoteHead(context.workingCopy, branch)) !== null;
 }
 
 function assertBase(context: PublicationContext, prepared: PreparedBranch, baseSha: string): void {

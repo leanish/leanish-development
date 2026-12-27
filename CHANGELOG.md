@@ -45,6 +45,9 @@
 
 ### Fixed
 
+- secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
+  PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with

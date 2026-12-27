@@ -7,7 +7,7 @@ import type { PreparedBranch, WorkingCopy } from "@leanish/agent-runtime/types/w
 import { InMemoryWorkspace } from "@leanish/agent-runtime/working-copy/in-memory-workspace";
 import { ownPullRequests, stateOf, withMarker, verifiedStateOf } from "../src/own-pr.ts";
 import { planBlock } from "../src/plan-blocks.ts";
-import { assertPublishable, clearLeftoverBranch, closeAndDelete, markReady, ownOpenPullRequests, publishNew, publishUpdate, recordState, rewriteText, type PublicationContext } from "../src/publication.ts";
+import { assertPublishable, closeAndDelete, markReady, ownOpenPullRequests, publishNew, publishUpdate, recordState, rewriteText, type PublicationContext } from "../src/publication.ts";
 import { BASE_SHA, FakeGitHub, HEAD_SHA, OWN_BRANCH, ownPr, PUSHED_SHA, RULES, marked, SIGNED, signedRecord, TOOL_LOGIN } from "./fake-github.ts";
 
 const WC: WorkingCopy = { projectId: "leanish/widget", path: "/synthetic/leanish/widget", branch: "main", headSha: BASE_SHA, gitDir: "/x/.git" };
@@ -514,7 +514,7 @@ describe("publication", () => {
     expect(await closeAndDelete(context(draft), 7, HEAD_SHA, "held too long", { onlyDraft: true })).toBe("closed");
   });
 
-  it("lists the tool's open PRs oldest first, and clears a leftover branch but not one with an open PR", async () => {
+  it("lists the tool's open PRs oldest first, and every branch of the repository with an open PR as taken", async () => {
     const foreign = ownPr({ number: 4, nodeId: "n4", author: "a-writer", headRef: "secure-it/2026-10-07-lodash" });
     const github = new FakeGitHub(ownPr({ number: 9, nodeId: "n9" }), ownPr(), ownPr({ number: 3, nodeId: "n3", labels: [], body: "not ours" }), foreign,
       ownPr({ number: 5, nodeId: "n5", author: "a-writer", headRepo: "someone/widget", headRef: "secure-it/2026-10-07-forked" }),
@@ -525,10 +525,5 @@ describe("publication", () => {
     expect(occupied.has("secure-it/2026-10-07-lodash")).toBe(true);
     // A fork's branch of that name isn't the repository's.
     expect([...occupied].sort()).toEqual([OWN_BRANCH, "secure-it/2026-10-07-lodash"].sort());
-    github.branches.add("secure-it/2026-10-07-vite");
-    await clearLeftoverBranch(github, RULES, "leanish/widget", "secure-it/2026-10-07-vite");
-    expect(github.branches.has("secure-it/2026-10-07-vite")).toBe(false);
-    await clearLeftoverBranch(github, RULES, "leanish/widget", "secure-it/2026-10-07-gone");
-    await expect(clearLeftoverBranch(github, RULES, "leanish/widget", OWN_BRANCH)).rejects.toThrow("already has an open PR (#");
   });
 });

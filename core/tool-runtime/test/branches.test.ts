@@ -63,24 +63,34 @@ describe("prepareUnitBranch", () => {
     expect(reusing.reverted).toEqual([]);
   });
 
-  it("starts a fresh branch at the base, clearing a leftover of that name, past the open PRs' and this run's branches", async () => {
+  it("starts a fresh branch at the base, past the open PRs' and this run's branches and any the repository already has, which stays", async () => {
     const github = new FakeGitHub();
-    github.branches.add("secure-it/2026-10-07-vite-3");
     const workspace = new InMemoryWorkspace();
+    workspace.setRemoteHead("secure-it/2026-10-07-vite-3", OTHER_SHA);
     const fresh = unit({ own: [ownPr({ headRef: "secure-it/2026-10-07-vite" })], taken: new Set(["secure-it/2026-10-07-vite-2"]) });
     const prepared = await prepareUnitBranch(context(github, workspace), fresh);
-    expect(prepared).toEqual({ branch: "secure-it/2026-10-07-vite-3", baseSha: BASE_SHA, remoteHeadSha: null, preparedSha: BASE_SHA });
-    expect(workspace.preparations.map((entry) => entry.args)).toEqual([{ branch: "secure-it/2026-10-07-vite-3", start: "default" }]);
-    expect(github.branches.has("secure-it/2026-10-07-vite-3")).toBe(false);
-    expect([...fresh.taken]).toEqual(["secure-it/2026-10-07-vite-2", "secure-it/2026-10-07-vite-3"]);
+    expect(prepared).toEqual({ branch: "secure-it/2026-10-07-vite-4", baseSha: BASE_SHA, remoteHeadSha: null, preparedSha: BASE_SHA });
+    expect(workspace.preparations.map((entry) => entry.args)).toEqual([{ branch: "secure-it/2026-10-07-vite-4", start: "default" }]);
+    expect(github.calls).toEqual([]);
+    expect(workspace.deletions).toEqual([]);
+    expect([...fresh.taken]).toEqual(["secure-it/2026-10-07-vite-2", "secure-it/2026-10-07-vite-3", "secure-it/2026-10-07-vite-4"]);
     expect(fresh.reverted).toEqual([]);
+  });
+
+  it("refuses a reserved branch the repository already has, instead of deleting it or taking another name", async () => {
+    const workspace = new InMemoryWorkspace();
+    const reserved = "secure-it/2026-10-05-take-early-12";
+    workspace.setRemoteHead(reserved, OTHER_SHA);
+    await expect(prepareUnitBranch(context(new FakeGitHub(), workspace), unit({ reserved }))).rejects.toThrow("the repository already has that branch");
+    expect(workspace.preparations).toEqual([]);
+    expect(workspace.deletions).toEqual([]);
   });
 
   it("keeps a fresh branch reserved when preparing it fails, so the next unit of the run takes another", async () => {
     const taken = new Set<string>();
-    const github = new FakeGitHub(ownPr({ number: 8, headRef: "secure-it/2026-10-07-vite", body: "a person's PR", labels: [] }));
-    // An open PR on the name (someone's, not the tool's): clearing the leftover refuses.
-    await expect(prepareUnitBranch(context(github), unit({ taken }))).rejects.toThrow("already has an open PR (#8)");
+    const unreachable = new InMemoryWorkspace();
+    unreachable.remoteHead = async () => { throw new Error("GitHub is unreachable"); };
+    await expect(prepareUnitBranch(context(new FakeGitHub(), unreachable), unit({ taken }))).rejects.toThrow("GitHub is unreachable");
     const refusing = new InMemoryWorkspace();
     refusing.prepareBranch = async () => ({ kind: "conflict" });
     await expect(prepareUnitBranch(context(new FakeGitHub(), refusing), unit({ taken }))).rejects.toThrow("secure-it/2026-10-07-vite-2 couldn't be prepared");
