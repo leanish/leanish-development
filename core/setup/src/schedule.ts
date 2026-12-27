@@ -203,6 +203,11 @@ export async function scheduleCheck(options: ScheduleOptions & { readonly taskFi
       if (typeof found["folder"] !== "string" || await realpath(found["folder"]) !== await realpath(expected.folder)) differences.push("folder");
     } catch { differences.push("folder"); }
   }
+  if (differences.length === 0 && found["folder"] === undefined) {
+    return result("schedule-check", "task", "needs-confirmation",
+      "The fields the app returned match, but the task's folder isn't among them. The person must check in the app that the task runs outside the release's and the installation's folders, and that its permission mode doesn't approve edits outside its own. Running this again with the same export asks the same",
+      { taskId: expected.taskId, differences });
+  }
   return result("schedule-check", "task", differences.length === 0 ? "already-done" : "blocked",
     differences.length === 0 ? "App readback matches the expected task; unattended permission and a real test run remain separate acceptance checks" : "App readback differs; reconcile through the app and export again",
     { taskId: expected.taskId, differences });

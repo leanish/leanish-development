@@ -211,10 +211,10 @@ It compares what the app shows with what `schedule` described. Save what you obs
 | `cron` or `schedule` | Five fields, or a daily or weekly RRULE (`RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=17`). Any other constraint blocks |
 | `enabled` | Must be true |
 | `prompt` | Exactly, except for whitespace at the end |
-| `folder` | By its real path. Claude may leave it out, because it stores none |
+| `folder` | By its real path. Claude may leave it out, because it stores none: then a match needs your confirmation |
 | `timeZone` | `local` or the generated zone. Without it, local |
 
-A match is `already-done`. A mismatch is `blocked`, and `data.differences` names the fields without their values. If Codex returns no fields, it blocks: the person's own look at the automation is then the evidence, and the readback is reported as unverified. A match doesn't prove that the app has permission, nor that a run ever fired.
+A match is `already-done`. For Claude without a `folder`, it's `needs-confirmation`: check in the app that the task doesn't run in a folder with the release or the tools' files, and that its permission mode doesn't approve edits outside its own. A mismatch is `blocked`, and `data.differences` names the fields without their values. If Codex returns no fields, it blocks: the person's own look at the automation is then the evidence, and the readback is reported as unverified. A match doesn't prove that the app has permission, nor that a run ever fired.
 
 ## Fixture repositories
 
