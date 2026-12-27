@@ -12,7 +12,9 @@ Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/ma
 
 **2. If guided setup changed, install the candidate for real:** `release --candidate v<version>-rc.<n>`, then that tag as `--release`, with the fixture repositories opted in. Go through adopting the gate, a test run, the scheduled task, its readback and one unattended run. A candidate can touch only fixture repositories: `gate`, `batch`, `test-run` and `schedule` refuse any other. After the stable release, move the task to it (`schedule ... --release v<version>`) or delete it.
 
-**3. Run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs:
+**3. If the gate changed, get its CI evidence from Actions,** with a PR (compare) and a push to the default branch (scan) in repositories pinned to the candidate. Running the tools doesn't move those pins.
+
+**4. Last, the benchmark: run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs. Do it only when the candidate is approved and just the final release is left: every review, the last one included, and every other check found no blocker. So that last review doesn't wait for this step. If the benchmark finds a blocker, the fix needs a new candidate.
 
 ```bash
 node core/setup/src/cli.ts release --candidate v<version>-rc.<n>
@@ -24,8 +26,6 @@ bash core/setup/scripts/fixture-pass.sh --release v<version>-rc.<n> --owner <own
 - **Each pass starts by deleting every tool branch there,** which closes their PRs. To see which ones first, run `fixture-cleanup` on the same configs without `--apply`. It stops if a branch is blocked.
 - Then it runs secure-it and bump-it with `batch`. It changes the configs' `agent:` section for the pass, and restores it at the end.
 - **Save the evidence of a pass, its PRs and their CI, before starting the next one.** Closed PRs stay readable; their branches don't.
-
-**4. If the gate changed, get its CI evidence from Actions,** with a PR (compare) and a push to the default branch (scan) in repositories pinned to the candidate. Running the tools doesn't move those pins.
 
 Runs from a candidate's checkout follow the [adoption guide](adopting-tools.md). Fixture repositories take part only in a candidate's passes, never in regular ones.
 

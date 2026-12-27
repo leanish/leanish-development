@@ -309,10 +309,12 @@ Keep these records outside the tool agent's workspace when running fixture trial
 their environment allows them;
 report these skips separately from passed tests:
 
-- **Real Gradle** (the gate's inventory coverage and reference tests, secure-it's floor-removal and parent-search
-  tests): only with `SUPPLY_CHAIN_GRADLE_TESTS=1`, which CI sets.
+- **Real Gradle** (the gate's inventory coverage, reference and rate-limit tests, secure-it's floor-removal,
+  parent-search and young-fix tests): only with `SUPPLY_CHAIN_GRADLE_TESTS=1`, which CI sets.
 - **Seatbelt** (`runSandboxed`): only on macOS where `codex sandbox` can apply a sandbox inside the current process.
 - **macOS only:** the launchd plist checks and `run.sh`'s contract tests.
+- **Real Claude Code** (document-it's read limits): only with `DOCUMENT_IT_CLAUDE_TESTS=1`, which CI doesn't set. It needs
+  a signed-in Claude Code and spends tokens.
 
 The reusable workflow also inventories base/head and runs the gate on the exact PR candidate.
 
