@@ -1313,8 +1313,8 @@ rc.4 (397a15b), on macOS:
 - **Not repeated**: the passes over the fixtures. The gate's code didn't change.
 - **Linux**: not tried by hand. CI ran the tests there on the released commit (#584).
 
-Haiku, Sol and Astra approved rc.4. The limits they left need a clone whose git config someone edited: several push URLs, or
-its own `http.extraHeader`, cookies or client certificates.
+Haiku, Sol and Astra found nothing that blocked rc.4. The new limits they left need a clone whose git config someone edited,
+such as one with several push URLs, a password in its push URL, or its own `http.extraHeader`, cookies or client certificates.
 
 Released as v0.12.3 (a7f2ce7), rc.4 with only the CHANGELOG's date changed, and merged into main with #583. npm has
 `@leanish/agent-runtime` 0.12.3, with the integrity the workflow staged. The scheduled tools moved to it.
