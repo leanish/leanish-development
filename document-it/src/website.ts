@@ -232,7 +232,9 @@ function removeCredentials(content: Element, base: URL): void {
   for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]] as const) {
     for (const element of content.querySelectorAll(selector)) {
       const url = URL.parse(element.getAttribute(attribute)!, base.href);
-      if (url !== null && (url.username !== "" || url.password !== "")) element.setAttribute(attribute, withoutCredentials(url).href);
+      // An address that doesn't parse, such as one with a bad port, can still have credentials: only its text stays.
+      if (url === null) element.replaceWith(attribute === "src" ? element.getAttribute("alt") ?? "" : element.textContent ?? "");
+      else if (url.username !== "" || url.password !== "") element.setAttribute(attribute, withoutCredentials(url).href);
     }
   }
 }

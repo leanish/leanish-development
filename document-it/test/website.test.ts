@@ -271,6 +271,10 @@ describe("readHtml", () => {
     expect(read('<table><tr><td class="rouge-gutter gl"><pre class="lineno">1\n2</pre></td><td><pre>a</pre></td></tr></table>').text).toBe("```text\na\n```");
   });
 
+  it("keeps only the text of a link or an image whose address doesn't parse, since it can have credentials", () => {
+    expect(read('<p><a href="https://user:hunter2@widget.example:port/">Guide</a> <img alt="Logo" src="https://user:hunter2@["> <a href="b">B</a></p>').text).toBe("Guide Logo [B](b)");
+  });
+
   it("resolves links from the page's base", () => {
     expect([...read('<base href="/docs/v2/"><a href="a">a</a><a href="http://[">bad</a>').links].map(String)).toEqual([`${SITE}/docs/v2/a`]);
   });
