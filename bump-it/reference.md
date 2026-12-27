@@ -108,7 +108,7 @@ The [shared steps](../core/tool-runtime) leave human pushes alone and handle pen
 | The same plan | Merges base, applies the moves again, verifies and pushes. A major's code conflicts go to the agent, and a clean merge keeps its adaptations |
 | Something can't be decided, or a major's peers are now blocked | Reports an `error` and keeps the PR for a later review |
 
-**Failed CI:** a major gets at most two adaptations. A routine is only reported, and closes once the shared budget of two attempts is spent.
+**Failed CI:** a major gets at most two adaptations. A routine is only reported, and stays open.
 
 Review reads each PR's own CI. The daily scan of the default branch is still the gate's job.
 

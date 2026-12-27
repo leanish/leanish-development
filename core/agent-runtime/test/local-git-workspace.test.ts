@@ -1,6 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/local-git-workspace.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: `RepoSource` instead of catalog-it's `Project`; a new id-validation regression test; new `remote-merging` and `beforePush` tests;
-// new stale-tracking-ref, git-stderr, missing-half and same-commit branch tests;
+// new stale-tracking-ref, git-stderr, missing-half, same-commit branch and token-visibility tests;
 // imports this package's modules from `../src/` instead of `../../src/`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -13,11 +13,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { WorkingCopy } from "../src/types/working-copy.ts";
 import { LocalGitWorkspace } from "../src/working-copy/local-git-workspace.ts";
 
-// The clone-auth *decision* logic (host match, header, https-only) is covered
-// exhaustively in git-clone-auth.test.ts. Here we exercise the real `git` CLI
-// to confirm (a) cloning still works and (b) a supplied token never lands in
-// the working copy's .git/config — the invariant the one-shot `-c` mechanism
-// exists to guarantee.
+// Which URLs get the token, and how git's helper reads it, is covered in
+// git-clone-auth.test.ts. Here the real `git` CLI runs every network call, to
+// confirm that they work and that the token is never in git's arguments or
+// environment, nor in the clone's .git/config.
 const hasGit = spawnSync("git", ["--version"]).status === 0;
 
 function git(cwd: string, args: ReadonlyArray<string>): void {
@@ -110,7 +109,6 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     expect(gitDir.startsWith(dest)).toBe(false);
     expect(readFileSync(join(dest, ".git"), "utf8")).toBe(`gitdir: ${realpathSync(gitDir)}\n`);
     const config = readFileSync(join(gitDir, "config"), "utf8");
-    expect(config).not.toContain("extraheader");
     expect(config).not.toContain(TOKEN);
   });
 
@@ -129,10 +127,7 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     const second = await ws_(root).sync([proj]);
     expect(second.report[0]?.outcome).toBe("no-change");
 
-    // The fetch path uses the same one-shot `-c` mechanism as clone — nothing
-    // credential-shaped should ever land in .git/config.
     const config = readFileSync(join(second.workingCopies[0]!.gitDir!, "config"), "utf8");
-    expect(config).not.toContain("extraheader");
     expect(config).not.toContain(TOKEN);
 
     function ws_(workspaceRoot: string): LocalGitWorkspace {
@@ -221,20 +216,80 @@ describe.skipIf(!hasGit)("LocalGitWorkspace (real git)", () => {
     expect(await ws.remoteHead(workingCopy, "secure-it/x")).toBe(base);
   });
 
+  it.each([
+    ["its URL", ["remote", "set-url", "origin"]],
+    ["its push URL", ["remote", "set-url", "--push", "origin"]],
+  ])("refuses a clone that has a password in %s, and leaves it as it was", async (_, setUrl) => {
+    const src = makeSourceRepo();
+    const root = makeRoot();
+    const { path, gitDir } = (await new LocalGitWorkspace({ workspaceRoot: root }).sync([project(src)])).workingCopies[0]!;
+    git(path, ["--git-dir", gitDir!, ...setUrl, "https://someone:secret@github.com/acme/widget.git"]);
+    const config = readFileSync(join(gitDir!, "config"), "utf8");
+
+    const error = await new LocalGitWorkspace({ workspaceRoot: root, gitAuth: { host: "github.com", token: TOKEN } })
+      .sync([project("https://github.com/acme/widget.git")]).then(() => null, (e: unknown) => e as Error);
+
+    expect(error?.message).toBe("a URL with its own password can't be used with the token for github.com");
+    expect(readFileSync(join(gitDir!, "config"), "utf8")).toBe(config);
+  });
+
+  // `reads`: whether the call reads the token, as git does only when GitHub answers 401. The recorder does it in git's
+  // place, because the repository is local; git-clone-auth.test.ts covers git's own helper.
+  it.each([true, false])("keeps the token out of git's arguments and environment in every network call (token read: %s)", async (reads) => {
+    const src = makeSourceRepo();
+    git(src, ["config", "receive.denyCurrentBranch", "ignore"]);
+    const dir = mkdtempSync(join(tmpdir(), "lgw-recorder-"));
+    tmpDirs.push(dir);
+    const log = join(dir, "log");
+    const basic = Buffer.from(`x-access-token:${TOKEN}`).toString("base64");
+    // Records git's home and arguments, and whether its environment has the token, then runs the real git with the GitHub URL led to the local repository.
+    const bin = join(dir, "git");
+    writeFileSync(bin, `#!/bin/sh
+printf 'home %s\\ncall %s\\n' "$HOME" "$*" >> '${log}'
+case "$(env)" in *'${TOKEN}'* | *'${basic}'*) echo 'token in the environment' >> '${log}' ;; esac
+case "$*" in *credential.https://github.com.helper=*) ${reads ? `cat <&3 >> '${dir}/credentials'` : ":"} ;; esac
+exec git -c 'url.${src}.insteadOf=https://github.com/acme/widget.git' "$@"
+`, { mode: 0o755 });
+    const ws = new LocalGitWorkspace({
+      workspaceRoot: makeRoot(), gitBin: bin, gitAuth: { host: "github.com", token: TOKEN }, commitIdentity: { name: "Tool", email: "tool@example.com" },
+    });
+
+    const workingCopy = (await ws.sync([project("https://github.com/acme/widget.git")])).workingCopies[0]!;
+    const preparation = await ws.prepareBranch(workingCopy, { branch: "secure-it/x", start: "default" });
+    if (preparation.kind !== "prepared") throw new Error("expected a prepared branch");
+    writeFileSync(join(workingCopy.path, "README.md"), "edited\n");
+    const pushed = await ws.publishBranch(workingCopy, preparation.prepared, { message: "edit" });
+    if (pushed.kind !== "pushed") throw new Error("expected a push");
+    expect(gitOut(src, ["rev-parse", "secure-it/x"])).toBe(pushed.sha);
+    expect(await ws.deleteRemoteBranch(workingCopy, { branch: "secure-it/x", expectedSha: pushed.sha })).toEqual({ kind: "deleted" });
+
+    const recorded = readFileSync(log, "utf8");
+    const authenticated = recorded.split("\n").filter((line) => line.startsWith("call ") && line.includes("credential.https://github.com.helper="));
+    // clone, prepare's fetch, publish's ls-remote and push, and the deletion.
+    expect(authenticated.map((line) => / (clone|fetch|ls-remote|push) /.exec(line)?.[1])).toEqual(["clone", "fetch", "ls-remote", "push", "push"]);
+    expect(recorded).not.toContain(TOKEN);
+    expect(recorded).not.toContain(basic);
+    expect(recorded).not.toContain("token in the environment");
+    // An account in ~/.netrc would go before the token.
+    const homes = recorded.split("home ").slice(1).map((entry) => ({ home: entry.split("\n")[0], authenticates: entry.includes("credential.https://github.com.helper=") }));
+    expect(new Set(homes.filter((call) => call.authenticates).map((call) => call.home))).toEqual(new Set(["/dev/null"]));
+    expect(new Set(homes.filter((call) => !call.authenticates).map((call) => call.home))).toEqual(new Set([process.env["HOME"]]));
+    if (reads) expect(readFileSync(join(dir, "credentials"), "utf8")).toBe(`username=x-access-token\npassword=${TOKEN}\n`.repeat(authenticated.length));
+  });
+
   it("masks the token in git failure error messages", async () => {
     const ws = new LocalGitWorkspace({
       workspaceRoot: makeRoot(),
       gitBin: makeFailingGit(),
       gitAuth: { host: "github.com", token: TOKEN },
     });
-    // Matching https host → the auth arg is attached; the fake git then fails,
-    // so the workspace builds an error message that includes the argv.
+    // Matching https host, so git gets the token; the fake git then fails, and
+    // the error message includes the argv.
     const err = await ws
       .sync([project("https://github.com/acme/widget.git")])
       .then(() => null, (e: unknown) => e as Error);
 
     expect(err).toBeInstanceOf(Error);
-    expect(err?.message).toMatch(/extraheader=<redacted>/);
     expect(err?.message).not.toContain(TOKEN);
     expect(err?.message).not.toContain(Buffer.from(`x-access-token:${TOKEN}`).toString("base64"));
   });

@@ -310,6 +310,18 @@ describe("reviewOpenPullRequests", () => {
     expect(github.calls.filter((call) => !call.startsWith("listOpenPullRequests"))).toEqual([]);
   });
 
+  it.each([0, MAX_ADAPTATIONS])("only reports a failed CI it can't adapt to, however many reviews find it (attempts already spent: %i)", async (adaptations) => {
+    const body = marked("Body.", { head: HEAD_SHA, base: BASE_SHA, adaptations });
+    const github = new FakeGitHub(ownPr({ body }));
+    github.checks = RED;
+    const calls: string[] = [];
+    for (let review = 0; review < MAX_ADAPTATIONS + 2; review++) {
+      expect((await reviewOpenPullRequests(context(github), { ...steps(calls), unadaptable: () => "nothing to adapt" }))[0]).toMatchObject({ outcome: "adaptation-unchanged", detail: "nothing to adapt" });
+    }
+    expect(calls).toEqual([]);
+    expect(github.prs.get(7)).toMatchObject({ state: "open", body });
+  });
+
   it("counts an adaptation before the agent starts, so failing attempts still run out", async () => {
     const github = new FakeGitHub(ownPr());
     github.checks = RED;

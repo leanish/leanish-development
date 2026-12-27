@@ -48,6 +48,8 @@
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.
+- A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
+  review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
   its floor. When every parent's range allowed the fixed version, it tried to change only the lockfile, npm put the old
   version back, and the fix failed with "did not land exactly at".
@@ -77,6 +79,21 @@
   `spawn` yourself: it starts the process and handles the signals until the promise your callback returns settles.
   Before that, also when it fails, your callback must call `forgetGroup`, its third argument, and right after it
   `killGroup`.
+
+## 0.12.3 - 2026-12-27
+
+### Changed
+
+- `git` gets the write token through a credential helper set for each call and only for GitHub's host. It asks for the
+  token only when GitHub requires it, so public repositories are read without it.
+- In `@leanish/agent-runtime`, `LocalGitWorkspace` keeps its options. With `gitAuth`, its network calls to that host fail
+  when the token has a line break or a null character, or when the repository's URL, configured or in an existing clone,
+  has a password of its own.
+- In `@leanish/agent-runtime`, `gitCallAuth` replaces `cloneAuthArgs`; no project is known to import it. It returns
+  `undefined` when the URL gets no token. Otherwise, put its `args` before git's command, open a pipe on the child's
+  `CREDENTIAL_FD`, write `credential` to it and close it. Handle the pipe's errors, since git can end without reading it,
+  and run git with `HOME=/dev/null`, so an account in `~/.netrc` isn't used instead of the token. The pipe answers once: a
+  git call that authenticates several times, such as a recursive clone, needs separate calls.
 
 ## 0.12.2 - 2026-12-24
 

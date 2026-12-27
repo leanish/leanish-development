@@ -430,12 +430,9 @@ async function review(context: ToolRunContext, deps: BumpItDeps): Promise<Readon
       await publishUpdate(execution.publication, merge.prepared, pr.number, content);
       return "rebased";
     },
+    unadaptable: (pr) => (planFrom(pr).kind === "routine" ? "CI failed, and a routine's exact changes leave nothing to adapt" : undefined),
     async adapt(pr, prepared, _publication, attempt, failingChecks) {
       const plan = planFrom(pr);
-      if (plan.kind === "routine") {
-        context.logger.warn("bump-it: routine CI failure cannot be adapted", { number: pr.number, detail: "the exact change cannot legitimately be edited" });
-        return false;
-      }
       const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
       const head = deps.trees.working(context.workingCopy);
       const files = await plannedFiles(plan, head);
