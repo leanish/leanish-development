@@ -106,10 +106,11 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       const today = env.now().toISOString().slice(0, 10);
       if (![...exceptions.vulnerabilities, ...exceptions.releaseAge, ...exceptions.identity].some((entry) => entry.expires < today)) return undefined;
       const asked = await authorize({ kind: "review", plan: planFrom(pr), pr: pr.number });
-      if (asked.kind === "defer") return asked.reason;
+      if (asked.kind === "defer") return { outcome: "held", reason: asked.reason };
       const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
       const { failures } = await runCompare(base, head, env, { base: await inventories.ofCommit(base), head: await inventories.ofCommit(head) });
-      return failures.length === 0 ? undefined : `an exception expired and the gate now rejects the PR: ${failures.join("; ")}`;
+      // Not blamed on the exception: each failure says its own reason, and it can be another, such as a new advisory.
+      return failures.length === 0 ? undefined : { outcome: "gate-rejects", reason: `the gate now rejects the PR: ${failures.join("; ")}` };
     },
     closed: async (pr) => {
       const plan = planOf(pr.body);

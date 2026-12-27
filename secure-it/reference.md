@@ -194,7 +194,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 
 **When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing.
 
-**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. If the PR's tree has an expired exception, the gate judges it again first, since its checks may have run while the exception was valid. A PR the gate now rejects stays a draft (`held`, saying why); renewing or removing the exception on base makes review plan again. One already marked ready stays ready: rerun its checks before merging it after the exception's date.
+**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. If the PR's tree has an expired exception, the gate judges it again first, since its checks may have run while the exception was valid. A PR the gate now rejects stays a draft (`gate-rejects`, with the gate's reasons). If the reason is the exception, renewing or removing it on base makes review plan again. One already marked ready stays ready: rerun its checks before merging it after the exception's date.
 
 **A PR taken early** stays a draft while any granted version is young, even if the gate's cooldown holds nothing. Green CI, or only the `cooldown` job red, reads as `held`. Once every version is old enough, review closes it and returns the label (`graduated`), and the next run plans again. If a person marks it ready, it's theirs, and review leaves it alone.
 

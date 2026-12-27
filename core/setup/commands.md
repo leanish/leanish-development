@@ -161,7 +161,7 @@ Each command gives one JSON line:
 | `attentionOmitted` | How many more there were, past 100 per command or 500 in the summary |
 | `estimatedApiCostUsd` | An estimate at API prices, or null |
 
-`attention` holds only these outcomes: `closed` (after failing CI), `adaptation-unchanged`, `left-alone`, `no-checks` and `held`, which just mean waiting, and `ready-missing-required`: marked ready before a required check reported, which needs a person if that check never starts.
+`attention` holds only these outcomes: `closed` (after failing CI), `adaptation-unchanged`, `left-alone`, `gate-rejects` (a green draft that the gate no longer accepts), `no-checks` and `held`, which just mean waiting, and `ready-missing-required`: marked ready before a required check reported, which needs a person if that check never starts.
 
 The last line is `action: "summary"`: the commands, failures, gaps, PRs and attention, and `completed` or `partial-failure`. A missing report, or a repository locked by another run, counts as a failure. A batch that couldn't start names the `phase` (`configuration`, `release`, `repository-selection`, `candidate-scope` or `scanner`) and a fixed reason. It exits 0 when complete and 1 otherwise.
 
