@@ -208,12 +208,9 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       const published = await verifyAndPublish(pr, merge.prepared, { tree: base, gradle: baseGradle }, plan, { content, npmFiles }, "after merging the base branch");
       return "deferred" in published ? "deferred" : "rebased";
     },
+    unadaptable: (pr) => (planFrom(pr).kind === "floor-removal" ? "CI failed, and a proved floor removal leaves nothing to adapt" : undefined),
     async adapt(pr, prepared, _context, attempt, failingChecks) {
       const plan = planFrom(pr);
-      if (plan.kind === "floor-removal") {
-        context.logger.warn("secure-it: floor-removal CI failure cannot be adapted", { number: pr.number, detail: "the proved removal cannot legitimately be edited" });
-        return false;
-      }
       if ((await authorize({ kind: "review", plan, pr: pr.number })).kind === "defer") return "deferred";
       const base = await deps.trees.commit(context.workingCopy, prepared.baseSha);
       const { input, npmFiles } = await agentInput(execution, plan, base, "adapt", { failingChecks });
