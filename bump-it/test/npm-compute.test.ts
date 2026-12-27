@@ -851,6 +851,29 @@ describe("exact npm computation", () => {
     await expect(refreshedParent("^2", { "node_modules/tool": { version: "1.0.0", dependencies: { held: "github:acme/held#v1" } } }))
       .rejects.toThrow("npm didn't keep the targets in package-lock.json after 4 passes: held at node_modules/held is 2.0.0, not 1.0.1");
   });
+  it("brings back a refused version of a package that only workspaces use, whose override npm ignores", async () => {
+    const h = await fixture();
+    const root = { name: "root", workspaces: ["ws"] };
+    const workspace = { name: "ws", dependencies: { parent: "^1.0.0" } };
+    const lockWith = (declared: object, child: string) => ({ lockfileVersion: 3, packages: { "": declared, ws: workspace, "node_modules/ws": { resolved: "ws", link: true },
+      "node_modules/parent": { version: "1.0.0", dependencies: { child: "^1" } }, "node_modules/child": { version: child } } });
+    await mkdir(join(h.dir, "ws"));
+    await writeFile(join(h.dir, "ws/package.json"), json(workspace));
+    await writeFile(join(h.dir, "package.json"), json(root));
+    await writeFile(join(h.dir, "package-lock.json"), json(lockWith(root, "1.0.0")));
+    const result = await computeNpm({ ...h.inputs, baseLocks: new Map([["package-lock.json", lockWith(root, "1.0.0")]]), moves: [],
+      sources: { ...h.inputs.sources, versions: async (name) => name === "child" ? ["1.0.0", "1.1.0"] : ["1.0.0"], identity: async (_name, _from, to) => to === "1.1.0" ? ["built from another repository"] : [] },
+      npm: async (dir, args) => {
+        if (args[0] === "--version") return { code: 0, stdout: "11.21.3", stderr: "" };
+        const declared = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
+        const locked = JSON.parse(await readFile(join(dir, "package-lock.json"), "utf8")).packages["node_modules/child"].version;
+        await writeFile(join(dir, "package-lock.json"), json(lockWith(declared, declared.devDependencies?.child ?? (args[0] === "update" ? "1.1.0" : locked))));
+        return { code: 0, stdout: "", stderr: "" };
+      } });
+    expect(result.changes).toEqual([]);
+    expect(JSON.parse(await readFile(join(h.dir, "package.json"), "utf8"))).toEqual(root);
+    expect(JSON.parse(await readFile(join(h.dir, "package-lock.json"), "utf8"))).toEqual(lockWith(root, "1.0.0"));
+  });
   it.each(["young", "missing", "invalid", "throwing"])("rejects unpinned drift when the replacement's publish time is %s", async (time) => {
     const h = await fixture();
     const path = "node_modules/parent/node_modules/held";

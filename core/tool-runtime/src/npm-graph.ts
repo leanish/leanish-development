@@ -12,6 +12,11 @@ export interface LockEntry {
   readonly version?: string;
   readonly link?: boolean;
   readonly inBundle?: boolean;
+  readonly optional?: boolean;
+  readonly devOptional?: boolean;
+  readonly os?: ReadonlyArray<string>;
+  readonly cpu?: ReadonlyArray<string>;
+  readonly libc?: ReadonlyArray<string>;
   readonly dependencies?: Record<string, string>;
   readonly devDependencies?: Record<string, string>;
   readonly optionalDependencies?: Record<string, string>;

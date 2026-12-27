@@ -13,7 +13,7 @@ export function retentionManifests(
 ): { readonly manifests: ReadonlyMap<string, Record<string, unknown>>; readonly unpinned: ReadonlySet<string> } {
   const accepted = pins.filter((pin) => !retained.has(pin.copy.path));
   const targets = new Map(pins.map((pin) => [pin.copy.path, pin.target]));
-  let result = pinnedManifests(graph, accepted, manifests, overrides);
+  let result = pinnedManifests(graph, accepted, manifests, overrides, { anchorWorkspaceCopies: true });
   const unpinned = new Set<string>();
   for (const pin of pins.filter((pin) => retained.has(pin.copy.path))) {
     // A name-level override governs every matching copy. Narrowing it for retention
@@ -25,7 +25,7 @@ export function retentionManifests(
     }
     try {
       // Test against all accepted pins: individually valid pins may conflict in one manifest.
-      result = pinnedManifests(graph, [...accepted, pin], manifests, overrides);
+      result = pinnedManifests(graph, [...accepted, pin], manifests, overrides, { anchorWorkspaceCopies: true });
       accepted.push(pin);
     } catch (err) {
       if (!(err instanceof NpmPinPlacementError)) throw err;

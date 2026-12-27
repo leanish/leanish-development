@@ -29,3 +29,17 @@ describe("retention under shared overrides", () => {
     expect((result.manifests.get("") ?? root).overrides).toEqual({ held: pinnable ? "1.9.0" : target ?? "^1 || ^2" });
   });
 });
+
+it("anchors accepted and retained copies that only workspaces reach, whose overrides npm would ignore", () => {
+  const graph = new NpmGraph({ packages: {
+    "": { workspaces: ["ws"] },
+    ws: { dependencies: { parent: "^1" } },
+    "node_modules/parent": { version: "1.0.0", dependencies: { held: "^1", moved: "^1" } },
+    "node_modules/held": { version: "1.9.0" },
+    "node_modules/moved": { version: "1.2.0" },
+  } });
+  const copy = (name: string) => graph.copies().find((candidate) => candidate.name === name)!;
+  const result = retentionManifests(graph, [{ copy: copy("moved"), target: "1.1.0" }, { copy: copy("held"), target: "1.9.0" }], new Map([[copy("held").path, copy("held")]]), new Map([["", {}], ["ws", {}]]), repositoryOverrides({}));
+  expect([...result.manifests]).toEqual([["", { devDependencies: { moved: "1.1.0", held: "1.9.0" } }]]);
+  expect([...result.unpinned]).toEqual([]);
+});

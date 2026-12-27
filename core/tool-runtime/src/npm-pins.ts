@@ -9,6 +9,11 @@ export interface Pin {
   readonly target: string;
 }
 
+export interface PinOptions {
+  /** Declare a copy that `anchorsAtRoot` accepts in the root, instead of overriding it. */
+  readonly anchorWorkspaceCopies?: boolean;
+}
+
 /** The copy cannot be represented by temporary repository declarations or overrides. */
 export class NpmPinPlacementError extends Error {}
 
@@ -20,7 +25,7 @@ const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependenc
  * The manifests (by declaring path: `""` for the root, a workspace's
  * directory) with the temporary pins applied; only the ones that changed.
  */
-export function pinnedManifests(graph: NpmGraph, pins: ReadonlyArray<Pin>, manifests: ReadonlyMap<string, Manifest>, overrides: RepositoryOverrides): Map<string, Manifest> {
+export function pinnedManifests(graph: NpmGraph, pins: ReadonlyArray<Pin>, manifests: ReadonlyMap<string, Manifest>, overrides: RepositoryOverrides, options: PinOptions = {}): Map<string, Manifest> {
   const changed = new Map<string, Manifest>();
   const edit = (path: string): Manifest => {
     const existing = changed.get(path);
@@ -59,16 +64,20 @@ export function pinnedManifests(graph: NpmGraph, pins: ReadonlyArray<Pin>, manif
         setDeclared(edit(edge.from), edge.key, exactSpec(pin), pin.copy.path);
         if (edge.from === "") alignRootOverride(edit(""), edge.key, exactSpec(pin));
       }
-      if (peers.length > 0) declarePeer(pin, graph, manifests, edit);
+      if (peers.length > 0) declareTemporarily(pin, graph, manifests, edit);
       continue;
     }
     if (peers.length > 0) {
-      declarePeer(pin, graph, manifests, edit);
+      declareTemporarily(pin, graph, manifests, edit);
       continue;
     }
     const overrideKey = overrides.rangeFor(pin.copy.installedAs) !== undefined ? pin.copy.installedAs : pin.copy.name;
     if (overrides.rangeFor(overrideKey) !== undefined) {
       rootOverrides()[overrideKey] = exactSpec(pin);
+      continue;
+    }
+    if (options.anchorWorkspaceCopies === true && anchorsAtRoot(graph, pin.copy, overrides)) {
+      declareTemporarily(pin, graph, manifests, edit);
       continue;
     }
     transitive.push(pin);
@@ -127,8 +136,35 @@ function setDeclared(manifest: Manifest, key: string, spec: string, path: string
   }
 }
 
+/**
+ * Whether a temporary root declaration can pin a transitive copy whose override npm would ignore: with a lockfile, npm
+ * (seen in 11.21.3) doesn't apply the root's overrides to packages it only reaches through a link, such as a workspace,
+ * even one the root depends on. The rest keep their override: an optional or platform-bound copy could make the install fail as a required dependency, and an
+ * override meant for another copy, or the repository's own rule, could contradict the declaration.
+ */
+function anchorsAtRoot(graph: NpmGraph, copy: Copy, overrides: RepositoryOverrides): boolean {
+  if (copy.path !== `node_modules/${copy.installedAs}` || overrides.isComplex(copy.installedAs) || overrides.isComplex(copy.name)) return false;
+  const entry = graph.packages[copy.path]!;
+  const restricted = entry.optional === true || entry.devOptional === true || entry.os !== undefined || entry.cpu !== undefined || entry.libc !== undefined;
+  const alone = graph.copies().every((other) => other.path === copy.path || other.installedAs !== copy.installedAs && other.name !== copy.name);
+  return !restricted && alone && reachedOnlyThroughLinks(graph, copy.path);
+}
+
+function reachedOnlyThroughLinks(graph: NpmGraph, path: string): boolean {
+  const seen = new Set([path]);
+  let linked = false;
+  for (const reached of seen) {
+    for (const edge of graph.edgesTo(reached)) {
+      if (edge.from === "") return false;
+      if (edge.declared) linked = true;
+      else seen.add(edge.from);
+    }
+  }
+  return linked;
+}
+
 /** Only a root/workspace-local copy can be anchored without changing an installed package. */
-function declarePeer(pin: Pin, graph: NpmGraph, manifests: ReadonlyMap<string, Manifest>, edit: (path: string) => Manifest): void {
+function declareTemporarily(pin: Pin, graph: NpmGraph, manifests: ReadonlyMap<string, Manifest>, edit: (path: string) => Manifest): void {
   const suffix = `node_modules/${pin.copy.installedAs}`;
   const owner = pin.copy.path === suffix ? "" : pin.copy.path.endsWith(`/${suffix}`) ? pin.copy.path.slice(0, -(suffix.length + 1)) : undefined;
   if (owner === undefined || !manifests.has(owner) || owner.includes("node_modules/")) {
