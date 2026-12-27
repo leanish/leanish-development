@@ -138,18 +138,23 @@ export async function withRequiredYoung(execution: Execution, units: ReadonlyArr
   return { units: [...units.filter((unit) => unit !== aged && !held.includes(unit)), ...rest, ...joined], failures: new Map() };
 }
 
-/** The overrides of the `package.json` beside each lockfile. */
+/**
+ * The overrides of the `package.json` beside each lockfile. One that can't be read has none here: the units that change
+ * its lockfile fail on it by themselves, and the others go on.
+ */
 async function overridesOf(tree: Tree, lockfiles: ReadonlyMap<string, unknown>): Promise<Map<string, RepositoryOverrides>> {
   const overrides = new Map<string, RepositoryOverrides>();
   for (const lockfile of lockfiles.keys()) {
     const path = join(dirname(lockfile), "package.json");
     const text = await tree.read(path);
     if (text === undefined) continue;
+    let manifest: unknown;
     try {
-      overrides.set(lockfile, repositoryOverrides(JSON.parse(text)));
-    } catch (err) {
-      throw new Error(`${path}: ${(err as Error).message}`);
+      manifest = JSON.parse(text);
+    } catch {
+      continue;
     }
+    overrides.set(lockfile, repositoryOverrides(manifest));
   }
   return overrides;
 }

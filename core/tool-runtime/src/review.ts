@@ -51,6 +51,7 @@ export type ReviewOutcome =
   | "adaptation-unchanged"
   | "closed"
   | "held"
+  | "gate-rejects"
   | "graduated"
   | "deferred"
   | "error";
@@ -98,9 +99,10 @@ export interface ReviewSteps {
   >;
   /**
    * Why a green draft can't become ready although nothing on it changed: something its checks relied on ran out since
-   * they ran. The PR then stays a draft, `held`. Asked only right before marking it ready.
+   * they ran. The PR then stays a draft: `gate-rejects` needs a person, `held` just waits. Asked only right before marking
+   * it ready.
    */
-  staleChecks?(pr: GitHubPullRequest, prepared: PreparedBranch): Promise<string | undefined>;
+  staleChecks?(pr: GitHubPullRequest, prepared: PreparedBranch): Promise<{ readonly outcome: "held" | "gate-rejects"; readonly reason: string } | undefined>;
   /** Told after the tick closed a PR whose CI kept failing past its adaptations, for the tool's own bookkeeping. */
   closed?(pr: GitHubPullRequest): Promise<void>;
 }
@@ -194,7 +196,7 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     // A person or an earlier tick already made it ready: nothing to decide, and no extra call that could fail it.
     if (!pr.isDraft) return result("already-ready");
     const stale = await steps.staleChecks?.(pr, checkedOut.prepared);
-    if (stale !== undefined) return result("held", stale);
+    if (stale !== undefined) return result(stale.outcome, stale.reason);
     // Green by what the head reported, but a check the base's rulesets require may not have started. It's marked
     // ready anyway: a workflow can start only on `ready_for_review`, and waiting for it would never end. GitHub still
     // blocks the merge until it passes, and the distinct outcome, reported on this tick, tells the person.
