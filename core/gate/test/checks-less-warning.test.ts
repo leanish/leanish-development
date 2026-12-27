@@ -123,7 +123,26 @@ describe("a warning when a PR makes the gate check less", () => {
     const outcome = await compareTrees(tree({ ...files(), "build.gradle": "", [CONFIG]: "{" }),
       tree({ ...files(), "build.gradle": "", [CONFIG]: json({ gradle: { builds: [], ignoreConfigurations: [":a"] } }) }, "head"), { base: ["."] });
     expect(outcome.failures).toEqual([]);
-    expect(outcome.warnings).toEqual([stops('Gradle build "."'), `The comparison couldn't tell everything this PR stops checking: ${CONFIG} isn't JSON`]);
+    expect(outcome.warnings).toEqual([stops('Gradle build "."'), `The comparison couldn't tell everything this PR makes the gate stop checking: ${CONFIG} isn't JSON`]);
+  });
+
+  it("says it couldn't tell when base's exceptions don't parse, because base was read with the defaults", async () => {
+    const base = tree({ ...files(), [CONFIG]: both, [TOOLS]: LOCK, ".github/supply-chain-exceptions.json": "{" });
+    const outcome = await compareTrees(base, tree({ ...files(), [TOOLS]: LOCK }, "head"));
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.warnings).toEqual(["The comparison couldn't tell everything this PR makes the gate stop checking: .github/supply-chain-exceptions.json isn't JSON"]);
+  });
+
+  it("still names the rest when a build can't be read", async () => {
+    const config = json({ gradle: { builds: [], ignoreConfigurations: [":a"] } });
+    const head = tree({ ...files(), [CONFIG]: config, [TOOLS]: LOCK }, "head");
+    const outcome = await compareTrees(tree({ ...files(), [CONFIG]: json({ gradle: { builds: ["app"] }, npm: { lockfiles: [TOOLS, "package-lock.json"] } }), [TOOLS]: LOCK }),
+      { ...head, read: async (path) => {
+        if (path.startsWith("app/")) throw new Error("unreadable build");
+        return head.read(path);
+      } }, { base: ["app"] });
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.warnings).toEqual([stops(`npm lockfile "${TOOLS}"`), ignores('":a"'), "The comparison couldn't tell everything this PR makes the gate stop checking: unreadable build"]);
   });
 
   it("never fails the comparison when only its own read fails", async () => {
@@ -133,6 +152,6 @@ describe("a warning when a PR makes the gate check less", () => {
       return head.read(path);
     } });
     expect(outcome.failures).toEqual([]);
-    expect(outcome.warnings).toEqual(["The comparison couldn't tell everything this PR stops checking: unreadable lockfile"]);
+    expect(outcome.warnings).toEqual(["The comparison couldn't tell everything this PR makes the gate stop checking: unreadable lockfile"]);
   });
 });

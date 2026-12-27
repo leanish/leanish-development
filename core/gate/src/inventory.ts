@@ -67,7 +67,9 @@ async function hasGradleFiles(tree: Tree, build: string): Promise<boolean> {
 
 /** Whether `tree` has a Gradle build in the folder `build`. A `buildSrc` needs no Gradle files, only sources. */
 export async function hasGradleBuild(tree: Tree, build: string): Promise<boolean> {
-  return await hasGradleFiles(tree, build) || basename(build) === "buildSrc" && (await tree.list(join(build, "src"))).length > 0;
+  if (await hasGradleFiles(tree, build)) return true;
+  // Listed from the build: a working tree follows a link given as the folder, even out of the repository, but none inside it.
+  return basename(build) === "buildSrc" && (await tree.list(build)).some((path) => path.startsWith(`${build}/src/`));
 }
 
 export interface ReadOptions {

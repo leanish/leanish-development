@@ -1,9 +1,13 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { parseConfig } from "../src/config.ts";
 import { baseSources } from "../src/gate.ts";
-import { readInventory, sourcesOf } from "../src/inventory.ts";
-import type { Tree } from "../src/tree.ts";
+import { hasGradleBuild, readInventory, sourcesOf } from "../src/inventory.ts";
+import { type Tree, workingTree } from "../src/tree.ts";
 
 const LOCK = JSON.stringify({ lockfileVersion: 3, packages: {} });
 const tree = (files: Record<string, string>, id = "head"): Tree => ({ id, read: async (path) => files[path], list: async () => [] });
@@ -62,5 +66,24 @@ describe("npm lockfile selection", () => {
     expect(sources.lockfiles).toEqual(["package-lock.json"]);
     expect((await readInventory(base, sources, { missingLockfilesAreEmpty: true })).npm)
       .toEqual([{ path: "package-lock.json", packages: [], bundleProblems: [] }]);
+  });
+});
+
+describe("whether a Gradle build is still there", () => {
+  it("takes a buildSrc's own sources, but not a link to sources outside the repository", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "gradle-build-"));
+    try {
+      const repo = join(dir, "repo");
+      await mkdir(join(repo, "app/buildSrc"), { recursive: true });
+      await mkdir(join(repo, "lib/buildSrc/src"), { recursive: true });
+      await mkdir(join(dir, "outside"));
+      await writeFile(join(repo, "lib/buildSrc/src/P.java"), "");
+      await writeFile(join(dir, "outside/P.java"), "");
+      await symlink(join(dir, "outside"), join(repo, "app/buildSrc/src"));
+      expect(await hasGradleBuild(workingTree(repo), "lib/buildSrc")).toBe(true);
+      expect(await hasGradleBuild(workingTree(repo), "app/buildSrc")).toBe(false);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

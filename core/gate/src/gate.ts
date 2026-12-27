@@ -82,16 +82,13 @@ export interface Settings {
   readonly floors: ReadonlyArray<Floor>;
 }
 
-async function readConfig(tree: Tree): Promise<Pick<Settings, "config" | "configText">> {
-  const configText = await tree.read(CONFIG_PATH);
-  return { config: configText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(configText, CONFIG_PATH)), configText };
-}
-
 export async function readSettings(head: Tree): Promise<Settings> {
+  const configText = await head.read(CONFIG_PATH);
   const exceptionsText = await head.read(EXCEPTIONS_PATH);
   const floorsText = await head.read(FLOORS_PATH);
   return {
-    ...await readConfig(head),
+    config: configText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(configText, CONFIG_PATH)),
+    configText,
     exceptions: exceptionsText === undefined ? NO_EXCEPTIONS : parseExceptions(parseJson(exceptionsText, EXCEPTIONS_PATH)),
     floors: floorsText === undefined ? [] : parseFloors(parseJson(floorsText, FLOORS_PATH)),
   };
@@ -165,7 +162,8 @@ export interface GradleInputs {
 /** Base's config is read only to explain policy changes; head still judges the comparison. */
 async function agePolicyNotes(base: Tree, config: Config, configText: string | undefined): Promise<ReadonlyArray<string>> {
   try {
-    const { config: before, configText: beforeText } = await readConfig(base);
+    const beforeText = await base.read(CONFIG_PATH);
+    const before = beforeText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(beforeText, CONFIG_PATH));
     const trust = (policy: Config) => JSON.stringify([
       policy.trustedPackages.npmScopes,
       policy.trustedPackages.mavenGroups,
@@ -196,28 +194,38 @@ async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: 
   const dropped: string[] = [];
   const ignored: string[] = [];
   const unknown: string[] = [];
-  try {
-    // From the inventories, not the lists: they include the nested builds Gradle reached.
-    const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => build));
-    for (const { build } of base.inventory.gradle?.builds ?? []) {
-      if (!headBuilds.has(build) && await hasGradleBuild(head.tree, build)) dropped.push(`Gradle build ${JSON.stringify(build)}`);
+  // Each on its own: one that can't be read doesn't hide the others.
+  const attempt = async (step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (err) {
+      unknown.push((err as Error).message);
     }
-    const { config: before } = await readConfig(base.tree);
+  };
+  // From the inventories, not the lists: they include the nested builds Gradle reached.
+  const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => build));
+  for (const { build } of base.inventory.gradle?.builds ?? []) {
+    await attempt(async () => {
+      if (!headBuilds.has(build) && await hasGradleBuild(head.tree, build)) dropped.push(`Gradle build ${JSON.stringify(build)}`);
+    });
+  }
+  await attempt(async () => {
+    // All of base's settings: if any doesn't parse, its inventory was made with the defaults (`lenientSources`).
+    const { config: before } = await readSettings(base.tree);
     ignored.push(...config.gradle.ignoreConfigurations.filter((entry) => !before.gradle.ignoreConfigurations.includes(entry)));
     // Not from base's inventory: it also has head's lockfiles, read as empty when base lacks them.
     const { lockfiles } = await sourcesOf(base.tree, before, { allowShadowedLockfiles: true });
     const headLockfiles = new Set(head.inventory.npm.map(({ path }) => posix.normalize(path)));
-    for (const path of lockfiles) {
-      if (headLockfiles.has(posix.normalize(path))) continue;
-      if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) dropped.push(`npm lockfile ${JSON.stringify(path)}`);
+    for (const path of lockfiles.filter((file) => !headLockfiles.has(posix.normalize(file)))) {
+      await attempt(async () => {
+        if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) dropped.push(`npm lockfile ${JSON.stringify(path)}`);
+      });
     }
-  } catch (err) {
-    unknown.push(`The comparison couldn't tell everything this PR stops checking: ${(err as Error).message}`);
-  }
+  });
   return [
     ...(dropped.length === 0 ? [] : [`This PR makes the gate stop checking what base checked and head still has: ${dropped.sort().join(", ")}.`]),
     ...(ignored.length === 0 ? [] : [`This PR adds to gradle.ignoreConfigurations in ${CONFIG_PATH}: ${ignored.sort().map((entry) => JSON.stringify(entry)).join(", ")}. A failure to resolve there no longer fails the check.`]),
-    ...unknown,
+    ...(unknown.length === 0 ? [] : [`The comparison couldn't tell everything this PR makes the gate stop checking: ${unknown.join("; ")}`]),
   ];
 }
 
