@@ -84,9 +84,10 @@ describe("temporary exact npm declarations", () => {
       expect(pinLib({ ...inWorkspace, app: { dependencies: { ws: "*" } }, "node_modules/app": { link: true, resolved: "app" } })).toEqual({ devDependencies: { lib: "1.1.0" } });
     });
 
-    it("keeps the override when a local folder reaches it, or the repository has no workspaces", () => {
-      expect(pinLib({ ...inWorkspace, app: { dependencies: { ws: "file:../ws" } } })).toEqual(overridden);
-      expect(pinLib({ ...inWorkspace, "": {} })).toEqual(overridden);
+    it("tells a workspace's local folder from one the root declares", () => {
+      const app = { app: { dependencies: { ws: "file:../ws" } }, "node_modules/app": { link: true, resolved: "app" } };
+      expect(pinLib({ ...inWorkspace, ...app })).toEqual({ devDependencies: { lib: "1.1.0" } });
+      expect(pinLib({ ...inWorkspace, "": { dependencies: { ws: "file:ws" } } })).toEqual(overridden);
     });
 
     it("keeps the override when another copy, or the repository's own rule, could contradict the declaration", () => {

@@ -151,14 +151,12 @@ function anchorsAtRoot(graph: NpmGraph, copy: Copy, overrides: RepositoryOverrid
 }
 
 function reachedOnlyThroughWorkspaces(graph: NpmGraph, path: string): boolean {
-  if (graph.packages[""]?.workspaces === undefined) return false;
   const linksTo = (dir: string) => Object.entries(graph.packages).filter(([, entry]) => entry.link === true && entry.resolved === dir).map(([link]) => link);
   const seen = new Set([path]);
   let fromWorkspace = false;
   for (const reached of seen) {
     for (const edge of graph.edgesTo(reached)) {
-      // The root reaches it, or a local folder that may not be a workspace does.
-      if (edge.from === "" || /^(?:file|link):/.test(edge.spec)) return false;
+      if (edge.from === "") return false;
       fromWorkspace ||= edge.declared;
       for (const dependent of edge.declared ? linksTo(edge.from) : [edge.from]) seen.add(dependent);
     }
