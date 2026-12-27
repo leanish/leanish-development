@@ -49,6 +49,10 @@
 
 ### Fixed
 
+- bump-it's routine no longer fails with "npm didn't keep the targets" when npm moves a transitive package that only
+  workspaces use to a version bump-it refuses, such as one built from another repository. npm ignores the temporary
+  override that brought it back, so bump-it now declares that package in the root while it computes the lockfile. The
+  declaration never reaches the PR.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.

@@ -49,6 +49,42 @@ describe("temporary exact npm declarations", () => {
     expect(() => pinnedManifests(graph, [{ copy: graph.copies()[1]!, target: "1.1.0" }], new Map([["", {}]]), repositoryOverrides({}))).toThrow("unsupported npm peer placement");
   });
 
+  describe("a transitive copy when workspace copies may be anchored", () => {
+    const pinLib = (packages: Record<string, object>, options = { anchorWorkspaceCopies: true }) => {
+      const graph = new NpmGraph({ packages });
+      const copy = graph.copies().find((candidate) => candidate.path.endsWith("node_modules/lib"))!;
+      return pinnedManifests(graph, [{ copy, target: "1.1.0" }], new Map([["", {}], ["ws", {}]]), repositoryOverrides({}), options).get("");
+    };
+    const lib = { version: "1.2.0" };
+    const inWorkspace = { "": {}, ws: { devDependencies: { parent: "^1" } }, "node_modules/ws": { link: true }, "node_modules/parent": { version: "1.0.0", dependencies: { middle: "^1" } }, "node_modules/middle": { version: "1.0.0", dependencies: { lib: "^1" } }, "node_modules/lib": lib };
+    const overridden = { overrides: { "lib@1.2.0": "1.1.0" } };
+
+    it("declares one that only workspaces reach in the root, because npm ignores its override", () => {
+      expect(pinLib(inWorkspace)).toEqual({ devDependencies: { lib: "1.1.0" } });
+    });
+
+    it("follows dependency cycles once", () => {
+      expect(pinLib({ ...inWorkspace, "node_modules/lib": { ...lib, dependencies: { middle: "^1" } } })).toEqual({ devDependencies: { lib: "1.1.0" } });
+    });
+
+    it("keeps the override without the option", () => {
+      expect(pinLib(inWorkspace, { anchorWorkspaceCopies: false })).toEqual(overridden);
+    });
+
+    it("keeps the override for one the root reaches too", () => {
+      expect(pinLib({ ...inWorkspace, "": { dependencies: { middle: "^1" } } })).toEqual(overridden);
+    });
+
+    it.each([{ optional: true }, { devOptional: true }, { os: ["darwin"] }, { cpu: ["arm64"] }, { libc: ["musl"] }])("keeps the override for one that not every install needs: %j", (limits) => {
+      expect(pinLib({ ...inWorkspace, "node_modules/lib": { ...lib, ...limits } })).toEqual(overridden);
+    });
+
+    it("keeps the override for a nested one", () => {
+      const { "node_modules/lib": nested, ...packages } = inWorkspace;
+      expect(pinLib({ ...packages, "node_modules/middle/node_modules/lib": nested })).toEqual(overridden);
+    });
+  });
+
   it.each(["success", "failure", "rewrite"])("restores formatting and temporary declarations after %s", async (outcome) => {
     const dir = await mkdtemp(join(process.cwd(), ".exact-test-"));
     dirs.push(dir);

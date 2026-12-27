@@ -100,6 +100,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.
 - **secure-it only raises a plain root override** (`"lib": "1.0.0"`). If a scoped one (`"parent": { "lib": … }`) or one for a range (`"lib@^1"`) keeps a package from its fix, the fix fails and the run reports it. Move the override by hand.
+- **In a repository with workspaces, bump-it can't always bring back a transitive npm package that npm moved** to a version it refuses. If only workspaces use the package, and the copy is nested, optional or for certain systems, npm ignores bump-it's temporary override and the whole routine fails.
 - **npm aliases without a version** (`"compat": "npm:lib"`) can't be updated by the tools.
 - **When a lookup of a reviewed advisory fails,** bump-it can choose a version that the gate later refuses, or keep the current one. If there is none to keep, the whole routine fails until the lookup works.
 - **An incomplete list of versions can be just a note:** an action with too many releases, a Maven package that no repository lists, or an npm transitive.
