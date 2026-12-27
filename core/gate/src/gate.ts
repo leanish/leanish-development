@@ -8,6 +8,8 @@
  * Gradle inventories come in as data, made by whoever ran the build; actions
  * are read from the workflows and resolved with GitHub.
  */
+import { posix } from "node:path";
+
 import { type Config, DEFAULT_CONFIG, parseConfig } from "./config.ts";
 import { type Exceptions, NO_EXCEPTIONS, parseExceptions } from "./exceptions.ts";
 import { compareFindings, findingsOf, type Finding, type Located } from "./findings.ts";
@@ -15,7 +17,7 @@ import { checkFloors, type Floor, FLOORS_PATH, parseFloors } from "./floors.ts";
 import { type GradleInventory, gradleResolutionProblems } from "./gradle.ts";
 import type { Fetch } from "./http.ts";
 import type { RepositoryAdvisoryCache } from "./repository-advisories.ts";
-import { type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
+import { hasGradleBuild, type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
 import { ActionsCatalog, actionChanges, actionGaps, actionsLocated, resolveUses } from "./actions-changes.ts";
 import type { Resolution } from "./actions-inventory.ts";
 import { ActionsGitHub } from "./actions-github.ts";
@@ -80,13 +82,16 @@ export interface Settings {
   readonly floors: ReadonlyArray<Floor>;
 }
 
+async function readConfig(tree: Tree): Promise<Pick<Settings, "config" | "configText">> {
+  const configText = await tree.read(CONFIG_PATH);
+  return { config: configText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(configText, CONFIG_PATH)), configText };
+}
+
 export async function readSettings(head: Tree): Promise<Settings> {
-  const configText = await head.read(CONFIG_PATH);
   const exceptionsText = await head.read(EXCEPTIONS_PATH);
   const floorsText = await head.read(FLOORS_PATH);
   return {
-    config: configText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(configText, CONFIG_PATH)),
-    configText,
+    ...await readConfig(head),
     exceptions: exceptionsText === undefined ? NO_EXCEPTIONS : parseExceptions(parseJson(exceptionsText, EXCEPTIONS_PATH)),
     floors: floorsText === undefined ? [] : parseFloors(parseJson(floorsText, FLOORS_PATH)),
   };
@@ -160,8 +165,7 @@ export interface GradleInputs {
 /** Base's config is read only to explain policy changes; head still judges the comparison. */
 async function agePolicyNotes(base: Tree, config: Config, configText: string | undefined): Promise<ReadonlyArray<string>> {
   try {
-    const beforeText = await base.read(CONFIG_PATH);
-    const before = beforeText === undefined ? DEFAULT_CONFIG : parseConfig(parseJson(beforeText, CONFIG_PATH));
+    const { config: before, configText: beforeText } = await readConfig(base);
     const trust = (policy: Config) => JSON.stringify([
       policy.trustedPackages.npmScopes,
       policy.trustedPackages.mavenGroups,
@@ -177,6 +181,44 @@ async function agePolicyNotes(base: Tree, config: Config, configText: string | u
   } catch {
     return ["The comparison couldn't tell whether the release-age, trust or source policy changed because base's .github/supply-chain.json couldn't be read or parsed; head's policy applies."];
   }
+}
+
+interface CheckedSide {
+  readonly tree: Tree;
+  readonly inventory: Inventory;
+}
+
+/**
+ * What base checked, head still has and head no longer checks, and the resolution failures head newly allows.
+ * It only informs: what it can't read becomes a warning too, never an error.
+ */
+async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: Config): Promise<ReadonlyArray<string>> {
+  const dropped: string[] = [];
+  const ignored: string[] = [];
+  const unknown: string[] = [];
+  try {
+    // From the inventories, not the lists: they include the nested builds Gradle reached.
+    const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => build));
+    for (const { build } of base.inventory.gradle?.builds ?? []) {
+      if (!headBuilds.has(build) && await hasGradleBuild(head.tree, build)) dropped.push(`Gradle build ${JSON.stringify(build)}`);
+    }
+    const { config: before } = await readConfig(base.tree);
+    ignored.push(...config.gradle.ignoreConfigurations.filter((entry) => !before.gradle.ignoreConfigurations.includes(entry)));
+    // Not from base's inventory: it also has head's lockfiles, read as empty when base lacks them.
+    const { lockfiles } = await sourcesOf(base.tree, before, { allowShadowedLockfiles: true });
+    const headLockfiles = new Set(head.inventory.npm.map(({ path }) => posix.normalize(path)));
+    for (const path of lockfiles) {
+      if (headLockfiles.has(posix.normalize(path))) continue;
+      if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) dropped.push(`npm lockfile ${JSON.stringify(path)}`);
+    }
+  } catch (err) {
+    unknown.push(`The comparison couldn't tell everything this PR stops checking: ${(err as Error).message}`);
+  }
+  return [
+    ...(dropped.length === 0 ? [] : [`This PR makes the gate stop checking what base checked and head still has: ${dropped.sort().join(", ")}.`]),
+    ...(ignored.length === 0 ? [] : [`This PR adds to gradle.ignoreConfigurations in ${CONFIG_PATH}: ${ignored.sort().map((entry) => JSON.stringify(entry)).join(", ")}. A failure to resolve there no longer fails the check.`]),
+    ...unknown,
+  ];
 }
 
 export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, gradle: GradleInputs = {}): Promise<CompareOutcome> {
@@ -233,7 +275,8 @@ export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, g
     headFindings,
     cooldown: { evaluated: true, releaseAgeDays: config.releaseAgeDays, held: [...youngVersions.held] },
     failures: [...verdict.failures, ...problems, ...floorCheck.failures],
-    warnings: verdict.warnings,
+    // First: GitHub shows only a step's first annotations.
+    warnings: [...await checksLessWarnings({ tree: base, inventory: baseInventory }, { tree: head, inventory: headInventory }, config), ...verdict.warnings],
     notes: [...new Set([...verdict.notes, ...snapshot.notes, ...floorCheck.notes, ...youngVersions.notes, ...await agePolicyNotes(base, config, configText)])],
     gaps: [...snapshot.gaps, ...actions.gaps],
     osvScannerVersion: version,
