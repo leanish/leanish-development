@@ -1303,7 +1303,7 @@ four candidates stayed on the owner's machine until the release. The reviews sto
 
 rc.4 (397a15b), on macOS:
 
-- **Tests**: every package's passed, with the Gradle ones and none skipped.
+- **Tests**: all workspace tests passed, including the Gradle tests, with none skipped.
 - **Private GitHub repository**: clone, push, fetch and branch deletion worked with git 2.49.0 and Apple's 2.54.0, and the
   token appeared in none of about 140 process listings per run. A wrong token failed with GitHub's reason.
 - **Two valid accounts**, on a local TLS server with the other one in `~/.netrc`: every read and write used the token's.
