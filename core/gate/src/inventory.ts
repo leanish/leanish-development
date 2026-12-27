@@ -56,12 +56,20 @@ export async function sourcesOf(tree: Tree, config: Config, options: { readonly 
       }
     }
   }
-  let gradleBuilds = config.gradle.builds;
-  if (gradleBuilds === undefined) {
-    const found = await Promise.all(GRADLE_ROOT_FILES.map(async (file) => (await tree.read(file)) !== undefined));
-    gradleBuilds = found.some(Boolean) ? ["."] : [];
-  }
+  const gradleBuilds = config.gradle.builds ?? (await hasGradleFiles(tree, ".") ? ["."] : []);
   return { lockfiles, gradleBuilds };
+}
+
+async function hasGradleFiles(tree: Tree, build: string): Promise<boolean> {
+  const found = await Promise.all(GRADLE_ROOT_FILES.map(async (file) => (await tree.read(join(build, file))) !== undefined));
+  return found.some(Boolean);
+}
+
+/** Whether `tree` has a Gradle build in the folder `build`. A `buildSrc` needs no Gradle files, only sources. */
+export async function hasGradleBuild(tree: Tree, build: string): Promise<boolean> {
+  if (await hasGradleFiles(tree, build)) return true;
+  // Listed from the build, so that a `src` that is a link, maybe out of the repository, isn't followed.
+  return basename(build) === "buildSrc" && (await tree.list(build)).some((path) => path.startsWith(`${build}/src/`));
 }
 
 export interface ReadOptions {

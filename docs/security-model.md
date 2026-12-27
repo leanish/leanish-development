@@ -50,7 +50,7 @@ It reads the archive in memory and keeps only the package manifests: nothing is 
 
 **An advisory that only the package's own repository publishes can detect, but not justify.** It can arrive days before GitHub or OSV review it, but whoever controls the repository could publish an advisory and a "fixed" version together. So, malware aside, it never triggers a fix or excuses a young version, and it doesn't fail what didn't change. It can still rule a version out, which the plan records ([how each source counts](../core/gate/reference.md#how-each-source-counts)).
 
-**A PR can change its own policy.** The gate notes changes to the wait, the trusted packages and the registries in `.github/supply-chain.json`. Nothing points out the rest, such as `gradle.ignoreConfigurations`: review that file's whole diff, and the exceptions'. The tools can't edit that file.
+**A PR can change its own policy.** The gate notes changes to the wait, the trusted packages and the registries in `.github/supply-chain.json`. It [warns when the PR makes it check less](../core/gate/reference.md#a-pr-that-checks-less): a lockfile or Gradle build that's still in the repository and it no longer reads, or a new entry in `gradle.ignoreConfigurations`. None of this fails the check, and nothing points out the rest, such as `repositories` or `compatibleLines`: review that file's whole diff, and the exceptions'. The tools can't edit that file.
 
 ## The gate itself
 

@@ -297,6 +297,15 @@ Optional, and read from head. Unknown fields fail, so a typo can't turn a check 
 - `repositories`: the GitHub repository to read a package's advisories from. It wins over the manifest or POM.
 - `compatibleLines`: how many leading numbers make a compatible line, where the default doesn't fit. A trailing `*` matches a prefix, and the first match applies, so an action's path goes before its repository.
 
+### A PR that checks less
+
+`compare` warns, without failing, when head checks less than base:
+
+- **Sources it stops reading:** each lockfile or Gradle build that base checked, that head still has at the same path, and that head no longer checks. It compares what each side really reads, defaults included, so a build that Gradle still reaches from another one doesn't count.
+- **Failures it starts to allow:** each entry added to `gradle.ignoreConfigurations`.
+
+A deleted source gives no warning, and **one moved to another folder and left off the list looks deleted**. A build counts as still there when its folder has a `settings.gradle(.kts)` or `build.gradle(.kts)`, or, for `buildSrc`, sources. If the gate can't tell, for example because base's file doesn't parse, the warning says so.
+
 ## Exceptions: `.github/supply-chain-exceptions.json`
 
 Each entry names a package and version, a `reason` and an `expires` date, valid through that UTC day.

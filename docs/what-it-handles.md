@@ -30,7 +30,7 @@ A finding is a package and an advisory together: a CVE and its GHSA count once, 
 
 - **It isn't a scan for unknown malware.** Detection depends on the advisory sources.
 - **It can pass with gaps.** The report lists the ones it knows; [coverage gaps](coverage-gaps.md) also has the ones it can't detect.
-- **A PR can change the policy it's judged by.** The gate adds a note when the wait, the trusted packages or the registries change in `.github/supply-chain.json`. Review any other change to that file, and to the exceptions, yourself. The tools can't edit that file.
+- **A PR can change the policy it's judged by.** The gate adds a note when the wait, the trusted packages or the registries change in `.github/supply-chain.json`, and a [warning when the PR makes it check less](../core/gate/reference.md#a-pr-that-checks-less). Review any other change to that file, and to the exceptions, yourself. The tools can't edit that file.
 
 ## What each ecosystem gets
 

@@ -17,7 +17,8 @@ export interface Tree {
    */
   read(path: string): Promise<string | undefined>;
   /**
-   * Every file under `dir`, recursively, as paths from the root; empty when there's no such directory. A commit's
+   * Every file under `dir`, recursively, as paths from the root; empty when there's no such directory. A working tree
+   * refuses a `dir` that leads outside the root, as `read` does. A commit's
    * tree always lists symlinks (reading one gives its target path); a working tree lists those leading to a file
    * (reading one follows it, and refuses it when it leads outside the root) only with `symlinks`.
    */
@@ -41,6 +42,7 @@ export function workingTree(root: string): Tree {
     },
     async list(dir, options) {
       try {
+        if (!within(await realpath(root), await realpath(join(root, dir)))) throw new Error(`${dir} leads outside the repository`);
         const entries = await readdir(join(root, dir), { recursive: true, withFileTypes: true });
         const files: string[] = [];
         for (const entry of entries) {

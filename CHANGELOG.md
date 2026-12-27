@@ -13,6 +13,10 @@
   finds without them. If an exception the PR relies on expires while it's a draft, it isn't marked ready. If the version is also
   too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
   `take-early`, and a label added earlier isn't spent.
+- The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
+  is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
+  Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
+  check.
 
 ### Changed
 

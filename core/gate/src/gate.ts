@@ -8,6 +8,8 @@
  * Gradle inventories come in as data, made by whoever ran the build; actions
  * are read from the workflows and resolved with GitHub.
  */
+import { posix } from "node:path";
+
 import { type Config, DEFAULT_CONFIG, parseConfig } from "./config.ts";
 import { type Exceptions, NO_EXCEPTIONS, parseExceptions } from "./exceptions.ts";
 import { compareFindings, findingsOf, type Finding, type Located } from "./findings.ts";
@@ -15,7 +17,7 @@ import { checkFloors, type Floor, FLOORS_PATH, parseFloors } from "./floors.ts";
 import { type GradleInventory, gradleResolutionProblems } from "./gradle.ts";
 import type { Fetch } from "./http.ts";
 import type { RepositoryAdvisoryCache } from "./repository-advisories.ts";
-import { type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
+import { hasGradleBuild, type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
 import { ActionsCatalog, actionChanges, actionGaps, actionsLocated, resolveUses } from "./actions-changes.ts";
 import type { Resolution } from "./actions-inventory.ts";
 import { ActionsGitHub } from "./actions-github.ts";
@@ -179,6 +181,54 @@ async function agePolicyNotes(base: Tree, config: Config, configText: string | u
   }
 }
 
+interface CheckedSide {
+  readonly tree: Tree;
+  readonly inventory: Inventory;
+}
+
+/**
+ * What base checked, head still has and head no longer checks, and the resolution failures head newly allows.
+ * It only informs: what it can't read becomes a warning too, never an error.
+ */
+async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: Config): Promise<ReadonlyArray<string>> {
+  const dropped: string[] = [];
+  const ignored: string[] = [];
+  const unknown: string[] = [];
+  // Each on its own: one that can't be read doesn't hide the others.
+  const attempt = async (step: () => Promise<void>) => {
+    try {
+      await step();
+    } catch (err) {
+      unknown.push((err as Error).message);
+    }
+  };
+  // From the inventories, not the lists: they include the nested builds Gradle reached.
+  const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => build));
+  for (const { build } of base.inventory.gradle?.builds ?? []) {
+    await attempt(async () => {
+      if (!headBuilds.has(build) && await hasGradleBuild(head.tree, build)) dropped.push(`Gradle build ${JSON.stringify(build)}`);
+    });
+  }
+  await attempt(async () => {
+    // All of base's settings: if any doesn't parse, its inventory was made with the defaults (`lenientSources`).
+    const { config: before } = await readSettings(base.tree);
+    ignored.push(...config.gradle.ignoreConfigurations.filter((entry) => !before.gradle.ignoreConfigurations.includes(entry)));
+    // Not from base's inventory: it also has head's lockfiles, read as empty when base lacks them.
+    const { lockfiles } = await sourcesOf(base.tree, before, { allowShadowedLockfiles: true });
+    const headLockfiles = new Set(head.inventory.npm.map(({ path }) => posix.normalize(path)));
+    for (const path of lockfiles.filter((file) => !headLockfiles.has(posix.normalize(file)))) {
+      await attempt(async () => {
+        if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) dropped.push(`npm lockfile ${JSON.stringify(path)}`);
+      });
+    }
+  });
+  return [
+    ...(dropped.length === 0 ? [] : [`This PR makes the gate stop checking what base checked and head still has: ${dropped.sort().join(", ")}.`]),
+    ...(ignored.length === 0 ? [] : [`This PR adds to gradle.ignoreConfigurations in ${CONFIG_PATH}: ${ignored.sort().map((entry) => JSON.stringify(entry)).join(", ")}. A failure to resolve there no longer fails the check.`]),
+    ...(unknown.length === 0 ? [] : [`The comparison couldn't tell everything this PR makes the gate stop checking: ${unknown.join("; ")}`]),
+  ];
+}
+
 export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, gradle: GradleInputs = {}): Promise<CompareOutcome> {
   const version = await osvScannerVersion({ binary: env.osvScanner, run: env.run });
   const { config, configText, exceptions, floors } = await readSettings(head);
@@ -233,7 +283,8 @@ export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, g
     headFindings,
     cooldown: { evaluated: true, releaseAgeDays: config.releaseAgeDays, held: [...youngVersions.held] },
     failures: [...verdict.failures, ...problems, ...floorCheck.failures],
-    warnings: verdict.warnings,
+    // First: GitHub shows only a step's first annotations.
+    warnings: [...await checksLessWarnings({ tree: base, inventory: baseInventory }, { tree: head, inventory: headInventory }, config), ...verdict.warnings],
     notes: [...new Set([...verdict.notes, ...snapshot.notes, ...floorCheck.notes, ...youngVersions.notes, ...await agePolicyNotes(base, config, configText)])],
     gaps: [...snapshot.gaps, ...actions.gaps],
     osvScannerVersion: version,
