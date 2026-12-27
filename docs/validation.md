@@ -1288,3 +1288,33 @@ What each reviewer added:
 
 Released as v0.12.2 (7c22588), rc.3 plus its release metadata (#552). The six fixtures and the adopters moved to v0.12.2 in
 PRs whose checks were green, this repository's `released-supply-chain.yml` included (#557).
+
+## Release reviews and candidates of 0.12.3 — 2026-12-26 to 2026-12-27
+
+v0.12.2 plus one fix: git gets the write token through a pipe instead of its arguments, where another local process could
+read it ([GHSA-r3rm-4r8f-3wp4](https://github.com/leanish/leanish-development/security/advisories/GHSA-r3rm-4r8f-3wp4)). The
+four candidates stayed on the owner's machine until the release. The reviews stopped the first three:
+
+| Candidate | Why it wasn't released |
+|---|---|
+| rc.1 | a token with a line break could give git other fields; helpers for other hosts were dropped too; the new one needed programs from the `PATH` |
+| rc.2 | git used an account in `~/.netrc` instead of the token |
+| rc.3 | a repository URL with its own password went before the token |
+
+rc.4 (397a15b), on macOS:
+
+- **Tests**: every package's passed, with the Gradle ones and none skipped.
+- **Private GitHub repository**: clone, push, fetch and branch deletion worked with git 2.49.0 and Apple's 2.54.0, and the
+  token appeared in none of about 140 process listings per run. A wrong token failed with GitHub's reason.
+- **Two valid accounts**, on a local TLS server with the other one in `~/.netrc`: every read and write used the token's.
+- **Public GitHub repository**: cloned without git asking for the token.
+- **Both tools on the incubator**: the token appeared in none of 3,351 listings. bump-it published a PR whose checks were
+  green. secure-it had nothing to fix, so it pushed nothing.
+- **Not repeated**: the passes over the fixtures. The gate's code didn't change.
+- **Linux**: not tried by hand. CI ran the tests there on the released commit (#584).
+
+Haiku, Sol and Astra approved rc.4. The limits they left need a clone whose git config someone edited: several push URLs, or
+its own `http.extraHeader`, cookies or client certificates.
+
+Released as v0.12.3 (a7f2ce7), rc.4 with only the CHANGELOG's date changed, and merged into main with #583. npm has
+`@leanish/agent-runtime` 0.12.3, with the integrity the workflow staged. The scheduled tools moved to it.
