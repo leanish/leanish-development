@@ -47,8 +47,8 @@ export function repositoryOverrides(manifest: unknown): RepositoryOverrides {
         continue;
       }
       // `$lib` means the root's own spec for lib.
-      const range = value.startsWith("$") ? own[value.slice(1)] : value;
-      if (range === undefined || rangeOf(range) === undefined) {
+      const range: unknown = value.startsWith("$") ? own[value.slice(1)] : value;
+      if (typeof range !== "string" || rangeOf(range) === undefined) {
         complex.add(name);
       } else {
         ranges.set(name, range);

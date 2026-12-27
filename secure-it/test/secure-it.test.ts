@@ -1784,9 +1784,12 @@ describe("secure-it run", () => {
     expect(h.workspace.publications).toHaveLength(1);
   });
 
-  it("goes on with what isn't npm when a package.json can't be read", async () => {
+  it.each([
+    ["isn't JSON", "{ broken"],
+    ["has an override that leads to something that isn't a range", '{"dependencies":{"lib":1},"overrides":{"lib":"$lib"}}'],
+  ])("goes on with what isn't npm when a package.json %s", async (_what, manifest) => {
     const action = vite({ ecosystem: "GitHub Actions", name: "actions/checkout", from: "v4.2.2", locations: [".github/workflows/ci.yml"], to: { version: "v4.2.3", line: "4", aged: true, major: false, blockers: [] } });
-    const h = harness({ fixes: [action], files: { "package-lock.json": LOCK, "package.json": "{ broken" } });
+    const h = harness({ fixes: [action], files: { "package-lock.json": LOCK, "package.json": manifest } });
     const env = await h.deps.gate(h.context);
     const tag = { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ object: { type: "commit", sha: HEAD_SHA } }), text: async () => "" };
     const deps = { ...h.deps, gate: async () => ({ ...env, fetch: async (url: string) => url.includes("/git/ref/tags/") ? tag : env.fetch(url) }) };
