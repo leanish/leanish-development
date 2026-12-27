@@ -33,16 +33,21 @@
   1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
   2. Install this release on all of them. An earlier release can't read the new records, and opens no issue while one is
      open.
-  3. Close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
+  3. Point everything that launches secure-it at this release, and keep it paused: installing leaves the earlier release
+     in place, and what you scheduled keeps running it. For a task in Claude Code or Codex, run
+     [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.0`, and put the prompt and the
+     permission it gives in the task. For launchd or a script of your own, change the release's path. Then check that
+     each one names this release (`schedule-check` can only do it once the task is enabled again).
+  4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
      release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
      `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
-  4. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
+  5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
   where records are signed, still keeps new issues from opening until it's closed or its record is restored. An
   ordinary PR whose plan doesn't change can keep naming its old issue.
-- When the coding agent's CLI fails, such as for lack of credits or an expired login, secure-it and bump-it no longer
+- When the coding agent's CLI exits with an error, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
   `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason first in the message.
