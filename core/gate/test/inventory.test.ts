@@ -82,6 +82,11 @@ describe("whether a Gradle build is still there", () => {
       await symlink(join(dir, "outside"), join(repo, "app/buildSrc/src"));
       expect(await hasGradleBuild(workingTree(repo), "lib/buildSrc")).toBe(true);
       expect(await hasGradleBuild(workingTree(repo), "app/buildSrc")).toBe(false);
+      await mkdir(join(repo, "linked"));
+      await mkdir(join(dir, "elsewhere/src"), { recursive: true });
+      await writeFile(join(dir, "elsewhere/src/P.java"), "");
+      await symlink(join(dir, "elsewhere"), join(repo, "linked/buildSrc"));
+      await expect(hasGradleBuild(workingTree(repo), "linked/buildSrc")).rejects.toThrow("linked/buildSrc leads outside the repository");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
