@@ -2,10 +2,12 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
-import { type Origin, readOwnFile, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
+import { type Origin, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
+import { readOwnFile, realPath } from "./own-file.ts";
 import { type Page, PageWriter, type SkippedPage } from "./pages.ts";
 import { withTempDir } from "./temp-dir.ts";
 
@@ -33,13 +35,16 @@ export async function withExternalDocs<T>(name: string, directory: string, readD
 }
 
 async function copyExport(name: string, directory: string, readDeny: ReadonlyArray<string>, copy: string): Promise<ExternalDocs> {
-  const { pages: listed, skipped, ...origin } = readRecord(directory);
-  const root = realpathSync(directory);
+  // Once: if `directory` is a link, it can lead elsewhere later.
+  const root = realPath(directory);
+  const record = readRecord(root);
+  const { pages: listed, skipped, ...origin } = record;
   const denied = readDeny.map(realPath);
   const pages = new PageWriter(copy);
   for (const { page, reason } of skipped) pages.skip(page, reason);
   for (const page of listed) await copyPage(page, root, denied, pages);
   for (const file of unlistedFiles(root, { ...origin, pages: listed, skipped })) pages.skip(file, `not listed in ${RECORD}`);
+  if (!isDeepStrictEqual(readRecord(root), record)) throw new Error(`${directory} was exported again while its pages were being read; run the audit again`);
   if (pages.written.length === 0) throw new Error(`${directory} has no pages that can be read (${pages.skipped.map(entry).join("; ")})`);
   return {
     name,
@@ -54,30 +59,27 @@ async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>,
   const path = join(root, page.file);
   let real: string;
   try {
-    real = realpathSync(path);
+    real = realpathSync.native(path);
   } catch (err) {
     throw new Error(`${join(root, RECORD)} lists ${page.file}, which can't be read; export the pages again. ${(err as Error).message}`);
   }
   const stat = lstatSync(path);
-  if (real !== path) pages.skip(page.address ?? page.file, "a link, or in a directory that is one");
+  // `real` has the disk's own spelling, which --read-deny is compared with below.
+  if (spelling(real) !== spelling(path)) pages.skip(page.address ?? page.file, "a link, or in a directory that is one");
   else if (!stat.isFile()) pages.skip(page.address ?? page.file, "not a file");
   // The agent's own limits can't: it reads a copy, at another path.
-  else if (denied.some((parent) => isAtOrInside(realPath(path), parent))) pages.skip(page.address ?? page.file, "denied by --read-deny");
+  else if (denied.some((parent) => isAtOrInside(real, parent))) pages.skip(page.address ?? page.file, "denied by --read-deny");
   else await pages.add(page, stat.size, () => readOwnFile(path));
+}
+
+/** What a path is the same as on this system's disks: macOS ignores capitals, and how an accent is written. */
+function spelling(path: string): string {
+  return process.platform === "darwin" ? path.normalize("NFC").toLowerCase() : path;
 }
 
 function isAtOrInside(path: string, parent: string): boolean {
   const rel = relative(parent, path);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-}
-
-/** The path as the disk has it, also in its capitals, so that two ways to write it compare equal. */
-function realPath(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return path;
-  }
 }
 
 function entry({ page, reason }: SkippedPage): string {

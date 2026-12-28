@@ -2,10 +2,11 @@
  * `document-it.json`, the record at the root of an export: where its pages come from and which they are. It's written last, so
  * an export that has one is complete. Any script can write it, so nothing in it is taken on trust.
  */
-import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { list, nonEmptyList, object, string } from "./fields.ts";
+import { readOwnFile } from "./own-file.ts";
 import type { Page, SkippedPage } from "./pages.ts";
 
 export const RECORD = "document-it.json";
@@ -23,7 +24,7 @@ export interface ExportRecord extends Origin {
   readonly skipped: ReadonlyArray<SkippedPage>;
 }
 
-/** The record of the export in `directory`. */
+/** The record of the export in `directory`, a path as the disk has it (`realPath`). */
 export function readRecord(directory: string): ExportRecord {
   const where = join(directory, RECORD);
   let text: string;
@@ -55,19 +56,7 @@ export function parseRecord(root: unknown, where: string): ExportRecord {
   };
 }
 
-/** The file at `path`; fails if it's a link, wherever it leads, or anything else that isn't a file. */
-export function readOwnFile(path: string): Buffer {
-  // Without O_NONBLOCK, opening a pipe that nobody writes to would never return.
-  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    if (!fstatSync(file).isFile()) throw new Error(`${path} isn't a file`);
-    return readFileSync(file);
-  } finally {
-    closeSync(file);
-  }
-}
-
-/** The files in `directory` that `record` doesn't list. */
+/** The names of the files in `directory` that `record` doesn't list: for a person, since nothing opens them. */
 export function unlistedFiles(directory: string, record: ExportRecord): ReadonlyArray<string> {
   const known = new Set([RECORD, ...record.pages.map(({ file }) => file)]);
   return readdirSync(directory, { recursive: true, withFileTypes: true })

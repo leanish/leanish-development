@@ -107,7 +107,7 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 
 - **Inherited** has one meaning everywhere: a reviewed advisory counts as already there only if a reviewed source reported it there too; an unreviewed one, from either. The comparison looks for it in any base finding with the same key, the fix rules in the version replaced, bundle comparisons in any copy of the name in the old bundle, and required npm versions and bump-it's npm targets in any base copy.
-- **A version with only unreviewed advisories gets no fix.** The run reports it, and it waits until a reviewed source lists it ([coverage gaps](../../docs/coverage-gaps.md)).
+- **A version with only unreviewed advisories gets no fix.** The run reports it, and it waits until a reviewed source lists it ([coverage gaps](../../docs/coverage-gaps.md)). Malware is the exception: it starts a fix even when only its own repository reports it.
 - **An unreviewed advisory can still steer a choice,** even to a young version: the rule takes the next version that fixes. secure-it's plan names the ten closest candidates ruled out this way and counts the rest. A required npm dependency has no next version, so the fix is refused, naming each advisory it would add. When no version is left, the refusal names at most ten, with three advisories each.
 - **A `releaseAge` exception** may name an unreviewed advisory: it's the owner's written decision.
 
@@ -367,7 +367,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ### `--rule security`
 
-It picks a version for everything with a reviewed finding or malware, excepted ones included. What only the package's own repository reports is listed, never a target.
+It picks a version for everything with a reviewed finding or malware, excepted ones included. What only the package's own repository reports is listed, never a target, malware aside.
 
 | Situation | Choice |
 | --- | --- |
