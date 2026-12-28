@@ -180,7 +180,9 @@ function withoutEvidence(plan: ChangePlan): ChangePlan | undefined {
 function composed(body: string, plan: ChangePlan, heldBodyTarget: number): string {
   const held = plan.cooldown ?? [];
   const granted = plan.granted ?? [];
-  const rest = replaced(withoutWarning(body), HEADING, planSection(plan));
+  // The description is the agent's: Markdown it leaves open could hide what a reviewer has to see.
+  const place = plan.notes?.some(isExceptedNote) === true ? "first" : "own";
+  const rest = replaced(withoutWarning(body), HEADING, planSection(plan), place);
   if (cooldownWarning(held, { granted }) === undefined) return rest;
   const warned = (rows?: number) => `${cooldownWarning(held, rows === undefined ? { granted } : { rows, granted })!}\n\n${rest}`;
   const fits = (text: string) => text.length <= heldBodyTarget;

@@ -160,33 +160,25 @@ function firstBlock(body: string): { index: number; length: number; compressed: 
 /**
  * `body` with its section (from `heading` through the hidden comment)
  * replaced by `section`, which must start with `heading` and end with its
- * block; appended when `body` has no block. So the result's first block is always `section`'s: it throws on a body
+ * block; appended when `body` has no block. With `first`, it goes before the rest of the body either way: Markdown that
+ * the body leaves open, such as an HTML comment, hides what comes after it. So the result's first block is always `section`'s: it throws on a body
  * with a block it wouldn't replace (none of its own section's, or one before it), which later reads, and a signature,
  * would take over this one. Throws when the result is over GitHub's body limit.
  */
-export function withPlanSection(body: string, heading: string, section: string): string {
+export function withPlanSection(body: string, heading: string, section: string, place: "own" | "first" = "own"): string {
   if (!section.startsWith(heading) || firstBlock(section) === undefined) throw new Error(`a plan section starts with '${heading}' and carries its block`);
   const start = body.indexOf(heading);
   const block = firstBlock(body);
   if (BLOCK.test(body) && (block === undefined || start === -1 || block.index < start)) {
     throw new Error(`the PR's body has a plan block outside its '${heading}' section; a person needs to remove it or restore the section`);
   }
-  const result = block === undefined
-    ? `${closedOff(body).trimEnd()}\n\n${section}`
-    : `${closedOff(body.slice(0, start))}${section}${body.slice(block.index + block.length)}`;
+  const before = block === undefined ? body.trimEnd() : body.slice(0, start);
+  const after = block === undefined ? "" : body.slice(block.index + block.length);
+  const result = place === "first"
+    ? `${section}${before.trim() === "" ? "" : `\n\n${before.trimEnd()}`}${after}`
+    : `${before}${block === undefined ? "\n\n" : ""}${section}${after}`;
   assertBodyFits(result);
   return result;
-}
-
-/** What GitHub hides up to its end, even over blank lines. */
-const HIDING = [["<!--", "-->"], ["<?", "?>"], ["<![CDATA[", "]]>"]] as const;
-
-/** `text` with whatever it opens and doesn't close shown as text, so it can't hide what comes after it. */
-function closedOff(text: string): string {
-  return HIDING.reduce((shown, [opening, closing]) => {
-    const open = shown.indexOf(opening, shown.lastIndexOf(closing) + 1);
-    return open === -1 ? shown : `${shown.slice(0, open)}${shown.slice(open).replaceAll(opening, `&lt;${opening.slice(1)}`)}`;
-  }, text);
 }
 
 /** Throws when `body` is over GitHub's limit on a PR body. */

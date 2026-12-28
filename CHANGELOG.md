@@ -26,9 +26,10 @@
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
   action, a new use fails in a workflow file that didn't have that version, and
   [only warns in one that did](docs/coverage-gaps.md#github-actions).
-- Leaving malware comes before fixing the package's other advisories: secure-it takes an old enough version that fixes
-  the most of them, even if none fixes all. It used to propose nothing when no version fixed them all. When the malware is
-  bundled inside an npm package, the version of that package still has to fix everything it's moved for.
+- Leaving malware comes before fixing the package's other advisories: in an ordinary move, secure-it takes an old enough
+  version that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
+  individually fixable advisories. An npm package moved for what it bundles still has to fix everything it's moved for,
+  whether the malware is in it or in its bundle.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;

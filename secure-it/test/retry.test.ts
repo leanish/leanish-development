@@ -1,3 +1,4 @@
+import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
 
 import { exceptedNote, vetoNote } from "@leanish/gate/young-fixes";
@@ -181,6 +182,30 @@ describe("batch retry", () => {
     }
     const oversized = exceptedNote("g:lib", "1.0.1", Array.from({ length: 4_000 }, (_, n) => `GHSA-brought-${n}`));
     expect(() => planSection({ ...plan(bulky), notes: [oversized] })).toThrow("security plan is too large for a PR body");
+  });
+
+  it("shows the advisories a fix brings under an exception whatever the description leaves open, and keeps it as written", () => {
+    const note = exceptedNote("lib", "1.0.1", ["GHSA-brought"]);
+    const accepted = { ...plan(move("lib")), notes: [note] };
+    const listed = (body: string) => {
+      const found: string[] = [];
+      const walker = new Parser().parse(body).walker();
+      for (let event = walker.next(); event !== null; event = walker.next()) {
+        const { node } = event;
+        if (event.entering && node.type === "code" && node.parent?.parent?.type === "item") found.push(node.literal ?? "");
+      }
+      return found;
+    };
+    for (const open of ["<!DOCTYPE html", "<!-- a note", "<?php", "<![CDATA[", "<pre>", "```"]) {
+      const description = `Fixes it.\n\nTracks #7.\n\n\`\`\`html\n<!-- an example\n\`\`\`\n\n${open}`;
+      const body = withPlanSection(description, accepted);
+      expect(listed(body)).toContain(note);
+      expect(body.endsWith(`\n\n${description}`)).toBe(true);
+      expect(planOf(body)).toEqual(accepted);
+      expect(withPlanSection(body, accepted)).toBe(body);
+      // A PR whose plan had no such note yet: its section moves up, and the rest stays.
+      expect(withPlanSection(withPlanSection(description, plan(move("lib"))), accepted)).toBe(body);
+    }
   });
 
   it("compresses a plan too large for a plain block, and keeps a held body within its target", () => {
