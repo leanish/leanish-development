@@ -121,7 +121,8 @@ The workflow waits up to 20 minutes for the release commit's CI. If CI takes lon
 
 ### The agent's sandbox
 
-- **With Claude Code, a name in the home that starts with `.codex` or `.claude` and has a glob character,** such as `.claude[old]`, stops the run with an error, because Claude Code would read it as a pattern. Rename it.
+- **A name in the home that starts with `.codex` or `.claude` and has a glob character,** such as `.claude[old]`, stops the run with an error, because the agent's CLI would read it as a pattern. Rename it.
+- **The state and cache directories can't be inside something with such a name,** as in `~/.codex-cache/leanish`: the run stops with an error.
 
 ## Checks that fail rather than leave a gap
 

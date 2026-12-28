@@ -63,8 +63,9 @@
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
-- secure-it and bump-it deny sandboxed commands everything in the home with a name that starts with `.codex` or
-  `.claude`, so every account's folder is covered without listing it in `readDeny`.
+- secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that
+  starts with `.codex` or `.claude`. A login kept anywhere else still has to be in `readDeny`. With Codex, a denied path
+  with `*`, `?`, `[` or `]` now stops the run, as it already did with Claude Code: rename it.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with

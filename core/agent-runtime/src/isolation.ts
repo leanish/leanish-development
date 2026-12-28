@@ -147,7 +147,7 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
   const loginHome = resolve(nonEmpty(env["CODEX_HOME"]) ?? join(home, ".codex"));
   const readDenied = [
     ...SENSITIVE_HOME_PATHS.map((path) => join(home, path)).filter(exists),
-    ...agentLogins(home, exists, list),
+    ...agentLogins(home, list),
     ...settings.readDeny,
     ...loginDenials(loginHome, exists, realpath),
   ];
@@ -177,9 +177,16 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
   };
 }
 
-function agentLogins(home: string, exists: (path: string) => boolean, list: (path: string) => ReadonlyArray<string>): string[] {
-  if (!exists(home)) return [];
-  return list(home).filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.startsWith(prefix))).map((name) => join(home, name));
+function agentLogins(home: string, list: (path: string) => ReadonlyArray<string>): string[] {
+  let names: ReadonlyArray<string>;
+  try {
+    names = list(home);
+  } catch (err) {
+    // Any other failure stops the run: what isn't known can't be denied.
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  return names.filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.startsWith(prefix))).map((name) => join(home, name));
 }
 
 /** The login file of `loginHome`, and its canonical path when it exists: never readable by the agent's commands. */

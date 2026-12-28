@@ -1,5 +1,6 @@
 // Copied from leanish/leanish-development core/runtime/src/skill/codex-permissions.ts at c6282df; see PROVENANCE.md.
-// Local changes: `Access` from `types/access.ts`; the working copies' .git pointer files stay read-only too.
+// Local changes: `Access` from `types/access.ts`; the working copies' .git pointer files stay read-only too; a denied
+// path with a glob character is refused.
 import { isAbsolute, join } from "node:path";
 
 import type { Access } from "../types/access.ts";
@@ -41,6 +42,9 @@ export interface CodexPermissionRequest {
 type TomlValue = string | boolean | ReadonlyArray<readonly [string, TomlValue]>;
 
 export function codexPermissionArgs(request: CodexPermissionRequest): string[] {
+  // Codex reads such a path as a pattern, which doesn't match the path itself: the rule would deny nothing.
+  const glob = request.readDenied.find((path) => /[*?[\]]/.test(path));
+  if (glob !== undefined) throw new Error(`denied path '${glob}' has a glob character, which Codex would read as a pattern`);
   const write = request.access === "write";
   const filesystem: Array<readonly [string, TomlValue]> = [
     [":root", "read"],

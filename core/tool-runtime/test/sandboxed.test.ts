@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import { isolationPolicy } from "@leanish/agent-runtime/isolation";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import type { ToolRunContext } from "../src/command.ts";
 import { parseToolConfig } from "../src/config.ts";
@@ -59,6 +60,21 @@ describe.skipIf(!hasCodex || process.platform !== "darwin")("runSandboxed", () =
     } finally {
       delete process.env["SANDBOX_TEST_TOKEN"];
     }
+  }, 30_000);
+
+  it("keeps every agent login in the home from the command, through a link too", async () => {
+    const home = join(root, "home");
+    const elsewhere = join(root, "elsewhere");
+    for (const directory of [".codex-work", ".claude-work", "notes"]) await mkdir(join(home, directory), { recursive: true });
+    await mkdir(elsewhere);
+    const files = [join(home, ".codex-work/auth.json"), join(home, ".claude-work/login"), join(home, ".claude.json.backup"), join(elsewhere, "login"), join(home, "notes/note.txt")];
+    for (const file of files) await writeFile(file, "canary");
+    await symlink(elsewhere, join(home, ".codex-linked"));
+    await symlink(join(home, ".codex-work"), join(workingCopy.path, "link"));
+    const isolation = isolationPolicy({ readDeny: [], commandPath: [], releaseAgeDays: 7, releaseAgeExclude: [], buildCacheRoot: join(root, "login-cache") }, { home, env: { PATH: process.env["PATH"] } });
+    const read = [...files, join(home, ".codex-linked/login"), join(workingCopy.path, "link/auth.json")];
+    const result = await runSandboxed(isolation, { workingCopy, command: ["/bin/sh", "-c", 'for file; do cat "$file" >/dev/null 2>&1 && echo "$file"; done; true', "sh", ...read] });
+    expect(result.stdout.trim().split("\n")).toEqual([join(home, "notes/note.txt")]);
   }, 30_000);
 });
 
