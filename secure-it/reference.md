@@ -44,7 +44,7 @@ Every finding on the base branch (the default one, unless [`repos[].branch`](../
 
 A PR may carry out only part of its decision, when verification refused a package. The PR says what it left out, and the issue stays open for the rest.
 
-**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When secure-it finds no fix, not even a partial one, because each brings an advisory of its own, an exception for that exact version lets it take it, and the PR says so ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
+**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When [the rule](../core/gate/reference.md#--rule-security) finds no fix without adding advisories, secure-it can take a version whose added advisories are covered by valid exceptions. It lists those advisories in the plan's footer, after any cooldown warning and before the agent's description. If the footer cannot fit, secure-it does not publish the PR. To keep secure-it off a finding, close its issue.
 
 **The issue keeps a hidden record,** signed by default, so an edited one reads as none. The visible text isn't signed. With `records: trusted-editors`, secure-it trusts whoever edited it last ([limits](../docs/coverage-gaps.md#limits)). Labels match in any casing, as on GitHub.
 
@@ -156,10 +156,13 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
+   | `secure-it/<date>-security-young-<ecosystem>-<package>` | The routine's fixes to a young version, one branch per group that moves together |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |
    | `secure-it/<date>-floor-removal` | [Floor removals](#removing-redundant-security-floors) |
+
+   If the repository already has a branch with that name, a suffix such as `-2` goes at the end; a decision taken early ends its attempt instead.
 
    The tool adds the table of moves and a hidden plan to the agent's text, and keeps local paths out of it.
 

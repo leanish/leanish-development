@@ -120,6 +120,15 @@ describe("plan blocks", () => {
     },
   );
 
+  it("puts the section first when asked, keeping the text around it", () => {
+    const plan = section({ a: 2 });
+    const old = section({ a: 1 });
+    expect(withPlanSection("Description.\n", HEADING, plan, "first")).toBe(`${plan}\n\nDescription.`);
+    expect(withPlanSection(`before\n\n${old}\n\nafter\n`, HEADING, plan, "first")).toBe(`${plan}\n\nbefore\n\nafter\n`);
+    expect(withPlanSection(`${old}\n\nafter\n`, HEADING, plan, "first")).toBe(`${plan}\n\nafter\n`);
+    expect(() => withPlanSection("x".repeat(BODY_LIMIT), HEADING, plan, "first")).toThrow(/over GitHub's 65536/);
+  });
+
   it("replaces a plain block with a compressed one and back, keeping the text around it", () => {
     const body = `before\n\n${section({ a: 1 })}\n\nafter`;
     const compressed = withPlanSection(body, HEADING, section(large()));

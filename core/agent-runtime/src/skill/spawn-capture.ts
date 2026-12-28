@@ -208,7 +208,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
         reject(
           new Error(
-            `${options.label}: '${options.bin}' not found on PATH — install the coding-agent CLI, or run with --fake-runner (no subprocess)`,
+            `${options.label}: '${options.bin}' not found on PATH — install the coding-agent CLI`,
           ),
         );
         return;

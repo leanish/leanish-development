@@ -15,10 +15,10 @@
  * packages skip the wait). A choice outside the version's own line is a
  * `major` move: the code may need adapting. When no version passes that way, one
  * whose added advisories the repository's exceptions all cover does, by the same
- * rule (`exceptedGroups`). A malicious version moves to the
- * nearest clean version at least `releaseAgeDays` old, trusted packages
- * included: newer in its line first, then older in its line (a downgrade), then
- * newer lines. An npm choice whose publisher identity `compare` would reject
+ * rule (`exceptedGroups`). A malicious version moves to one
+ * at least `releaseAgeDays` old, trusted packages included, that adds nothing:
+ * the one that fixes the most reviewed advisories and, among equals, the nearest:
+ * newer in its line first, then older in its line (a downgrade), then newer lines. An npm choice whose publisher identity `compare` would reject
  * keeps that as a blocker: a reviewed `identity` exception is the way through.
  */
 import { actionGaps } from "./actions-changes.ts";

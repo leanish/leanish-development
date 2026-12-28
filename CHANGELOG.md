@@ -8,7 +8,7 @@
   with a proposed correction for each, those that put a reader at risk first. It only reads, and runs from this
   repository. It can also check [docs kept elsewhere](document-it/README.md#check-docs-kept-elsewhere), such as a GitHub
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
-- When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
+- When no version can be taken as a fix without adding an advisory, secure-it can take one whose added advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them. If an exception in the PR's
   files expires while it's a draft, the gate judges the PR again, and a rejected one isn't marked ready. If the version is also
@@ -23,7 +23,13 @@
 
 - The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
-  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports.
+  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
+  action, a new use fails in a workflow file that didn't have that version, and
+  [only warns in one that did](docs/coverage-gaps.md#github-actions).
+- Leaving malware comes before fixing the package's other advisories: in an ordinary move, secure-it takes an old enough
+  version that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
+  individually fixable advisories. An npm package moved for what it bundles still has to fix everything it's moved for,
+  whether the malware is in it or in its bundle.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
@@ -42,7 +48,7 @@
   4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
      release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
-     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
+     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
   5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
@@ -78,8 +84,8 @@
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
-- The gate's job summary shows its findings as plain text. A name or a setting with Markdown or HTML in it could change how
-  the summary looked, or hide part of it.
+- The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
+  how the summary looked, or hide part of it. One that starts like a list item can still show as a list.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that
   has a `name`, `description`, `inputSchema`, `outputSchema` or `compatibleCodingAgents` field. It used to take the
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill

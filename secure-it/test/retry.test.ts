@@ -1,6 +1,7 @@
+import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
 
-import { vetoNote } from "@leanish/gate/young-fixes";
+import { exceptedNote, vetoNote } from "@leanish/gate/young-fixes";
 import { planBlock } from "@leanish/tool-runtime/plan-blocks";
 import { cooldownWarning, planOf, planSection, withPlanSection } from "../src/plan-block.ts";
 import type { ChangePlan, PlannedMove } from "../src/plan.ts";
@@ -168,6 +169,43 @@ describe("batch retry", () => {
     expect(refreshed).not.toContain("Left out after verification failed");
     expect(refreshed.match(/What secure-it moved/g)).toHaveLength(1);
     expect(planOf(planSection({ ...reduced, kind: "invalid" as never }))).toBeUndefined();
+  });
+
+  it("always shows the advisories a fix brings under an exception, and refuses a plan where they don't fit", () => {
+    const bulky: PlannedMove = { ...move("g:lib"), ecosystem: "Maven", mechanism: "gradle-declared", locations: Array.from({ length: 633 }, (_, n) => `:module-${n}:runtimeClasspath`) };
+    const note = exceptedNote("g:lib", "1.0.1", ["GHSA-brought"]);
+    for (const original of [plan(bulky), plan(...Array.from({ length: 400 }, (_, n) => move(`lib-${n}`)))]) {
+      const section = planSection({ ...original, notes: [...Array.from({ length: 1_000 }, (_, n) => `an ordinary note, number ${n}`), note] });
+      expect(section.length).toBeLessThanOrEqual(43_000);
+      expect(section).toContain("of this plan aren't shown here");
+      expect(section).toContain(`\n\n- \`${note}\`\n\nSecurity targets are the versions`);
+    }
+    const oversized = exceptedNote("g:lib", "1.0.1", Array.from({ length: 4_000 }, (_, n) => `GHSA-brought-${n}`));
+    expect(() => planSection({ ...plan(bulky), notes: [oversized] })).toThrow("security plan is too large for a PR body");
+  });
+
+  it("shows the advisories a fix brings under an exception whatever the description leaves open, and keeps it as written", () => {
+    const note = exceptedNote("lib", "1.0.1", ["GHSA-brought"]);
+    const accepted = { ...plan(move("lib")), notes: [note] };
+    const listed = (body: string) => {
+      const found: string[] = [];
+      const walker = new Parser().parse(body).walker();
+      for (let event = walker.next(); event !== null; event = walker.next()) {
+        const { node } = event;
+        if (event.entering && node.type === "code" && node.parent?.parent?.type === "item") found.push(node.literal ?? "");
+      }
+      return found;
+    };
+    for (const open of ["<!DOCTYPE html", "<!-- a note", "<?php", "<![CDATA[", "<pre>", "```"]) {
+      const description = `Fixes it.\n\nTracks #7.\n\n\`\`\`html\n<!-- an example\n\`\`\`\n\n${open}`;
+      const body = withPlanSection(description, accepted);
+      expect(listed(body)).toContain(note);
+      expect(body.endsWith(`\n\n${description}`)).toBe(true);
+      expect(planOf(body)).toEqual(accepted);
+      expect(withPlanSection(body, accepted)).toBe(body);
+      // A PR whose plan had no such note yet: its section moves up, and the rest stays.
+      expect(withPlanSection(withPlanSection(description, plan(move("lib"))), accepted)).toBe(body);
+    }
   });
 
   it("compresses a plan too large for a plain block, and keeps a held body within its target", () => {

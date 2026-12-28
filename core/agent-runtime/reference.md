@@ -36,6 +36,8 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 - **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
+**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` usually contains the last line of stderr and can be empty. Starting the agent again would usually fail the same way.
+
 ## Credentials
 
 `SkillCall.credentials` is `{ env, secrets }`, or an async function that returns it: the environment for the agent's commands, and which of its values to redact.

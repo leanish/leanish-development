@@ -123,9 +123,16 @@ export function exceptedGroups(snapshot: Snapshot, pkg: Located, targets: Readon
   return new Set(findingsOf([pkg], snapshot).filter((finding) => !targets.includes(finding.advisory) && excuses(finding, snapshot)).map((finding) => finding.advisory));
 }
 
+const EXCEPTED = ", which the repository's exceptions cover: no version without an advisory of its own can be taken for this now";
+
 /** For people: that `version` was chosen although it has `advisories`. Starts with the moved package, as a retry reads it. */
 export function exceptedNote(name: string, version: string, advisories: ReadonlyArray<string>): string {
-  return `${name}@${version} was chosen with ${advisories.join(", ")}, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now`;
+  return `${name}@${version} was chosen with ${advisories.join(", ")}${EXCEPTED}`;
+}
+
+/** Whether `note` is an `exceptedNote`: a plan keeps its notes as text, and a PR always has to show these. */
+export function isExceptedNote(note: string): boolean {
+  return note.endsWith(EXCEPTED);
 }
 
 /**

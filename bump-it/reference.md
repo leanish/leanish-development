@@ -20,6 +20,8 @@ It inventories the base branch, with Gradle builds in the sandbox; an incomplete
 | **Routine**, one | Every minor and patch of a direct dependency, the refresh of npm transitives, and the Gradle wrapper within its major |
 | **Major**, one per package | That package's move, everywhere it's declared, and the companions its peers need |
 
+Its branch is `bump-it/<date>-<topic>`, with a suffix such as `-2` if the repository already has one with that name.
+
 Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them. Docker images don't.
 
 One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware and the PR leaves it as it was. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.

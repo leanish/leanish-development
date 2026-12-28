@@ -12,6 +12,7 @@ import { isAdvisoryEvidence } from "@leanish/gate/advisory-evidence";
 import { heldEntry, heldUntil } from "@leanish/gate/cooldown";
 import { packageKey } from "@leanish/gate/package-version";
 import { type Ecosystem, ECOSYSTEMS } from "@leanish/gate/versions";
+import { isExceptedNote } from "@leanish/gate/young-fixes";
 import { MARKER_ROOM, ownPullRequests, stateOf } from "@leanish/tool-runtime/own-pr";
 import { defused, planPayload, planSection as sectionOf, TooLargeError, withPlanSection as replaced } from "@leanish/tool-runtime/plan-blocks";
 import { literal } from "@leanish/tool-runtime/pr-text";
@@ -47,22 +48,29 @@ export function planDigest(plan: ChangePlan): string {
   return createHash("sha256").update(canonicalJson(identity)).digest("hex");
 }
 
-/** The section secure-it adds to the agent's description: the moves, and the plan for later runs. */
+/**
+ * The section secure-it adds to the agent's description: the moves, and the plan for later runs. The advisories a move
+ * brings under an exception go in the footer, which is never cut: a reviewer who sees the fix has to see them too.
+ */
 export function planSection(plan: ChangePlan): string {
   if (plan.kind === "floor-removal" && plan.floorRemoval !== undefined) return removalSection(plan);
   const rows = plan.moves.map(
     (move) =>
       `| ${move.ecosystem} | ${cell(move.name)} | ${cell(move.from)} → ${cell(move.to)}${move.major ? " (major)" : ""} | ${move.mechanism} | ${fixesLabel(plan, move)} | ${move.locations.map(cell).join(", ")} |`,
   );
+  const notes = plan.notes ?? [];
+  const noteLine = (note: string) => `- ${literal(note)}`;
   const people = [
     "| Ecosystem | Package | Version | How | Fixes | Where |",
     "|---|---|---|---|---|---|",
     ...rows,
     ...omittedSection(plan),
     ...plan.moves.flatMap(vetoLines),
-    ...(plan.notes ?? []).map((note) => `- ${literal(note)}`),
+    ...notes.filter((note) => !isExceptedNote(note)).map(noteLine),
   ].join("\n");
-  const footer = "Security targets are the versions the supply-chain gate's rule picks (`supply-chain candidates --rule security`); code chose any required direct-peer companions at their lowest safe compatible versions. The gate verified the change before it was published.";
+  const excepted = notes.filter(isExceptedNote).map(noteLine);
+  const targets = "Security targets are the versions the supply-chain gate's rule picks (`supply-chain candidates --rule security`); code chose any required direct-peer companions at their lowest safe compatible versions. The gate verified the change before it was published.";
+  const footer = excepted.length === 0 ? targets : `${excepted.join("\n")}\n\n${targets}`;
   return sectionOf({ heading: HEADING, people, footer, payload: plan, name: "security plan" });
 }
 
@@ -172,7 +180,9 @@ function withoutEvidence(plan: ChangePlan): ChangePlan | undefined {
 function composed(body: string, plan: ChangePlan, heldBodyTarget: number): string {
   const held = plan.cooldown ?? [];
   const granted = plan.granted ?? [];
-  const rest = replaced(withoutWarning(body), HEADING, planSection(plan));
+  // The description is the agent's: Markdown it leaves open could hide what a reviewer has to see.
+  const place = plan.notes?.some(isExceptedNote) === true ? "first" : "own";
+  const rest = replaced(withoutWarning(body), HEADING, planSection(plan), place);
   if (cooldownWarning(held, { granted }) === undefined) return rest;
   const warned = (rows?: number) => `${cooldownWarning(held, rows === undefined ? { granted } : { rows, granted })!}\n\n${rest}`;
   const fits = (text: string) => text.length <= heldBodyTarget;

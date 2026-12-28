@@ -20,7 +20,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | `--external <name>` | Audits [docs kept elsewhere](#check-docs-kept-elsewhere), such as a wiki, instead of a directory (experimental) |
 | `--config <agent.yaml>` | With `--external`, where its configuration is. By default, `~/.config/leanish/document-it/agent.yaml` |
 | `--json` | Prints JSON instead of Markdown |
-| `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
+| `--model` | Which Claude model to use. By default `sonnet` |
 | `--effort` | How hard the model should think |
 | `--read-deny <path>` | A path the agent may not read, relative to the audited directory; with `--external`, absolute. Repeat it for more. It goes by path, so it doesn't cover another hard link to the same file |
 
@@ -86,7 +86,7 @@ All three fields are required. `covers` lists your local checkouts of the projec
 - **A website:** the page at that address and those it links to at or under it, up to 500. After 5 minutes it starts no more, and "Not checked" says how many links were left. A narrower address costs less and leaves out what you don't need, such as a blog, old versions or translations.
   - Only public pages over HTTPS. It sends no credentials or cookies, not even those that a link has in its address, and doesn't connect to private addresses.
   - It exports the text, not the image files. A page that needs JavaScript to show its text goes to "Not checked", like any other link it can't read, such as a PDF.
-  - It ignores what follows a `?`, doesn't see a page that nothing links to, and doesn't read `robots.txt`.
+  - To find pages, it ignores what follows a `?`, though the exported text keeps it in links and images. It doesn't see a page that nothing links to, and doesn't read `robots.txt`.
 
 If your site is built from a project you have, `document-it <directory>` already checks its sources.
 
@@ -132,4 +132,4 @@ An unknown field, a path outside the directory or a listed file that's missing s
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An agent that takes over 30 minutes is stopped.**
 
-What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks, against your Claude Code, that the agent reads only what it's given and ignores the project's own instructions. That spends a few tokens.
+What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks, against your Claude Code, that the agent can't read outside what it's given, in the cases the tests try, and that it ignores the project's own instructions. That spends a few tokens.
