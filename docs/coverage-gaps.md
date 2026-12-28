@@ -119,6 +119,10 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 The workflow waits up to 20 minutes for the release commit's CI. If CI takes longer or hasn't started, nothing is published: rerun the failed jobs when it's green.
 
+### The agent's sandbox
+
+- **With Claude Code, a name in the home that starts with `.codex` or `.claude` and has a glob character,** such as `.claude[old]`, stops the run with an error, because Claude Code would read it as a pattern. Rename it.
+
 ## Checks that fail rather than leave a gap
 
 For versions that a PR adds or changes:

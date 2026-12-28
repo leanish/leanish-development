@@ -53,7 +53,7 @@ An `IsolationPolicy` has four fields:
 | `buildCacheRoot` | Where the build tools' caches go |
 | `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses |
 
-`isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, your configured ones and the Codex login, its symlink target included. It sets the commit identity, if you give one, and npm without lifecycle scripts and with the repository's release age. It also puts your `commandPath` first on the `PATH`: include `guardDir()` (`./guard-dir`) there to get the `gh` and `git` guards, as secure-it and bump-it do. You can also write a policy by hand: nothing in it needs settings, a home or a login.
+`isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, whatever in the home has a name that starts with `.codex` or `.claude`, your configured ones and the Codex login, its symlink target included. It sets the commit identity, if you give one, and npm without lifecycle scripts and with the repository's release age. It also puts your `commandPath` first on the `PATH`: include `guardDir()` (`./guard-dir`) there to get the `gh` and `git` guards, as secure-it and bump-it do. You can also write a policy by hand: nothing in it needs settings, a home or a login.
 
 Pass it to a runner through `codexRunnerOptions(policy, tuning?)` or `claudeCodeRunnerOptions(policy, confinement, tuning?)`, which check it. `assertValidPolicy(policy, entry)` is that same check, for other uses.
 
