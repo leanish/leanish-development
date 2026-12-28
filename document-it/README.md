@@ -56,6 +56,8 @@ node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widg
 
 Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it. Empty directories inside it are deleted.
 
+**Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
+
 **2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
 ```yaml
@@ -71,11 +73,11 @@ externalDocs:
 node document-it/src/cli.ts --external widget-docs > audit.md
 ```
 
-All three fields are required. `covers` lists your local checkouts of the projects, and the pages are compared with what they have on disk, so update them first. The report says when the pages were read and from where, and the branch and commit of each project.
+All three fields are required. `covers` lists your local checkouts of the projects, and the pages are compared with what they have on disk, so update them first. The report says where the pages come from, the day they were read, and the branch and commit of each project.
 
 - **What isn't in the projects you list isn't judged.** A statement about another project goes to "Not checked", and so does a page the agent said nothing about.
 - **Some files aren't given to the agent:** hidden ones, instructions for coding agents, symbolic links, files over 1 MiB or not in UTF-8, and those beyond the first 500. "Not checked" lists them.
-- **It doesn't know if an export is old.** Export again before an audit.
+- **It doesn't know if an export is old.** Export again before an audit, and wait until it finishes: pages edited while they're being read can go unnoticed.
 - **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the pages can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
 
 ### What the commands export
@@ -114,7 +116,7 @@ Any script can export the pages: put them in a directory as text files, such as 
 | `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead |
 | `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
 
-An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts. A file that isn't listed goes to "Not checked", except the `.DS_Store` files that macOS leaves, which exporting again deletes.
+An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts, and so does an export that's replaced while its pages are being read. A file that isn't listed goes to "Not checked", except the `.DS_Store` files that macOS leaves, which exporting again deletes.
 
 ## Good to know
 
@@ -125,9 +127,9 @@ An unknown field, a path outside the directory or a listed file that's missing s
   - `detail`: the correction changes neither what the reader does nor what they should expect.
 - **It's a model's opinion,** the order included. Check each correction before you apply it. Two runs can find different things.
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
-- **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home are denied too.
+- **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home that exist are denied too.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
 - **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary, with the tokens used.
 - **An agent that takes over 30 minutes is stopped.**
 
-What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks the limits above against your Claude Code, which spends a few tokens.
+What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks, against your Claude Code, that the agent reads only what it's given and ignores the project's own instructions. That spends a few tokens.

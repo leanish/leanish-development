@@ -51,7 +51,7 @@
 - When the coding agent's CLI exits with a nonzero status, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
-  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason first in the message.
+  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message.
 
 ### Fixed
 

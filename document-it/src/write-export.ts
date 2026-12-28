@@ -4,6 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { type ExportRecord, type Origin, parseRecord, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
+import { realPath } from "./own-file.ts";
 import { PageWriter } from "./pages.ts";
 import { withTempDir } from "./temp-dir.ts";
 import { oneLine, terminal } from "./terminal.ts";
@@ -110,7 +111,7 @@ function checkReplaceable(directory: string, target: string): void {
   if (entries.length === 0) return;
   let unlisted: ReadonlyArray<string>;
   try {
-    unlisted = unlistedFiles(directory, readRecord(directory));
+    unlisted = unlistedFiles(directory, readRecord(realPath(directory)));
   } catch (err) {
     throw new Error(`${target} has files and isn't an earlier export, so it won't be replaced; choose another directory. ${(err as Error).message}`);
   }

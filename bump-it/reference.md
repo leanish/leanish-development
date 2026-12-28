@@ -4,7 +4,7 @@ Every rule bump-it follows. New here? Start with the [README](README.md).
 
 bump-it moves each dependency to the highest version that is at least seven days old (or the repository's `releaseAgeDays`) and adds no known advisory or malware. Packages in `trustedPackages` skip the wait; what they depend on doesn't.
 
-**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work in a `run`, it's asked once more, from the base, with the reasons; a second refusal fails that PR. In a `review`, the first refusal already does, and nothing is pushed.
+**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work in a `run`, it's asked once more, from the base, with the reasons; a second refusal fails that PR. A pass that only code did isn't retried. In a `review`, the first refusal already does, and nothing is pushed.
 
 ```bash
 core/tool-runtime/run.sh bump-it run leanish/widget      # weekly
