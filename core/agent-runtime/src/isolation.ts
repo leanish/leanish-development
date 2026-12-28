@@ -5,7 +5,7 @@
 // age is the repository's, not a fixed 7, with its trusted npm scopes excluded from it; the resolved login source and its
 // canonical path (when present) stay unreadable; the result is an agent-neutral policy that each runner gets through
 // its own adapter (`codexRunnerOptions`, `claudeCodeRunnerOptions`), and the login home is absolute.
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -44,6 +44,9 @@ export const SENSITIVE_HOME_PATHS: ReadonlyArray<string> = [
   ".profile",
   "Library/Keychains",
 ];
+
+/** Whatever starts like this in the home is taken for an agent's login: people keep one folder for each account, such as `.codex-work`. */
+const AGENT_LOGIN_PREFIXES = [".codex", ".claude"];
 
 export interface GitIdentity {
   readonly name: string;
@@ -101,6 +104,8 @@ export interface Machine {
   readonly home: string;
   readonly exists: (path: string) => boolean;
   readonly realpath: (path: string) => string;
+  /** The names of what a directory has. */
+  readonly list: (path: string) => ReadonlyArray<string>;
 }
 
 /**
@@ -110,6 +115,7 @@ export interface Machine {
  *     can't;
  *   - deny sandboxed commands the resolved login `auth.json` path (and its
  *     canonical path when present), the sensitive home paths above that exist,
+ *     whatever in the home is named like an agent's login (`.codex*`, `.claude*`),
  *     and `readDeny`: anything they read reaches the model provider, and a write
  *     run has the network. Codex shows the denied paths to the model, so their
  *     names (never their contents) are visible to it; the rest of the home
@@ -128,7 +134,7 @@ export interface Machine {
  *     whose init scripts every later build would run.
  */
 export function isolationPolicy(settings: IsolationSettings, machine: Partial<Machine> = {}): IsolationPolicy {
-  const { env = process.env, home = homedir(), exists = existsSync, realpath = realpathSync } = machine;
+  const { env = process.env, home = homedir(), exists = existsSync, realpath = realpathSync, list = readdirSync } = machine;
   const relative = [...settings.commandPath, ...settings.readDeny, settings.buildCacheRoot].filter((path) => !isAbsolute(path));
   if (relative.length > 0) throw new Error(`isolation paths must be absolute; got '${relative.join("', '")}'`);
   if (!Number.isInteger(settings.releaseAgeDays) || settings.releaseAgeDays < 0) {
@@ -141,6 +147,7 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
   const loginHome = resolve(nonEmpty(env["CODEX_HOME"]) ?? join(home, ".codex"));
   const readDenied = [
     ...SENSITIVE_HOME_PATHS.map((path) => join(home, path)).filter(exists),
+    ...agentLogins(home, list),
     ...settings.readDeny,
     ...loginDenials(loginHome, exists, realpath),
   ];
@@ -168,6 +175,18 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
         : {}),
     },
   };
+}
+
+function agentLogins(home: string, list: (path: string) => ReadonlyArray<string>): string[] {
+  let names: ReadonlyArray<string>;
+  try {
+    names = list(home);
+  } catch (err) {
+    // Any other failure stops the run: what isn't known can't be denied.
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  return names.filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.startsWith(prefix))).map((name) => join(home, name));
 }
 
 /** The login file of `loginHome`, and its canonical path when it exists: never readable by the agent's commands. */

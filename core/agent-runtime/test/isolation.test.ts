@@ -50,6 +50,26 @@ describe("isolationPolicy", () => {
     });
   });
 
+  it("denies the logins of every Codex and Claude account in the home, whatever follows their name", async () => {
+    const home = await mkdtemp(join(tmpdir(), "agent-logins-"));
+    try {
+      const logins = [".claude", ".claude-work", ".claude.json.backup", ".codex", ".codex-work"];
+      for (const name of [...logins, ".cache", "claude", "codex-notes"]) {
+        if (name.endsWith(".backup")) await writeFile(join(home, name), "test fixture only");
+        else await mkdir(join(home, name));
+      }
+      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: join(home, ".codex-work") } });
+      expect([...readDenied].sort()).toEqual([...logins.map((name) => join(home, name)), join(home, ".codex-work/auth.json")].sort());
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("fails when it can't tell which logins the home has", () => {
+    const denied = () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); };
+    expect(() => isolationPolicy(SETTINGS, { home: HOME, env: {}, exists: () => false, list: denied })).toThrow("permission denied");
+  });
+
   it("sets no git identity when none is given, leaving the rest of the env alone", () => {
     const machine = { home: HOME, env: { PATH: "/usr/bin:/bin" }, exists: () => false };
     const named = isolationPolicy(SETTINGS, machine);
