@@ -24,7 +24,7 @@ Setup, permissions and schedules are in the [adoption guide](adopting-tools.md).
 | `secrets.signing` | `leanish-<tool>-signing` | Keychain service with the signing key: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). Read only with `records: signed`, and never given to the agent. Without it, a signed tool doesn't start |
 | `dirs.state` | `~/.local/share/leanish/<tool>` | Workspaces, git metadata, OSV-Scanner, the advisory cache and bump-it's deferred majors. Keep it outside temporary folders and the cache |
 | `dirs.cache` | `~/.cache/leanish/<tool>` | Gradle's and npm's cache, which the sandbox can write. Keep it apart from the state, and one per tool |
-| `readDeny` | `[]` | More absolute paths that sandboxed commands can't read, besides the usual sensitive ones. The model can see their names, never their contents. Anything else that is readable can reach the model's provider. With `claude-code`, a path with a glob character (`* ? [ ] { } ! \`) is refused |
+| `readDeny` | `[]` | More absolute paths that sandboxed commands can't read, besides the usual sensitive ones. The model can see their names, never their contents. Anything else that is readable can reach the model's provider. A path with a glob character is refused: `* ? [ ]` and, with `claude-code`, also `{ } ! \` |
 | `modelPrices` | OpenAI's Standard prices | Path to your own [price table](#optional-price-table) |
 | `maxNewMajorsPerRun` | `3`, bump-it only | How many new major PRs a run opens. `0` defers them all. Updates to open ones don't count, and deferred ones go first next time |
 

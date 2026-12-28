@@ -45,6 +45,8 @@ beforeAll(async () => {
   // The commands build the real isolation, which resolves the Codex login; an empty CODEX_HOME keeps them off the
   // machine's own, which may be unreadable (as in a coding agent's sandbox). The signal test's child inherits it.
   vi.stubEnv("CODEX_HOME", await mkdtemp(join(tmpdir(), "tool-codex-home-")));
+  // It also lists the home, for other logins.
+  vi.stubEnv("HOME", await mkdtemp(join(tmpdir(), "tool-home-")));
   skillsDir = await mkdtemp(join(tmpdir(), "tool-skills-"));
   await mkdir(join(skillsDir, "fix"), { recursive: true });
   await writeFile(join(skillsDir, "fix", "SKILL.md"), SKILL);
