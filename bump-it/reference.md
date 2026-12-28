@@ -22,7 +22,7 @@ It inventories the base branch, with Gradle builds in the sandbox; an incomplete
 
 Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them. Docker images don't.
 
-One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository reports it and the PR leaves it as it was. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
+One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware and the PR leaves it as it was. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
 
 ### What it won't move
 

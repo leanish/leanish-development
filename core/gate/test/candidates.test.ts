@@ -9,6 +9,7 @@ import { IdentityCheck } from "../src/identity-check.ts";
 import { type SecurityFix, securityCandidates } from "../src/security-candidates.ts";
 import { parseConfig } from "../src/config.ts";
 import { NO_EXCEPTIONS } from "../src/exceptions.ts";
+import type { Coordinates, GradleInventory } from "../src/gradle.ts";
 import type { GateEnvironment } from "../src/gate.ts";
 import { NPM_REGISTRY } from "../src/npm-lock.ts";
 import type { NpmRegistry } from "../src/npm-registry.ts";
@@ -295,6 +296,25 @@ describe("securityCandidates", () => {
       expect(await chosen([releaseAge])).not.toHaveProperty("needsAgeException");
       // The rule's own young fix: the gate proves it without any exception.
       expect(await chosen([], { "lib@1.0.0": ["GHSA-a"] })).toEqual({ version: "1.0.1", line: "1", aged: false, major: false, blockers: [] });
+    });
+
+    it("asks no release-age exception for a young Maven version that another configuration already has", async () => {
+      const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
+      const env = environment({ "g:lib@1.0": ["GHSA-a"], "g:lib@1.1": ["GHSA-new"] }, {});
+      const fetch = fakeFetch({
+        "https://repo1.maven.org/maven2/g/lib/maven-metadata.xml": { text: "<metadata><versioning><versions><version>1.0</version><version>1.1</version></versions></versioning></metadata>" },
+        [pom("1.0")]: { text: "<project/>", headers: { "last-modified": new Date(OLD).toUTCString() } },
+        [pom("1.1")]: { text: "<project/>", headers: { "last-modified": new Date(YESTERDAY).toUTCString() } },
+      });
+      const covering = { ...exception, package: "g:lib", version: "1.1", paths: [":runtimeClasspath", ":testRuntimeClasspath"] };
+      const head = await tree({}, { "settings.gradle": "", ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [covering] }) });
+      const chosen = async (inTests: string) => {
+        const configuration = (id: string, version: string) => ({ id, kind: "project" as const, resolved: [{ group: "g", name: "lib", version } satisfies Coordinates], unresolved: [], declared: [], error: undefined });
+        const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [configuration(":runtimeClasspath", "1.0"), configuration(":testRuntimeClasspath", inTests)] }] };
+        return (await securityCandidates(head, { ...env, fetch }, { head: gradle })).fixes.find((fix) => fix.from === "1.0")?.to;
+      };
+      expect(await chosen("1.0")).toMatchObject({ version: "1.1", aged: false, needsAgeException: true });
+      expect(await chosen("1.1")).toEqual({ version: "1.1", line: "1", aged: false, major: false, blockers: [] });
     });
 
     it("needs every advisory the version brings covered", async () => {

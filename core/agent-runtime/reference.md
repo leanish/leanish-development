@@ -40,7 +40,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 
 `SkillCall.credentials` is `{ env, secrets }`, or an async function that returns it: the environment for the agent's commands, and which of its values to redact.
 
-The function runs once per `runSkill` call, after `runSkill`'s own checks have passed and before it calls the runner. The runner can still refuse the call, for example a `write` one under `restricted`. If the function fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` or `null` means no credentials.
+The function runs once per `runSkill` call, after `runSkill`'s own checks have passed and before it calls the runner. The runner can still refuse the call, for example a `write` one under `restricted`. If the function fails, `runSkill` logs `runSkill failed` with the reason `credentials-unresolved` and only the error's class, because its message could quote a secret. Then it fails with that same error, and nothing starts or is recorded. `undefined` means no credentials, and so does `null` when a function without types returns it.
 
 ## Isolation policy
 
