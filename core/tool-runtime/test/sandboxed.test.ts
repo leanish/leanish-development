@@ -74,6 +74,7 @@ describe.skipIf(!hasCodex || process.platform !== "darwin")("runSandboxed", () =
     const isolation = isolationPolicy({ readDeny: [], commandPath: [], releaseAgeDays: 7, releaseAgeExclude: [], buildCacheRoot: join(root, "login-cache") }, { home, env: { PATH: process.env["PATH"] } });
     const read = [...files, join(home, ".codex-linked/login"), join(workingCopy.path, "link/auth.json")];
     const result = await runSandboxed(isolation, { workingCopy, command: ["/bin/sh", "-c", 'for file; do cat "$file" >/dev/null 2>&1 && echo "$file"; done; true', "sh", ...read] });
+    expect(result.code).toBe(0);
     expect(result.stdout.trim().split("\n")).toEqual([join(home, "notes/note.txt")]);
   }, 30_000);
 });

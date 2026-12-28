@@ -28,6 +28,7 @@ describe("codexPermissionArgs", () => {
   it.each(["st*r", "q?", "br[old]", "br]"])("refuses the denied path %s, which Codex would read as a pattern", (name) => {
     const request = { access: "write", gitDirs: [], gitEntries: [], stagedHome: "/tmp/staged", writableRoots: [], readAllowed: [] } as const;
     expect(() => codexPermissionArgs({ ...request, readDenied: ["/home/dev/.ssh", `/home/dev/${name}`] })).toThrowError(`'/home/dev/${name}' has a glob character`);
+    expect(() => codexPermissionArgs({ ...request, readDenied: [], stagedHome: `/tmp/${name}` })).toThrowError(`'/tmp/${name}/auth.json' has a glob character`);
   });
 
   it("ignores write-only inputs on a read-only run", () => {

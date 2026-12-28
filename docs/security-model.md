@@ -77,7 +77,7 @@ The two PATs must differ. [Names and overrides](tool-configuration.md#agentyaml)
 **The repository's code and the agent run in a sandbox,** never in the tool's process. Under it, checked on macOS:
 
 - they can write only in the working copy, the temporary folders and the build cache;
-- they can't reach the Keychain or read sensitive places in the home, such as `~/.ssh`, `~/.aws`, shell startup files and the agents' logins, wherever a link leads. As logins count whatever is directly in the home when the run starts with a name that starts with `.codex` or `.claude`, and the one in `CODEX_HOME`: put any other in [`readDeny`](tool-configuration.md#agentyaml);
+- they can't reach the Keychain or read sensitive places in the home, such as `~/.ssh`, `~/.aws`, shell startup files and the agents' logins; their commands can't through a symbolic link either. As logins count whatever is directly in the home when the run starts with a name that starts with `.codex` or `.claude`, and the one in `CODEX_HOME`: put any other in [`readDeny`](tool-configuration.md#agentyaml);
 - they can reach the network.
 
 **The tool runs npm and Gradle there too:** npm without scripts and only on the lockfile, and Gradle always with `--no-daemon`, because a reused daemon keeps the permissions of the sandbox that started it. The agent is asked to pass the flag too, but its own commands may start daemons; the tool's never connect to them.

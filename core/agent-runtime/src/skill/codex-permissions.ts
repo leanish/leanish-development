@@ -42,8 +42,11 @@ export interface CodexPermissionRequest {
 type TomlValue = string | boolean | ReadonlyArray<readonly [string, TomlValue]>;
 
 export function codexPermissionArgs(request: CodexPermissionRequest): string[] {
+  // Only the login file: denying the whole staged home (with its skills as an
+  // exception) is shown to the model as policy, and it then won't open them.
+  const stagedLogin = join(request.stagedHome, "auth.json");
   // Codex reads such a path as a pattern, which doesn't match the path itself: the rule would deny nothing.
-  const glob = request.readDenied.find((path) => /[*?[\]]/.test(path));
+  const glob = [...request.readDenied, stagedLogin].find((path) => /[*?[\]]/.test(path));
   if (glob !== undefined) throw new Error(`denied path '${glob}' has a glob character, which Codex would read as a pattern`);
   const write = request.access === "write";
   const filesystem: Array<readonly [string, TomlValue]> = [
@@ -58,9 +61,7 @@ export function codexPermissionArgs(request: CodexPermissionRequest): string[] {
   }
   for (const path of request.readDenied) filesystem.push([path, "deny"]);
   for (const path of request.readAllowed) filesystem.push([path, "read"]);
-  // Only the login file: denying the whole staged home (with its skills as an
-  // exception) is shown to the model as policy, and it then won't open them.
-  filesystem.push([join(request.stagedHome, "auth.json"), "deny"]);
+  filesystem.push([stagedLogin, "deny"]);
 
   const profile = `permissions.${CODEX_PERMISSION_PROFILE}`;
   return [
