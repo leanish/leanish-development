@@ -125,7 +125,7 @@ export function exceptedGroups(snapshot: Snapshot, pkg: Located, targets: Readon
 
 /** For people: that `version` was chosen although it has `advisories`. Starts with the moved package, as a retry reads it. */
 export function exceptedNote(name: string, version: string, advisories: ReadonlyArray<string>): string {
-  return `${name}@${version} was chosen with ${advisories.join(", ")}, which the repository's exceptions cover: no version without an advisory of its own fixes this`;
+  return `${name}@${version} was chosen with ${advisories.join(", ")}, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now`;
 }
 
 /**

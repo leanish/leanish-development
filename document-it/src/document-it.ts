@@ -24,6 +24,7 @@ import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
 import type { Page } from "./pages.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
+import { terminal } from "./terminal.ts";
 
 export const USAGE = "usage: document-it [directory | --external <name> [--config <agent.yaml>]] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 
@@ -50,7 +51,9 @@ interface Options {
 
 /** Runs the audit `argv` describes; resolves to the exit code. Finding drift isn't a failure. */
 export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<Machine> = {}): Promise<number> {
-  const { stdout = process.stdout, stderr = process.stderr, runner = claudeRunner } = machine;
+  const { runner = claudeRunner } = machine;
+  const stdout = terminal(machine.stdout ?? process.stdout);
+  const stderr = terminal(machine.stderr ?? process.stderr);
   const report = startRunReport({ stream: stderr });
   const fail = async (exitCode: number, err: unknown): Promise<number> => {
     await report.end({ status: "error", exitCode, error: (err as Error).message });

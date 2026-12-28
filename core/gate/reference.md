@@ -372,12 +372,12 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 | Situation | Choice |
 | --- | --- |
 | A vulnerability | [The young-fix rule](#a-young-security-fix-any-ecosystem), over every version above the current one. It has to fix every reviewed advisory that some version fixes. One outside its line is flagged `major`, for the agent to adapt the code. Trusted packages skip the wait |
-| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line |
+| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line. The ones that also fix the most of its reviewed advisories go first |
 | A bundled copy | A move of its carrier, by [the carrier rule](#a-young-carrier-with-a-bundled-fix-npm). `carries` lists each bundled package, its versions before and after, and its advisories |
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
-- **An excepted version is the last resort.** When no version gives a fix, not even a partial one, the same choice runs again, accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
+- **An excepted version is the last resort.** When no version gives a fix, not even a partial one, the same choice runs again, with the same wait (so leaving malware always takes a version old enough), accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
   - The exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths.
   - It never excuses malware, or an advisory the move has to fix. An advisory of a carrier's own that only an excepted version fixes stays `unfixable`.
   - The age rules ignore these exceptions: a young version chosen this way waits, and so do the young dependencies it requires. A `releaseAge` exception can justify it to the gate, except when it fixes only bundled copies. Even then [the cooldown](#the-cooldown-young-versions-are-held-however-justified) holds it, and secure-it takes it early only with [`take-early`](../../secure-it/reference.md#taking-a-fix-early-take-early).

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { type ExportRecord, type Origin, parseRecord, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
 import { PageWriter } from "./pages.ts";
 import { withTempDir } from "./temp-dir.ts";
+import { oneLine, terminal } from "./terminal.ts";
 
 /** Brings the pages published at `source`. `scratch` is an empty directory for its own files. */
 export type Gather = (source: string, pages: PageWriter, scratch: string) => Promise<Pick<Origin, "commit">>;
@@ -19,15 +20,15 @@ export async function exportCommand(usage: string, gather: Gather, argv = proces
     [source, directory] = positionals;
     if (source === undefined || directory === undefined || positionals.length > 2) throw new Error("it takes an address and a directory");
   } catch (err) {
-    process.stderr.write(`${(err as Error).message}\nusage: ${usage}\n`);
+    terminal(process.stderr).write(`${(err as Error).message}\nusage: ${usage}\n`);
     return 64;
   }
   try {
     const { pages, skipped } = await writeExport(source, directory, gather);
-    process.stdout.write(`Exported to ${directory}: ${pages.length} pages. Skipped: ${skipped.length}${skipped.length === 0 ? "" : `, listed in ${RECORD}`}.\n`);
+    terminal(process.stdout).write(`Exported to ${directory}: ${pages.length} pages. Skipped: ${skipped.length}${skipped.length === 0 ? "" : `, listed in ${RECORD}`}.\n`);
     return 0;
   } catch (err) {
-    process.stderr.write(`${(err as Error).message}\n`);
+    terminal(process.stderr).write(`${(err as Error).message}\n`);
     return 1;
   }
 }
@@ -46,7 +47,7 @@ export async function writeExport(source: string, directory: string, gather: Gat
     const pages = new PageWriter(fresh);
     const origin = await gather(source, pages, scratch);
     const { written, skipped } = pages;
-    if (written.length === 0) throw new Error(`${source} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.map(({ page, reason }) => `${page}: ${reason}`).join("; ")})`}`);
+    if (written.length === 0) throw new Error(`${source} has no pages that can be read${skipped.length === 0 ? "" : ` (${skipped.map(({ page, reason }) => oneLine(`${page}: ${reason}`)).join("; ")})`}`);
     const record = parseRecord({ source, readAt, ...origin, pages: written, skipped }, RECORD);
     writeFileSync(join(fresh, RECORD), `${JSON.stringify(record, null, 2)}\n`);
     replace(target, fresh, temp);
@@ -75,7 +76,7 @@ function discard(previous: string, temp: string): void {
   try {
     renameSync(previous, join(temp, "previous"));
   } catch (err) {
-    process.stderr.write(`the earlier export couldn't be deleted and is now in ${previous}: ${(err as Error).message}\n`);
+    terminal(process.stderr).write(`the earlier export couldn't be deleted and is now in ${previous}: ${(err as Error).message}\n`);
   }
 }
 
@@ -113,5 +114,5 @@ function checkReplaceable(directory: string, target: string): void {
   } catch (err) {
     throw new Error(`${target} has files and isn't an earlier export, so it won't be replaced; choose another directory. ${(err as Error).message}`);
   }
-  if (unlisted.length > 0) throw new Error(`${target} has files that aren't in the earlier export, so it won't be replaced; move them first: ${unlisted.join(", ")}`);
+  if (unlisted.length > 0) throw new Error(`${target} has files that aren't in the earlier export, so it won't be replaced; move them first: ${unlisted.map(oneLine).join(", ")}`);
 }

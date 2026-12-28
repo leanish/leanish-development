@@ -403,17 +403,44 @@ async function chooseMove(
   const trusted = isTrustedPackage(config.trustedPackages, name);
   const line = (version: string) => compatibleLine(config, name, version);
   const excepted = (version: string, against: ReadonlyArray<string>) => exceptedGroups(snapshot, { ...name, version, locations: base.locations }, against, excuses);
-  const judge = (useExceptions: boolean) => {
-    const passes = (version: string, against: ReadonlyArray<string>) => fixes(snapshot, name, pkg.version, against, version, useExceptions ? excepted(version, against) : undefined);
-    const fixable = targets.filter((target) => moves.some((version) => passes(version, [target])));
-    const fixing = moves.filter((version) => passes(version, fixable));
-    return { fixable, fixing, found: fixing.length > 0 && (malicious || fixable.length > 0) };
+  const scheme = versionScheme(pkg.ecosystem);
+  const sameLine = (version: string) => line(version) === line(pkg.version);
+  // How malware leaves: newer in its line first, then older in its line, then newer lines.
+  const nearestFirst = (versions: ReadonlyArray<string>) => {
+    const newer = versions.filter((version) => scheme.compare(version, pkg.version) > 0);
+    return [
+      ...newer.filter(sameLine),
+      ...versions.filter((version) => scheme.compare(version, pkg.version) < 0 && sameLine(version)).reverse(),
+      ...newer.filter((version) => !sameLine(version)),
+    ];
   };
+  const passes = (version: string, against: ReadonlyArray<string>, useExceptions: boolean) => fixes(snapshot, name, pkg.version, against, version, useExceptions ? excepted(version, against) : undefined);
+  // Malware leaves for a version old enough even if one that still has to wait would fix more: of the ones that bring
+  // nothing new, those fixing the most go first. Trusted packages wait here too: a package that shipped malware can't
+  // vouch for its next release.
+  const leaveMalware = async (useExceptions: boolean) => {
+    const ranked = nearestFirst(moves.filter((version) => passes(version, [], useExceptions)))
+      .map((version) => ({ version, fixable: targets.filter((target) => passes(version, [target], useExceptions)) }))
+      .toSorted((a, b) => b.fixable.length - a.fixable.length);
+    let undated = false;
+    for (const { version, fixable } of ranked) {
+      const published = await catalog.published({ ...name, version });
+      if (published === undefined) undated = true;
+      else if (hasAged(published, config.releaseAgeDays, now)) return { fixable, fixing: [version], undated, found: true };
+    }
+    return { fixable: [], fixing: [], undated, found: false };
+  };
+  const fixTargets = (useExceptions: boolean) => {
+    const fixable = targets.filter((target) => moves.some((version) => passes(version, [target], useExceptions)));
+    const fixing = moves.filter((version) => passes(version, fixable, useExceptions));
+    return { fixable, fixing, undated: false, found: fixing.length > 0 && fixable.length > 0 };
+  };
+  const search = async (useExceptions: boolean) => (malicious ? leaveMalware(useExceptions) : fixTargets(useExceptions));
   // Exceptions only give a fix where the rule finds none without them: they never change a choice it can make.
-  const clean = judge(false);
-  const fallback = clean.found ? clean : judge(true);
+  const clean = await search(false);
+  const fallback = clean.found ? clean : await search(true);
   const usesExceptions = !clean.found && fallback.found;
-  const { fixable, fixing } = usesExceptions ? fallback : clean;
+  const { fixable, fixing, undated } = usesExceptions ? fallback : clean;
   const unfixable = targets.filter((target) => !fixable.includes(target));
   // Every choice below skips what unreviewed advisories alone rule out: recorded on whichever move it makes, the ones
   // nearest it in `order`, the order the choice ranks the candidates in.
@@ -432,27 +459,8 @@ async function chooseMove(
   });
   const none = (why: string): SecurityFix => ({ ...base, unfixable, to: undefined, problem: why });
   if (malicious) {
-    const scheme = versionScheme(pkg.ecosystem);
-    const sameLine = (version: string) => line(version) === line(pkg.version);
-    // Newer in its line first, then older in its line, then newer lines.
-    const preferred = (versions: ReadonlyArray<string>) => {
-      const newer = versions.filter((version) => scheme.compare(version, pkg.version) > 0);
-      return [
-        ...newer.filter(sameLine),
-        ...versions.filter((version) => scheme.compare(version, pkg.version) < 0 && sameLine(version)).reverse(),
-        ...newer.filter((version) => !sameLine(version)),
-      ];
-    };
-    const order = preferred(fixing);
-    // The same order over every candidate, vetoed ones included: where each veto sits relative to the choice.
-    const tried = preferred(moves);
-    // Trusted packages wait here too: a package that shipped malware can't vouch for its next release.
-    let undated = false;
-    for (const version of order) {
-      const published = await catalog.published({ ...name, version });
-      if (published === undefined) undated = true;
-      else if (hasAged(published, config.releaseAgeDays, now)) return move(version, true, tried);
-    }
+    // The order over every candidate, vetoed ones included: where each veto sits relative to the choice.
+    if (fixing.length > 0) return move(fixing[0]!, true, nearestFirst(moves));
     // Waiting doesn't help a version without a date the gate trusts (an action without an immutable release): say so.
     const why = undated ? ", and a clean version without a publish date the gate can trust (an action without an immutable release, say) can't prove it" : "";
     return none(`no clean version of ${pkg.name} at least ${config.releaseAgeDays} days old to leave the malicious ${pkg.version} for${why}`);

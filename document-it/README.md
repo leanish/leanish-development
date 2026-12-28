@@ -24,7 +24,7 @@ node document-it/src/cli.ts ../widget > audit.md
 | `--effort` | How hard the model should think |
 | `--read-deny <path>` | A path the agent may not read, relative to the audited directory; with `--external`, absolute. Repeat it for more. It goes by path, so it doesn't cover another hard link to the same file |
 
-**You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in, with `CLAUDE_CONFIG_DIR` unset.
+**You need** macOS or Linux, Node 24, Git, and Claude Code 2.1.312 or newer, signed in, with `CLAUDE_CONFIG_DIR` unset.
 
 ## Which docs it checks
 

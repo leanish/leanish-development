@@ -96,6 +96,8 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Choosing versions
 
 - **secure-it doesn't downgrade to fix a vulnerability,** only to leave malware. If only an older version is safe, move by hand or add an exception.
+- **Malware inside another npm package's tarball** needs a version of that package that is old enough and also fixes its other advisories, the bundled copies' included. If the only one old enough keeps one of them, secure-it finds no move, and the malware moves of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
+- **Leaving malware in a transitive npm copy that needs a new override** fails when the package has no other advisory, because a floor has to name one. The run reports it: add the override by hand.
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.

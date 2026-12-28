@@ -111,6 +111,12 @@ describe("choosing a carrier version under exceptions", () => {
     expect(reads).toEqual(["2.10.0", "2.11.0"]);
   });
 
+  it("leaves malware for an excepted version old enough when the clean one is still young", async () => {
+    const { services } = setup({ "2.10.0": { days: 30, bundle: withGlob }, "2.11.0": { days: 1, bundle: fixed } });
+    const leaving = { ...excepting("glob@1.0.0 GHSA-glob"), fromBundle: bundle("evil@1.0.0"), carried: [], malicious: true };
+    expect(await chooseCarrier(search(["2.10.0", "2.11.0"], leaving), services)).toMatchObject({ kind: "chosen", version: "2.10.0", aged: true, excepted: ["glob@1.0.0 GHSA-glob"] });
+  });
+
   it("covers the carrier's own advisories too", async () => {
     const { services } = setup({ "2.12.0": { days: 30, bundle: fixed } });
     expect(await chooseCarrier(search(["2.12.0"], excepting("cdk@2.12.0 GHSA-cdk-new")), services)).toMatchObject({ version: "2.12.0", excepted: ["cdk@2.12.0 GHSA-cdk-new"] });
