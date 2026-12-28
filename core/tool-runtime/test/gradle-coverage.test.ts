@@ -559,7 +559,7 @@ dependencies {
       const classpath = inventory.builds[0]!.configurations.find((entry) => entry.id === ":runtimeClasspath")!;
       expect(classpath.unresolved.map((entry) => [entry.requested, entry.rateLimited])).toEqual([["fixture:limited:1.0", true], ["fixture:gone:1.0", undefined]]);
       const parsed = parseGradleInventory(JSON.parse(JSON.stringify(inventory)), "worktree", ["."]);
-      expect(gradleResolutionProblems(parsed, []).filter((problem) => problem.includes("429"))).toEqual([expect.stringContaining("couldn't resolve fixture:limited:1.0, because")]);
+      expect(gradleResolutionProblems(parsed, []).filter((problem) => problem.includes("answered 429"))).toEqual([expect.stringContaining("couldn't resolve fixture:limited:1.0, because")]);
     } finally {
       await new Promise((resolve) => { server.close(resolve); });
       await rm(root, { recursive: true, force: true });

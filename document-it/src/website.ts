@@ -123,7 +123,8 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
       const { statusCode = 0, headers } = response;
       if (statusCode >= 300 && statusCode < 400 && headers.location !== undefined) {
         const target = address(headers.location, current);
-        if (target === undefined || !options.inScope(target)) throw new Error(`it redirects to ${headers.location}, outside the site's url`);
+        if (target === undefined) throw new Error("it redirects to an address that can't be read");
+        if (!options.inScope(target)) throw new Error(`it redirects to ${target.href}, outside the site's url`);
         if (AMBIGUOUS_PATH.test(target.pathname)) throw new Error(AMBIGUOUS);
         current = target;
         continue;
@@ -195,13 +196,20 @@ export function lookupPublic(hostname: string, options: LookupOptions, callback:
   });
 }
 
-/** Where `href` leads from `from`, without what doesn't change the page. */
+/** Where `href` leads from `from`, without what doesn't change the page, nor credentials: a request would send them. */
 function address(href: string, from: URL): URL | undefined {
   if (!URL.canParse(href, from.href)) return undefined;
-  const url = new URL(href, from.href);
+  const url = withoutCredentials(new URL(href, from.href));
   url.hash = "";
   url.search = "";
   return url;
+}
+
+function withoutCredentials(url: URL): URL {
+  const clean = new URL(url);
+  clean.username = "";
+  clean.password = "";
+  return clean;
 }
 
 /** Where highlighters put them: Pygments, Rouge, Chroma and highlight.js. */
@@ -214,8 +222,21 @@ export function readHtml(html: string, url: URL): { text: string; links: Iterabl
   const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
   const content = document.querySelector("main") ?? document.querySelector("[role=main]") ?? document.body;
   for (const element of content.querySelectorAll("script, style, template, nav, svg, button, " + LINE_NUMBERS)) element.remove();
+  removeCredentials(content, base);
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");
   return { text: toMarkdown().turndown(content).trim(), links: resolved(hrefs, base) };
+}
+
+/** From the addresses that the page's Markdown would keep. */
+function removeCredentials(content: Element, base: URL): void {
+  for (const [selector, attribute] of [["a[href]", "href"], ["img[src]", "src"]] as const) {
+    for (const element of content.querySelectorAll(selector)) {
+      const url = URL.parse(element.getAttribute(attribute)!, base.href);
+      // An address that doesn't parse, such as one with a bad port, can still have credentials: only its text stays.
+      if (url === null) element.replaceWith(attribute === "src" ? element.getAttribute("alt") ?? "" : element.textContent ?? "");
+      else if (url.username !== "" || url.password !== "") element.setAttribute(attribute, withoutCredentials(url).href);
+    }
+  }
 }
 
 // One at a time: all of them at once could be far larger than the page.

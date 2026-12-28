@@ -54,7 +54,7 @@ node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/doc
 node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widget-site
 ```
 
-Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it.
+Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it. Empty directories inside it are deleted.
 
 **2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
@@ -82,7 +82,7 @@ All three fields are required. `covers` lists your local checkouts of the projec
 
 - **A wiki:** its latest pages, with your own Git access.
 - **A website:** the page at that address and those it links to at or under it, up to 500. After 5 minutes it starts no more, and "Not checked" says how many links were left. A narrower address costs less and leaves out what you don't need, such as a blog, old versions or translations.
-  - Only public pages over HTTPS. It sends no credentials or cookies, and doesn't connect to private addresses.
+  - Only public pages over HTTPS. It sends no credentials or cookies, not even those that a link has in its address, and doesn't connect to private addresses.
   - It exports the text, not the image files. A page that needs JavaScript to show its text goes to "Not checked", like any other link it can't read, such as a PDF.
   - It ignores what follows a `?`, doesn't see a page that nothing links to, and doesn't read `robots.txt`.
 

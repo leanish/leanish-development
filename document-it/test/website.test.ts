@@ -17,7 +17,7 @@ const redirect = (location: string) => ({ status: 302, headers: { location }, bo
 interface Answer { readonly status?: number; readonly headers: Record<string, string>; readonly body: string | Buffer; readonly delayMs?: number }
 
 /** Serves `answers` as if they were at SITE, and exports the site. */
-async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/docs/`, ...limits }: Partial<Limits> & { url?: string } = {}) {
+async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/docs/`, onRequest, ...limits }: Partial<Limits> & { url?: string; onRequest?: (to: URL) => void } = {}) {
   const requests: Array<{ path: string; headers: object }> = [];
   const listener: RequestListener = (req, res) => {
     requests.push({ path: req.url!, headers: req.headers });
@@ -27,8 +27,10 @@ async function copy(answers: Readonly<Record<string, Answer>>, { url = `${SITE}/
   const server = createServer(listener).listen(0, "127.0.0.1");
   await new Promise((done) => server.once("listening", done));
   onTestFinished(() => void server.close());
-  const request = ((to: URL, { headers, signal }: { headers: object; signal: AbortSignal }, answer: () => void) =>
-    httpRequest({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path: to.pathname + to.search, headers: { ...headers }, signal }, answer)) as unknown as Limits["request"];
+  const request = ((to: URL, { headers, signal }: { headers: object; signal: AbortSignal }, answer: () => void) => {
+    onRequest?.(to);
+    return httpRequest({ host: "127.0.0.1", port: (server.address() as AddressInfo).port, path: to.pathname + to.search, headers: { ...headers }, signal }, answer);
+  }) as unknown as Limits["request"];
   const directory = join(tempDir(), "site");
   const record = await writeExport(url, directory, gatherWebsite({ request, ...limits }));
   const files = Object.fromEntries(filesIn(directory).filter((file) => file !== "document-it.json").map((file) => [file, readFileSync(join(directory, file), "utf8")]));
@@ -72,11 +74,31 @@ describe("gatherWebsite", () => {
     });
     expect(pages).toEqual(["index.txt", "new.txt"]);
     expect(skipped).toEqual([
-      `${SITE}/docs/login: it redirects to /login, outside the site's url`,
+      `${SITE}/docs/login: it redirects to ${SITE}/login, outside the site's url`,
       `${SITE}/docs/away: it redirects to https://169.254.169.254/latest/, outside the site's url`,
       `${SITE}/docs/loop: more than 5 redirects`,
     ]);
     expect(requests.map(({ path }) => path)).not.toContain("/login");
+  });
+
+  it("leaves out the credentials of a link or a redirect, and goes on", async () => {
+    const asked: string[] = [];
+    const { record, files, pages, skipped } = await copy({
+      "/docs/": page('<main>Hi <a href="https://user:hunter2@widget.example/docs/a">a</a> <a href="//user:hunter2@widget.example/docs/gone">g</a> <a href="r">r</a> <a href="out">o</a> <a href="bad">b</a><img src="https://user:hunter2@widget.example/i.png"></main>'),
+      "/docs/a": page("A"),
+      "/docs/r": redirect("https://user:hunter2@widget.example/docs/b"),
+      "/docs/b": page("B"),
+      "/docs/out": redirect("https://user:hunter2@other.example/"),
+      "/docs/bad": redirect("https://user:hunter2@["),
+    }, { onRequest: (to) => asked.push(to.href) });
+    expect(pages).toEqual(["index.txt", "a.txt", "b.txt"]);
+    expect(files["index.txt"]).toContain(`[a](${SITE}/docs/a)`);
+    expect(skipped).toEqual([
+      `${SITE}/docs/gone: HTTP 404`,
+      `${SITE}/docs/out: it redirects to https://other.example/, outside the site's url`,
+      `${SITE}/docs/bad: it redirects to an address that can't be read`,
+    ]);
+    expect(JSON.stringify([asked, record, files])).not.toMatch(/user|hunter2/);
   });
 
   it("copies a page once when a link leaves out its last slash or adds index", async () => {
@@ -247,6 +269,10 @@ describe("readHtml", () => {
 
   it("leaves out line numbers that are marked as such", () => {
     expect(read('<table><tr><td class="rouge-gutter gl"><pre class="lineno">1\n2</pre></td><td><pre>a</pre></td></tr></table>').text).toBe("```text\na\n```");
+  });
+
+  it("keeps only the text of a link or an image whose address doesn't parse, since it can have credentials", () => {
+    expect(read('<p><a href="https://user:hunter2@widget.example:port/">Guide</a> <img alt="Logo" src="https://user:hunter2@["> <a href="b">B</a></p>').text).toBe("Guide Logo [B](b)");
   });
 
   it("resolves links from the page's base", () => {
