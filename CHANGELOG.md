@@ -63,6 +63,9 @@
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
+- secure-it and bump-it keep the agent, and the code that npm and Gradle run, from reading the login of any Codex or
+  Claude account in the home. They only denied `~/.codex` and `~/.claude`, not another account's folder, such as
+  `~/.codex-work`. Now they deny everything there with a name that starts with `.codex` or `.claude`.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
