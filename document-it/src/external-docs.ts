@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
-import { type Origin, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
+import { type ExportRecord, type Origin, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
 import { readOwnFile, realPath } from "./own-file.ts";
 import { type Page, PageWriter, type SkippedPage } from "./pages.ts";
 import { withTempDir } from "./temp-dir.ts";
@@ -37,14 +37,14 @@ export async function withExternalDocs<T>(name: string, directory: string, readD
 async function copyExport(name: string, directory: string, readDeny: ReadonlyArray<string>, copy: string): Promise<ExternalDocs> {
   // Once: if `directory` is a link, it can lead elsewhere later.
   const root = realPath(directory);
-  const record = readRecord(root);
-  const { pages: listed, skipped, ...origin } = record;
+  const found = exportAt(root);
+  const { pages: listed, skipped, ...origin } = found.record;
   const denied = readDeny.map(realPath);
   const pages = new PageWriter(copy);
   for (const { page, reason } of skipped) pages.skip(page, reason);
   for (const page of listed) await copyPage(page, root, denied, pages);
   for (const file of unlistedFiles(root, { ...origin, pages: listed, skipped })) pages.skip(file, `not listed in ${RECORD}`);
-  if (!isDeepStrictEqual(readRecord(root), record)) throw new Error(`${directory} was exported again while its pages were being read; run the audit again`);
+  if (!isDeepStrictEqual(exportAt(root), found)) throw new Error(`${directory} was replaced while its pages were being read; run the audit again`);
   if (pages.written.length === 0) throw new Error(`${directory} has no pages that can be read (${pages.skipped.map(entry).join("; ")})`);
   return {
     name,
@@ -53,6 +53,13 @@ async function copyExport(name: string, directory: string, readDeny: ReadonlyArr
     pages: pages.written,
     skipped: pages.skipped.map(entry),
   };
+}
+
+/** Its record, and which directory it is: another export can have the same record. */
+function exportAt(root: string): { readonly record: ExportRecord; readonly dev: number; readonly ino: number } {
+  const record = readRecord(root);
+  const { dev, ino } = lstatSync(root);
+  return { record, dev, ino };
 }
 
 async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>, pages: PageWriter): Promise<void> {
@@ -72,7 +79,7 @@ async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>,
   else await pages.add(page, stat.size, () => readOwnFile(path));
 }
 
-/** What a path is the same as on this system's disks: macOS ignores capitals, and how an accent is written. */
+/** What tells a path from another: macOS usually ignores capitals, and always how an accent is written. */
 function spelling(path: string): string {
   return process.platform === "darwin" ? path.normalize("NFC").toLowerCase() : path;
 }

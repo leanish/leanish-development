@@ -1,6 +1,6 @@
 /**
- * The only way document-it reads a file from an export: anybody can write there, also while it's being read. A check on a path
- * says nothing about what opening it finds later, so the check is part of opening.
+ * The only way document-it reads a file from an export, which can change meanwhile. A check on a path says nothing about what
+ * opening it finds later, so the check is part of opening. The README says what this can't protect.
  */
 import { closeSync, constants, fstatSync, openSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 

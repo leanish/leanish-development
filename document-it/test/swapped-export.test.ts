@@ -79,14 +79,14 @@ describe("an export that changes while it's read", () => {
     await expect(used(directory, [join(directory, "private")])).rejects.toThrow(/ELOOP|is in a directory that is a link/);
   });
 
-  it("doesn't mix the pages of two exports", async () => {
+  it.each(["2026-12-25", "2026-12-26"])("doesn't mix the pages of two exports, the second read on %s", async (readAt) => {
     const directory = exportWith({ "Home.md": "old", "Setup.md": "old" });
     before("/Setup.md", () => {
-      const fresh = exportWith({ "Home.md": "new", "Setup.md": "new" }, { readAt: "2026-12-26" });
+      const fresh = exportWith({ "Home.md": "new", "Setup.md": "new" }, { readAt });
       renameSync(directory, `${directory}-before`);
       renameSync(fresh, directory);
     });
-    await expect(used(directory)).rejects.toThrow("was exported again while its pages were being read");
+    await expect(used(directory)).rejects.toThrow("was replaced while its pages were being read");
   });
 
   it("reads one that doesn't change, also from a path with a link", async () => {
