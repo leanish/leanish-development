@@ -23,7 +23,11 @@
 
 - The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
-  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports.
+  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
+  action, a new use fails in a workflow file that didn't have that version, and
+  [only warns in one that did](docs/coverage-gaps.md#github-actions).
+- Leaving malware comes before fixing the package's other advisories: secure-it takes an old enough version that fixes
+  the most of them, even if none fixes all. It used to propose nothing when no version fixed them all.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
@@ -75,8 +79,8 @@
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
-- The gate's job summary shows its findings as plain text. A name or a setting with Markdown or HTML in it could change how
-  the summary looked, or hide part of it.
+- The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
+  how the summary looked, or hide part of it. One that starts like a list item can still show as a list.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that
   has a `name`, `description`, `inputSchema`, `outputSchema` or `compatibleCodingAgents` field. It used to take the
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill

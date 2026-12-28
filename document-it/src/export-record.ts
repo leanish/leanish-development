@@ -87,8 +87,13 @@ function address(value: unknown, where: string): string {
 
 function date(value: unknown, where: string): string {
   const text = string(value, where);
-  if (!/^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d))?$/.test(text) || Number.isNaN(Date.parse(text))) throw new Error(`${where} must be a date like 2026-12-25 or 2026-12-25T10:00:00Z; got '${text}'`);
+  if (!/^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d))?$/.test(text) || Number.isNaN(Date.parse(text)) || !isRealDay(text.slice(0, 10))) throw new Error(`${where} must be a date like 2026-12-25 or 2026-12-25T10:00:00Z; got '${text}'`);
   return text;
+}
+
+/** Date.parse takes a day its month doesn't have, such as 2026-02-31, for one of the next month. */
+function isRealDay(day: string): boolean {
+  return new Date(Date.parse(day)).toISOString().startsWith(day);
 }
 
 function commit(value: unknown, where: string): string {

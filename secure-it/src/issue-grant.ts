@@ -15,6 +15,7 @@
  * second counts as before it.
  */
 import { versionKey } from "@leanish/gate/package-version";
+import { literal } from "@leanish/tool-runtime/pr-text";
 
 import { type Grant, type IssueRecord, type PackageVersion, SHOWN_PENDING, type SubjectStatus } from "./issue-model.ts";
 import { hasLabel, isLabel, TAKE_EARLY_LABEL } from "./issue-text.ts";
@@ -108,7 +109,7 @@ export function grantOf(input: GrantInput): GrantDecision {
   // Last, since it promises the label counts, and before the grant is recorded, so it isn't spent.
   const unexcused = input.status.young.filter((young) => young.needsAgeException === true);
   if (unexcused.length > 0) {
-    return refused(`the gate would reject ${unexcused.map(describe).join(", ")} before its wait ends without a \`releaseAge\` exception on ${input.record.base}. This label can count once that's merged, but a version that only fixes copies bundled inside it can't have one: it has to wait`, "age-exception");
+    return refused(`the gate would reject ${unexcused.map(describe).join(", ")} before its wait ends without a \`releaseAge\` exception on ${literal(input.record.base)}. This label can count once that's merged, but a version that only fixes copies bundled inside it can't have one: it has to wait`, "age-exception");
   }
   return {
     kind: "granted",

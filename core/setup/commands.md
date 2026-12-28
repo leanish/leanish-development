@@ -158,7 +158,7 @@ Each command gives one JSON line:
 | `errors`, `notes`, `prs` | How many errors and notes, and the PRs' URLs |
 | `gaps` | How many advisory sources couldn't be checked |
 | `attention` | `{pr, outcome}` for what a person should hear about |
-| `attentionOmitted` | How many more there were, past 100 per command or 500 in the summary |
+| `attentionOmitted` | How many more there were, past 100 per command or 500 in the summary. Above 0, the report can't say all is ok |
 | `estimatedApiCostUsd` | An estimate at API prices, or null |
 
 `attention` holds only these outcomes: `closed` (after failing CI), `adaptation-unchanged`, `left-alone`, `gate-rejects` (a green draft that the gate no longer accepts), `no-checks` and `held`, which just mean waiting, and `ready-missing-required`: marked ready before a required check reported, which needs a person if that check never starts.
