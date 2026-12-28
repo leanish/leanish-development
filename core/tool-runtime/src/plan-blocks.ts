@@ -172,10 +172,21 @@ export function withPlanSection(body: string, heading: string, section: string):
     throw new Error(`the PR's body has a plan block outside its '${heading}' section; a person needs to remove it or restore the section`);
   }
   const result = block === undefined
-    ? `${body.trimEnd()}\n\n${section}`
-    : `${body.slice(0, start)}${section}${body.slice(block.index + block.length)}`;
+    ? `${closedOff(body).trimEnd()}\n\n${section}`
+    : `${closedOff(body.slice(0, start))}${section}${body.slice(block.index + block.length)}`;
   assertBodyFits(result);
   return result;
+}
+
+/** What GitHub hides up to its end, even over blank lines. */
+const HIDING = [["<!--", "-->"], ["<?", "?>"], ["<![CDATA[", "]]>"]] as const;
+
+/** `text` with whatever it opens and doesn't close shown as text, so it can't hide what comes after it. */
+function closedOff(text: string): string {
+  return HIDING.reduce((shown, [opening, closing]) => {
+    const open = shown.indexOf(opening, shown.lastIndexOf(closing) + 1);
+    return open === -1 ? shown : `${shown.slice(0, open)}${shown.slice(open).replaceAll(opening, `&lt;${opening.slice(1)}`)}`;
+  }, text);
 }
 
 /** Throws when `body` is over GitHub's limit on a PR body. */

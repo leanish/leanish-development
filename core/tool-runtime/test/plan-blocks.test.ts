@@ -120,6 +120,17 @@ describe("plan blocks", () => {
     },
   );
 
+  it("shows as text what the description opens and doesn't close, so it can't hide the section", () => {
+    const plan = section({ a: 1 });
+    for (const opening of ["<!--", "<?", "<![CDATA["]) {
+      const shown = `Closed: <!-- a --> <? b ?> <![CDATA[ c ]]>.\n\n&lt;${opening.slice(1)} open`;
+      const written = withPlanSection(`Closed: <!-- a --> <? b ?> <![CDATA[ c ]]>.\n\n${opening} open`, HEADING, plan);
+      expect(written).toBe(`${shown}\n\n${plan}`);
+      expect(withPlanSection(`${opening} open\n\n${plan}\n\nafter`, HEADING, plan)).toBe(`&lt;${opening.slice(1)} open\n\n${plan}\n\nafter`);
+      expect(planPayload(written)).toEqual({ a: 1 });
+    }
+  });
+
   it("replaces a plain block with a compressed one and back, keeping the text around it", () => {
     const body = `before\n\n${section({ a: 1 })}\n\nafter`;
     const compressed = withPlanSection(body, HEADING, section(large()));

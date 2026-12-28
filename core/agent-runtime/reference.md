@@ -36,7 +36,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 - **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
-**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`), and its `reason` has what the CLI said. Starting the agent again would usually fail the same way.
+**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`), and its `reason` has what the CLI said, usually its last line on stderr, or nothing if it said nothing. Starting the agent again would usually fail the same way.
 
 ## Credentials
 

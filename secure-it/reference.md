@@ -44,7 +44,7 @@ Every finding on the base branch (the default one, unless [`repos[].branch`](../
 
 A PR may carry out only part of its decision, when verification refused a package. The PR says what it left out, and the issue stays open for the rest.
 
-**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When secure-it finds no fix, not even a partial one, because each brings an advisory of its own, an exception for that exact version lets it take it, and the PR always says so: one with no room for it in its description isn't published ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
+**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When no single version works as a fix, not even a partial one, without adding an advisory, an exception for that exact version lets secure-it take it, and the PR says so in a part of its description that is never cut: with no room for it, the PR isn't published ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
 
 **The issue keeps a hidden record,** signed by default, so an edited one reads as none. The visible text isn't signed. With `records: trusted-editors`, secure-it trusts whoever edited it last ([limits](../docs/coverage-gaps.md#limits)). Labels match in any casing, as on GitHub.
 
@@ -156,7 +156,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
-   | `secure-it/<date>-security-young-<package>` | Fixes to a young version, one branch per group that moves together |
+   | `secure-it/<date>-security-young-<ecosystem>-<package>` | The routine's fixes to a young version, one branch per group that moves together |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |

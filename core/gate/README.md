@@ -66,7 +66,7 @@ Three optional files, all in `.github/`:
 | File | What you decide |
 | --- | --- |
 | [`supply-chain.json`](reference.md#configuration-githubsupply-chainjson) | What to read, how long to wait, whom to trust |
-| [`supply-chain-exceptions.json`](reference.md#exceptions-githubsupply-chain-exceptionsjson) | What to accept for now: each exception has a reason and an expiry date. Malware can't have one, unless only the package's own repository calls it that and a reviewed source reports it as a vulnerability |
+| [`supply-chain-exceptions.json`](reference.md#exceptions-githubsupply-chain-exceptionsjson) | What to accept for now: each exception has a reason and an expiry date. Malware can't have one, unless only the package's own repository calls it that, a reviewed source reports it as a vulnerability, and the PR doesn't add it ([exactly when](reference.md#how-each-source-counts)) |
 | [`dependency-floors.json`](reference.md#floors-githubdependency-floorsjson) | The minimum versions you force, and why |
 
 ## Try it on your machine

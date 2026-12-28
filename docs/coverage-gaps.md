@@ -121,7 +121,7 @@ The workflow waits up to 20 minutes for the release commit's CI. If CI takes lon
 
 ### document-it's report
 
-- **GitHub draws text between dollar signs as math,** even escaped, so a quote with two of them can look different there. The text of the report is right.
+- **GitHub draws text between dollar signs as math,** even escaped, so a finding's location or evidence with two of them can look different there. The text of the report is right.
 
 ### The agent's sandbox
 

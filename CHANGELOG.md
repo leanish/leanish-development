@@ -8,7 +8,7 @@
   with a proposed correction for each, those that put a reader at risk first. It only reads, and runs from this
   repository. It can also check [docs kept elsewhere](document-it/README.md#check-docs-kept-elsewhere), such as a GitHub
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
-- When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
+- When no version can be taken as a fix without adding an advisory, secure-it can take one whose added advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them. If an exception in the PR's
   files expires while it's a draft, the gate judges the PR again, and a rejected one isn't marked ready. If the version is also
@@ -27,7 +27,8 @@
   action, a new use fails in a workflow file that didn't have that version, and
   [only warns in one that did](docs/coverage-gaps.md#github-actions).
 - Leaving malware comes before fixing the package's other advisories: secure-it takes an old enough version that fixes
-  the most of them, even if none fixes all. It used to propose nothing when no version fixed them all.
+  the most of them, even if none fixes all. It used to propose nothing when no version fixed them all. When the malware is
+  bundled inside an npm package, the version of that package still has to fix everything it's moved for.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;

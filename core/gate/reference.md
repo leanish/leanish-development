@@ -321,7 +321,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted,** apart from what [only the package's own repository calls malware](#how-each-source-counts) and a reviewed source reports as a vulnerability. A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
+**Malware can't be excepted,** apart from what [only the package's own repository calls malware](#how-each-source-counts) and a reviewed source reports as a vulnerability, once every check of the reviewed sources could finish. Even that fails in a PR that adds it or puts it in a new place. A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 

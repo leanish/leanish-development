@@ -52,6 +52,7 @@ import type { Workspace } from "./workspace.ts";
  * `unchanged`. `deleteRemoteBranch` records `deletions` and deletes, unless
  * `setDeleteMoved(branch, found)` made the next deletion of that branch find
  * another head. `remoteHead` answers what `setRemoteHead`, a push or a deletion left in the branch, or `null`.
+ * Branches are known by name alone, whatever the project, and a deletion doesn't check `expectedSha`.
  *
  * Per-test overrides are queued via `setExpectedOutcome`; the next `sync()`
  * for that project consumes the queue entry and reverts to the default
