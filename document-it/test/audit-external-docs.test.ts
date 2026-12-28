@@ -42,7 +42,7 @@ it("says where the pages come from, when they were read and their commit", async
   expect(result.docs).toEqual({ name: "widget-docs", ...docs.origin });
   expect(markdownReport("widget-docs", result)).toContain("**Pages from:** https://widget.example/, read on 2026-12-24 (abcdef1)\n");
   const { commit: _, ...withoutCommit } = result.docs;
-  expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> \\![x](https://evil.example), read on 2026-12-24\n");
+  expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> !\\[x](https://evil.example), read on 2026-12-24\n");
 });
 
 it("names the pages by their addresses, except in what it quotes or proposes", async () => {

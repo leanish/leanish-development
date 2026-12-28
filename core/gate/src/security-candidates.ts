@@ -68,7 +68,7 @@ export interface SecurityFix {
   readonly locations: ReadonlyArray<string>;
   /** The failing advisory groups to fix (malware aside), as the second snapshot groups them. */
   readonly targets: ReadonlyArray<string>;
-  /** Targets no listed version fixes: `to` leaves them. */
+  /** Targets `to` leaves: no listed version fixes them or, when leaving malware, the chosen one doesn't. */
   readonly unfixable: ReadonlyArray<string>;
   readonly malicious: boolean;
   /** The highest severity among its failing advisories, as they state it (`CRITICAL`, `HIGH`, …); undefined when none does. */

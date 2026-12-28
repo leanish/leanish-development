@@ -102,7 +102,7 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
 
-**When reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. A version the PR adds or moves to still fails as malware.
+**When reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. For a copy bundled in another package, that means its own version and place, even if the package that brings it changed. A version the PR adds or moves to still fails as malware.
 
 Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 
@@ -376,7 +376,7 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 | A bundled copy | A move of its carrier, by [the carrier rule](#a-young-carrier-with-a-bundled-fix-npm). `carries` lists each bundled package, its versions before and after, and its advisories |
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
-- **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
+- **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move. When leaving malware, `unfixable` lists what the chosen version leaves, even if another one fixes it.
 - **An excepted version is the last resort.** When no version gives a fix, not even a partial one, the same choice runs again, with the same wait (so leaving malware always takes a version old enough), accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
   - The exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths.
   - It never excuses malware, or an advisory the move has to fix. An advisory of a carrier's own that only an excepted version fixes stays `unfixable`.
