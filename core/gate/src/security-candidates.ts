@@ -205,6 +205,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
   const bases: Located[] = [...[...failing.values()].map(({ pkg }) => pkg), ...carried.map((fix): Located => ({ ecosystem: "npm", name: fix.name, version: fix.from, locations: fix.locations }))];
   const snapshot = await takeSnapshot([...bases, ...peers.bases], snapshotOptions(config, env, state.github), [...candidates, ...peers.candidates]);
 
+  const mavenInUse = new Set(state.packages.filter((pkg) => pkg.ecosystem === "Maven").map(versionKey));
   const chosen: SecurityFix[] = [];
   for (const { pkg } of failing.values()) {
     // Regrouped on the second snapshot: a candidate can link aliases into another canonical id.
@@ -221,7 +222,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
     } else if (!malicious && targets.length === 0) {
       chosen.push(problem(`no failing advisory affects ${pkg.name}@${pkg.version} in the second snapshot (withdrawn or reclassified since the scan)`));
     } else {
-      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses, excusesAge }, base));
+      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses, excusesAge, mavenInUse }, base));
     }
   }
   const found: SecurityFix[] = [...await withUnitIdentity([...chosen, ...carried], identity), ...unreviewed.reports];
@@ -346,6 +347,8 @@ interface ChoiceContext {
   readonly now: Date;
   readonly excuses: Excuses;
   readonly excusesAge: ExcusesAge;
+  /** The Maven versions (`versionKey`) in use before the move: the gate doesn't ask their age again (`mavenChanges`). */
+  readonly mavenInUse: ReadonlySet<string>;
 }
 
 /**
@@ -395,7 +398,7 @@ async function chooseMove(
   context: ChoiceContext,
   base: Omit<SecurityFix, "to" | "problem" | "unfixable">,
 ): Promise<SecurityFix> {
-  const { snapshot, catalog, config, now, excuses, excusesAge } = context;
+  const { snapshot, catalog, config, now, excuses, excusesAge, mavenInUse } = context;
   const name: PackageName = { ecosystem: pkg.ecosystem, name: pkg.name };
   const trusted = isTrustedPackage(config.trustedPackages, name);
   const line = (version: string) => compatibleLine(config, name, version);
@@ -421,7 +424,7 @@ async function chooseMove(
     unfixable,
     to: {
       version, line: line(version), aged, major: line(version) !== line(pkg.version), blockers: [],
-      ...(usesExceptions && !aged && !excusesAge({ pkg: { ...name, version }, replaced: [pkg.version] }, snapshot) ? { needsAgeException: true as const } : {}),
+      ...(usesExceptions && !aged && !mavenInUse.has(versionKey({ ...name, version })) && !excusesAge({ pkg: { ...name, version }, replaced: [pkg.version] }, snapshot) ? { needsAgeException: true as const } : {}),
     },
     problem: undefined,
     ...vetoFields(nearestVetoes(vetoes, order, version)),

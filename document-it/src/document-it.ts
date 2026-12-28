@@ -167,7 +167,7 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
 /** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
   const longestFirst = pages.toSorted((a, b) => b.length - a.length);
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page))));
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page) && /^(?:$|[\s,:;#])/.test(entry.slice(page.length)))));
   return pages.filter((page) => !mentioned.has(page));
 }
 

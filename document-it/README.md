@@ -22,9 +22,9 @@ node document-it/src/cli.ts ../widget > audit.md
 | `--json` | Prints JSON instead of Markdown |
 | `--model` | Which Claude model to use. By default `sonnet`: in our trials, Haiku found nothing useful |
 | `--effort` | How hard the model should think |
-| `--read-deny <path>` | A path the agent may not read, relative to the audited directory; with `--external`, absolute. Repeat it for more |
+| `--read-deny <path>` | A path the agent may not read, relative to the audited directory; with `--external`, absolute. Repeat it for more. It goes by path, so it doesn't cover another hard link to the same file |
 
-**You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in.
+**You need** Node 24, Git, and Claude Code 2.1.312 or newer, signed in, with `CLAUDE_CONFIG_DIR` unset.
 
 ## Which docs it checks
 
@@ -74,7 +74,7 @@ node document-it/src/cli.ts --external widget-docs > audit.md
 All three fields are required. `covers` lists your local checkouts of the projects, and the pages are compared with what they have on disk, so update them first. The report says when the pages were read and from where, and the branch and commit of each project.
 
 - **What isn't in the projects you list isn't judged.** A statement about another project goes to "Not checked", and so does a page the agent said nothing about.
-- **Some files aren't given to the agent:** hidden ones, instructions for coding agents, links, files over 1 MiB or not in UTF-8, and those beyond the first 500. "Not checked" lists them.
+- **Some files aren't given to the agent:** hidden ones, instructions for coding agents, symbolic links, files over 1 MiB or not in UTF-8, and those beyond the first 500. "Not checked" lists them.
 - **It doesn't know if an export is old.** Export again before an audit.
 - **A page can try to mislead the agent.** It's told to treat pages as text to check, never as instructions, and it can only read. But whoever edits the pages can still try to skew the report, or get text from your projects quoted in it. Read the report before you share it.
 

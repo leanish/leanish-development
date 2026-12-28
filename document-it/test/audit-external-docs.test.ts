@@ -66,6 +66,11 @@ it("doesn't take a page for another whose name it starts with", async () => {
   expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
+it.each(["Setup.md.backup", "Setup.md+old, except Development"])("doesn't take %s, which isn't in the export, for the page its name starts with", async (entry) => {
+  const { result } = await audit(docsWith({ "Setup.md": "x" }), { audited: [entry] });
+  expect(result.notChecked).toEqual(["Setup.md: the agent didn't say whether it checked it"]);
+});
+
 it("lists as not checked the pages that weren't copied and those the agent has no entry for", async () => {
   const docs = docsWith({ "Home.md": "x", "Home.md-old.md": "x", "Setup.md": "x", "Usage.md": "x" }, ["AGENTS.md: instructions for coding agents"]);
   const { result } = await audit(docs, { audited: ["Home.md-old.md, except Development", "Usage.md, which links to Setup.md"] });
