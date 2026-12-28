@@ -3206,7 +3206,7 @@ describe("the cooldown hold", () => {
     const attempts = () => [...issues.issues.values()].flatMap((issue) => recordOf(issue.body, SEAL)?.attempts ?? []);
     await tool.run(h.context);
     expect([attempts(), h.agentCalls, h.github.prs.size]).toEqual([[], [], 0]);
-    expect([...issues.comments.values()].flat().filter((comment) => comment.body.includes("this label counts once that's merged"))).toHaveLength(1);
+    expect([...issues.comments.values()].flat().filter((comment) => comment.body.includes("This label can count once that's merged"))).toHaveLength(1);
     needsAgeException = false;
     await tool.run(h.context);
     expect(h.github.prs.size).toBe(1);

@@ -1,6 +1,7 @@
-import { expect, it } from "vitest";
+import { type Node, Parser } from "commonmark";
+import { describe, expect, it } from "vitest";
 
-import { type Audit, type Finding, markdownReport } from "../src/report.ts";
+import { type Audit, type ExternalAudit, type Finding, markdownReport } from "../src/report.ts";
 
 const finding = (location: string, confidence: number, impact: Finding["impact"] = "misleads"): Finding => ({ type: "wrong", impact, location, claim: "Old.", correction: "New.", evidence: "src/a.ts#A", confidence });
 const audit = (parts: Partial<Audit> = {}): Audit => ({ summary: "Read it all.", codeFound: true, audited: ["README.md"], notChecked: [], leftOut: [], findings: [], ...parts });
@@ -15,7 +16,7 @@ it("shows each finding with its effect, what it proposes and the evidence", () =
   expect(markdownReport("widget", audit({ findings: [finding("docs/a.md", 0.5, "detail"), finding("README.md", 1, "breaks")] }))).toBe(
     `# Documentation audit: widget
 
-Read it all.
+**Summary:** Read it all.
 
 **Audited:** README.md
 
@@ -83,9 +84,81 @@ it("keeps the name in its heading's line", () => {
   expect(markdownReport("widget\n## Fake <b>", audit())).toMatch(/^# Documentation audit: widget ## Fake \\<b>\n\n/);
 });
 
-it("keeps the agent's text from acting as Markdown, HTML or terminal codes", () => {
-  const hostile = "a\u001b[2J\n## Fake\n![x](https://example.com/?s=1) <img src=x> \\<b> \\\\![y](z)";
-  const report = markdownReport("widget", audit({ summary: hostile, findings: [{ ...finding("README.md", 1), correction: "```\n## Fake\n```" }] }));
-  expect(report).toContain("a[2J ## Fake \\![x](https://example.com/?s=1) \\<img src=x> \\\\\\<b> \\\\\\\\\\![y](z)\n");
-  expect(report).toContain("````text\n```\n## Fake\n```\n````");
+it("escapes only what would act, so that paths and addresses stay as they are", () => {
+  const plain = "docs/my_file.md#set-up (1.2 < 2 & more), https://widget.example/a_b?x=1&y=2 | 50%!";
+  expect(markdownReport("widget", audit({ summary: plain }))).toContain(`**Summary:** ${plain}\n`);
+});
+
+it("escapes strikethrough, which only GitHub's Markdown acts on", () => {
+  expect(markdownReport("widget", audit({ summary: "~~a~~" }))).toContain("**Summary:** \\~\\~a\\~\\~\n");
+});
+
+it("shows by their codes the characters that reorder text", () => {
+  const report = markdownReport("widget", audit({ findings: [{ ...finding("a\u202Edm.md", 1), claim: "b\u2066c" }] }));
+  expect(report).toContain("## 1. a\\[U+202E]dm.md\n");
+  expect(report).toContain("```text\nb[U+2066]c\n```");
+});
+
+// Any viewer may link a bare address, to itself: the parser doesn't, so every link it finds is one that the text made.
+describe("whatever the text from outside says, as a Markdown parser reads it", () => {
+  const nodesOf = (report: string): Node[] => {
+    const nodes: Node[] = [];
+    const walker = new Parser().parse(report).walker();
+    for (let step = walker.next(); step !== null; step = walker.next()) if (step.entering) nodes.push(step.node);
+    return nodes;
+  };
+  /** What the report is made of, without its text: one the parser splits is still one. */
+  const structure = (report: string) => nodesOf(report).filter(({ type }) => type !== "text").map(({ type, level, info }) => `${type} ${level ?? ""} ${info ?? ""}`);
+  /** The text of each heading, paragraph and code block. */
+  const shownIn = (report: string) => {
+    const shown: string[] = [];
+    for (const { type, literal } of nodesOf(report)) {
+      if (["heading", "paragraph", "code_block"].includes(type)) shown.push(literal ?? "");
+      else shown.push((shown.pop() ?? "") + (literal ?? ""));
+    }
+    return shown;
+  };
+
+  /** Every field that takes text from the agent, a page, a website, a wiki or a checkout, with `text` in it. */
+  const everywhere = (text: string): [string, ExternalAudit] => [text, {
+    ...audit({ summary: text, audited: [text, text], notChecked: [text], leftOut: [text] }),
+    findings: [1, 2].map(() => ({ ...finding(text, 1), claim: text, correction: text, evidence: text })),
+    docs: { name: text, source: text, readAt: "2026-12-24T10:00:00.000Z", commit: "abcdef1234567" },
+    projects: [{ name: text, branch: text, commit: "abcdef1234567" }],
+  }];
+  const MARK = "\uE000";
+  const plain = markdownReport(...everywhere(MARK));
+  const intended = structure(plain);
+  const block = (text: string) => text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
+  /** What each line and block of the report should show with `text` in place of the mark. */
+  const shownWith = (text: string) => shownIn(plain).map((shown) => {
+    const filled = shown.replaceAll(MARK, () => block(text));
+    return shown === `${MARK}\n` ? filled : filled.replace(/\s+/g, " ").trim();
+  });
+
+  function expectOnlyText(text: string): void {
+    const report = markdownReport(...everywhere(text));
+    expect(structure(report), JSON.stringify(text)).toEqual(intended);
+    expect(shownIn(report), JSON.stringify(text)).toEqual(shownWith(text));
+  }
+
+  const PIECES = [
+    "`", "``", "```", "````", "~", "~~~", "*", "**", "_", "__", "#", "##", "-", "- ", "+ ", "---", "===", "1. ", "1) ", "> ", ">", "|", "|---|", ":", "\\", "!", "[", "]", "(", ")", "![x](https://example.com/p)",
+    "[README.md](https://example.com)", "[a]: https://example.com", "[a]", "[^1]", "<", "<b>", "</b>", "<!--", "-->", "<?x?>", "<![CDATA[", "<https://example.com>", "<a@example.com>", "<0@example.com>", "<img src=x>", "&", "&lt;", "&#96;", "&#x60;", "&copy;", "&copy", "&#x202E", "&#8238", "$x$",
+    "\n", "\n\n", "\r", "\r\n", "\t", " ", "    ", "\u0000", "\u0001", "\u001b[2J", "\u007f", "\u0085", "\u00a0", "\u200b", "\u2028", "\u2029", "a", "é", "1", "text", "https://example.com/a_b",
+  ];
+
+  it.each(PIECES.map((piece) => [JSON.stringify(piece), piece]))("is only text: %s", (_, piece) => {
+    for (const text of [piece, `a${piece}`, `${piece}a`, `a ${piece} b`, `a${piece}b${piece}c`, `\n${piece}\n${piece}\n`, `${piece}\u0001${piece}`]) expectOnlyText(text);
+  });
+
+  it("is only text in any combination", () => {
+    // Always the same ones: a failure has to repeat.
+    let state = 20261228;
+    const next = (below: number) => {
+      state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+      return Math.floor((state / 2 ** 32) * below);
+    };
+    for (let i = 0; i < 3000; i++) expectOnlyText(Array.from({ length: 1 + next(9) }, () => PIECES[next(PIECES.length)]).join(""));
+  });
 });

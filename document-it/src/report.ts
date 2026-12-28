@@ -38,9 +38,9 @@ export interface ExternalAudit extends Audit {
 export function markdownReport(name: string, audit: Audit | ExternalAudit): string {
   const findings = audit.findings.toSorted((a, b) => IMPACTS.indexOf(a.impact) - IMPACTS.indexOf(b.impact) || b.confidence - a.confidence);
   return [
-    `# Documentation audit: ${inert(name)}`,
-    inert(audit.summary),
-    ...("projects" in audit ? [`**Pages from:** ${inert(originOf(audit.docs))}`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
+    `# Documentation audit: ${inline(name)}`,
+    `**Summary:** ${inline(audit.summary)}`,
+    ...("projects" in audit ? [`**Pages from:** ${inline(originOf(audit.docs))}`, `**Compared with:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,
@@ -62,7 +62,8 @@ function shortCommit(commit: string): string {
 }
 
 function list(docs: ReadonlyArray<string>): string {
-  return docs.length === 0 ? "nothing" : docs.map(inert).join("; ");
+  // Joined first: the separator can complete what an entry starts, such as `&copy`.
+  return docs.length === 0 ? "nothing" : inline(docs.join("; "));
 }
 
 function withoutFindings(audit: Audit): string {
@@ -74,27 +75,42 @@ function withoutFindings(audit: Audit): string {
 
 function findingSection(finding: Finding, index: number): string {
   return [
-    `## ${index + 1}. ${inert(finding.location)}`,
+    `## ${index + 1}. ${inline(finding.location)}`,
     `**${finding.impact}** (${finding.type}, ${Math.round(finding.confidence * 100)}% sure)`,
-    `**Now:**\n\n${fenced(finding.claim)}`,
-    `**Proposed action:**\n\n${fenced(finding.correction)}`,
-    `**Evidence:** ${inert(finding.evidence)}`,
+    `**Now:**\n\n${quoted(finding.claim)}`,
+    `**Proposed action:**\n\n${quoted(finding.correction)}`,
+    `**Evidence:** ${inline(finding.evidence)}`,
   ].join("\n\n");
 }
 
-// The agent's words can carry text from the audited files, so none of it may act on the terminal or the page that shows the report.
-// Backslashes before the escaped character are doubled: alone, one would escape ours.
-function inert(text: string): string {
-  return withoutControls(text).replace(/\s+/g, " ").replace(/(?<!\\)(\\*)(!\[|<(?=[a-z/!]))/gi, "$1$1\\$2");
+// The agent's words can carry text from the audited files, so none of it may act on the terminal or the page that shows the
+// report. Every value from outside goes through one of these two, after a label of ours: at the start of a line, even `~~~` acts.
+
+/** `text` in one line of prose, shown as it is: what Markdown would act on is escaped, and nothing else, as people read it in a terminal too. */
+function inline(text: string): string {
+  return reordersShown(withoutControls(text)).replace(/\s+/g, " ").trim()
+    .replace(/[\\`*~[]|<(?=\S)|&(?=#?\w+;)|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|#$/gu, String.raw`\$&`);
+}
+
+/** `text` in a block of its own, line by line. */
+function quoted(text: string): string {
+  return fenced(reordersShown(text));
 }
 
 export function fenced(text: string): string {
+  // Cleaned before it's measured: a control character can split a run of backticks that is whole without it.
+  const shown = withoutControls(text);
   let longestRun = 2;
-  for (const [run] of text.matchAll(/`+/g)) longestRun = Math.max(longestRun, run.length);
+  for (const [run] of shown.matchAll(/`+/g)) longestRun = Math.max(longestRun, run.length);
   const fence = "`".repeat(longestRun + 1);
-  return `${fence}text\n${withoutControls(text)}\n${fence}`;
+  return `${fence}text\n${shown}\n${fence}`;
 }
 
 function withoutControls(text: string): string {
-  return text.replace(/[^\P{Cc}\n\t]/gu, "");
+  return text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
+}
+
+/** The characters that show text in another order than it's written, by their codes: they can make a path or an address pass for another. */
+function reordersShown(text: string): string {
+  return text.replace(/[\u202A-\u202E\u2066-\u2069]/g, (character) => `[U+${character.charCodeAt(0).toString(16).toUpperCase()}]`);
 }
