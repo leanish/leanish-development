@@ -165,10 +165,14 @@ describe("writeExport", () => {
 
 describe("exportCommand", () => {
   async function run(...argv: string[]) {
+    return runWith(gatherOf("x"), ...argv);
+  }
+
+  async function runWith(gather: Gather, ...argv: string[]) {
     const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
-      return { exitCode: await exportCommand("export <address> <directory>", gatherOf("x"), argv), stdout: out.mock.calls.join(""), stderr: err.mock.calls.join("") };
+      return { exitCode: await exportCommand("export <address> <directory>", gather, argv), stdout: out.mock.calls.join(""), stderr: err.mock.calls.join("") };
     } finally {
       out.mockRestore();
       err.mockRestore();
@@ -182,6 +186,14 @@ describe("exportCommand", () => {
 
   it("exits with 1 when it can't export", async () => {
     expect(await run(SOURCE, dirname(put(join(tempDir(), "thesis.txt"), "x")))).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("isn't an earlier export") });
+  });
+
+  it("doesn't let a page's name act on the terminal, nor pass for another line", async () => {
+    const { stderr } = await runWith(async (_source, pages) => {
+      pages.skip("a\u001b[2J\r\nExported.md", "a link, not a file");
+      return {};
+    }, SOURCE, join(tempDir(), "widget"));
+    expect(stderr).toBe(`${SOURCE} has no pages that can be read (a\\u001b[2J\\u000d\\u000aExported.md: a link, not a file)\n`);
   });
 
   it.each([[[]], [[SOURCE]], [[SOURCE, "a", "b"]], [[SOURCE, "a", "--force"]]])("rejects %j as wrong usage", async (argv) => {

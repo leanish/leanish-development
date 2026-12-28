@@ -1,0 +1,21 @@
+/** What document-it prints can carry text from a wiki, a website or a file, and none of it may act on the terminal. */
+
+/** `stream`, writing control characters as JSON does (`\u001b`), which also keeps JSON the same. Everything printed goes through one, as text: it doesn't take a `Buffer`. */
+export function terminal(stream: NodeJS.WritableStream): NodeJS.WritableStream {
+  return new Proxy(stream, {
+    get(target, property) {
+      if (property === "write") return (text: string, ...rest: []) => target.write(text.replace(/[^\P{Cc}\n\t]/gu, escaped), ...rest);
+      const value: unknown = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
+/** A name from outside, for a message: also without line breaks, which could pass for a line of ours. */
+export function oneLine(name: string): string {
+  return name.replace(/[\p{Cc}\u2028\u2029]/gu, escaped);
+}
+
+function escaped(control: string): string {
+  return `\\u${control.charCodeAt(0).toString(16).padStart(4, "0")}`;
+}

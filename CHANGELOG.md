@@ -10,7 +10,8 @@
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
 - When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
-  finds without them. If an exception the PR relies on expires while it's a draft, it isn't marked ready. If the version is also
+  finds without them. If an exception in the PR's
+  files expires while it's a draft, the gate judges the PR again, and a rejected one isn't marked ready. If the version is also
   too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
   `take-early`, and a label added earlier isn't spent.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
@@ -60,7 +61,8 @@
   lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
-  PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.
+  PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
+  required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
@@ -92,8 +94,8 @@
 - `@leanish/agent-runtime` no longer exports `forwardTerminationSignals` (from `skill/spawn-capture`), which could only
   kill a process whose id was known when it was called. Use `runInGroup`, from the same module, instead of calling
   `spawn` yourself: it starts the process and handles the signals until the promise your callback returns settles.
-  Before that, also when it fails, your callback must call `forgetGroup`, its third argument, and right after it
-  `killGroup`.
+  Your callback must kill the process group before its promise settles, also when it fails: call `forgetGroup`, its third
+  argument, and right after it `killGroup`.
 
 ## 0.12.3 - 2026-12-27
 

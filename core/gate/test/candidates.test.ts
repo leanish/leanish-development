@@ -227,6 +227,12 @@ describe("securityCandidates", () => {
     expect(moves(none.fixes)).toEqual([["evil@1.0.1", undefined, "no clean version of evil at least 7 days old to leave the malicious 1.0.1 for"]]);
   });
 
+  it("leaves malware for the aged version that fixes the most, though a young one fixes more and none fixes all", async () => {
+    const affected = { "evil@1.0.0": ["MAL-2026-1", "GHSA-a", "GHSA-b", "GHSA-c"], "evil@1.0.1": ["GHSA-a", "GHSA-b"], "evil@1.0.2": ["GHSA-c"], "evil@1.0.3": ["GHSA-new"] };
+    const found = await securityCandidates(await tree({ evil: "1.0.0" }), environment(affected, { evil: { "1.0.0": OLD, "1.0.1": OLD, "1.0.2": OLD, "1.0.3": OLD, "1.0.4": YESTERDAY } }));
+    expect(found.fixes[0]).toMatchObject({ malicious: true, unfixable: ["GHSA-c"], to: { version: "1.0.2", aged: true } });
+  });
+
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {
     const affected = { "@acme/lib@1.0.0": ["GHSA-a"], "other@1.0.0": ["GHSA-x"] };
     const registry = { "@acme/lib": { "1.0.0": OLD, "1.0.1": YESTERDAY, "1.0.2": OLD }, other: { "1.0.0": OLD, "1.0.1": OLD } };
@@ -269,7 +275,7 @@ describe("securityCandidates", () => {
       const found = await securityCandidates(await excepting(exception), environment(affected, registry));
       expect(found.fixes[0]).toMatchObject({
         targets: ["GHSA-a"], to: { version: "1.0.1", aged: true, major: false },
-        notes: ["lib@1.0.1 was chosen with GHSA-new, which the repository's exceptions cover: no version without an advisory of its own fixes this"],
+        notes: ["lib@1.0.1 was chosen with GHSA-new, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now"],
       });
     });
 
@@ -1094,7 +1100,7 @@ describe("securityCandidates, bundled copies", () => {
     };
     expect(await fixWith([bundled])).toMatchObject({
       name: "carrier", to: { version: "1.1.0" }, carries: [{ name: "brace", to: ["5.0.12"] }],
-      notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover: no version without an advisory of its own fixes this"],
+      notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now"],
     });
     expect(await fixWith(["node_modules/brace"])).toMatchObject({ to: undefined, problem: "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace" });
   });
