@@ -62,7 +62,8 @@ function shortCommit(commit: string): string {
 }
 
 function list(docs: ReadonlyArray<string>): string {
-  return docs.length === 0 ? "nothing" : docs.map(inline).join("; ");
+  // Joined first: the separator can complete what an entry starts, such as `&copy`.
+  return docs.length === 0 ? "nothing" : inline(docs.join("; "));
 }
 
 function withoutFindings(audit: Audit): string {
@@ -88,7 +89,7 @@ function findingSection(finding: Finding, index: number): string {
 /** `text` in one line of prose, shown as it is: what Markdown would act on is escaped, and nothing else, as people read it in a terminal too. */
 function inline(text: string): string {
   return reordersShown(withoutControls(text)).replace(/\s+/g, " ").trim()
-    .replace(/[\\`*~[]|<(?=[a-z/!?])|&(?=#?\w+;)|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|#$/giu, String.raw`\$&`);
+    .replace(/[\\`*~[]|<(?=\S)|&(?=#?\w+;)|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|#$/gu, String.raw`\$&`);
 }
 
 /** `text` in a block of its own, line by line. */

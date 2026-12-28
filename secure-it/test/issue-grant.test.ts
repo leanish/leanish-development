@@ -101,7 +101,7 @@ describe("grantOf", () => {
     const status: SubjectStatus = { kind: "waiting", young: [{ ...young("1.0.1"), needsAgeException: true }] };
     expect(grantOf(input({ status }))).toEqual({
       kind: "refused", noticeId: "take-early:7:age-exception",
-      reason: "the gate would reject npm lib@1.0.1 before its wait ends without a `releaseAge` exception on main; this label counts once that's merged. A version that only fixes copies bundled inside it can't have one: it has to wait",
+      reason: "the gate would reject npm lib@1.0.1 before its wait ends without a `releaseAge` exception on main. This label can count once that's merged, but a version that only fixes copies bundled inside it can't have one: it has to wait",
     });
     expect(grantOf(input())).toMatchObject({ kind: "granted", grant: { labelEventId: 7 } });
     // A label that wouldn't count anyway is told that first.

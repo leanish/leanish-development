@@ -1,10 +1,10 @@
 /** What document-it prints can carry text from a wiki, a website or a file, and none of it may act on the terminal. */
 
-/** `stream`, writing control characters as JSON does (`\u001b`), which also keeps JSON the same. Everything printed goes through one, as text: it doesn't take a `Buffer`. */
+/** `stream`, writing control characters, and those that show text in another order, as JSON does (`\u001b`), which also keeps JSON the same. Everything printed goes through one, as text: it doesn't take a `Buffer`. */
 export function terminal(stream: NodeJS.WritableStream): NodeJS.WritableStream {
   return new Proxy(stream, {
     get(target, property) {
-      if (property === "write") return (text: string, ...rest: []) => target.write(text.replace(/[^\P{Cc}\n\t]/gu, escaped), ...rest);
+      if (property === "write") return (text: string, ...rest: []) => target.write(text.replace(/[^\P{Cc}\n\t]|[\u202A-\u202E\u2066-\u2069]/gu, escaped), ...rest);
       const value: unknown = Reflect.get(target, property, target);
       return typeof value === "function" ? value.bind(target) : value;
     },

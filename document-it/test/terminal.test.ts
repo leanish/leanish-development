@@ -10,8 +10,8 @@ const SOURCES = new URL("../src/", import.meta.url);
 describe("terminal", () => {
   it("shows control characters instead of sending them, but for tabs and line breaks", () => {
     const stream = new PassThrough();
-    terminal(stream).write("a\tb\nc\r\u001b[2J\u007f\u009b\0é\n");
-    expect(String(stream.read())).toBe("a\tb\nc\\u000d\\u001b[2J\\u007f\\u009b\\u0000é\n");
+    terminal(stream).write("a\tb\nc\r\u001b[2J\u007f\u009b\0é\u202E\u2066\n");
+    expect(String(stream.read())).toBe("a\tb\nc\\u000d\\u001b[2J\\u007f\\u009b\\u0000é\\u202e\\u2066\n");
   });
 
   it("leaves JSON with the same value", () => {
