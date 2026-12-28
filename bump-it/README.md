@@ -22,7 +22,7 @@ It covers npm, Gradle and GitHub Actions.
 - **Node's types** beyond the oldest Node major your repository says it supports.
 - **Your commits.** If you push to one of its pull requests, that one is yours.
 
-Packages you list as trusted don't wait the seven days. That trust doesn't pass to their dependencies.
+Packages you list as trusted don't wait the seven days. That trust doesn't pass to their dependencies, unless they're on your list too.
 
 ## After it opens a pull request
 

@@ -42,7 +42,7 @@
   4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
      release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
-     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
+     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
   5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature

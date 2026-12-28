@@ -436,7 +436,7 @@ export async function planFor(work: ReadonlyArray<FixWork>, inputs: PlanInputs, 
  * override excludes the chosen version) aren't made: overriding a carrier would need floor records of what it carries. Such a fix gets a
  * blocker, so it's reported instead of planned.
  */
-export function withUnsupportedCarriers<T extends SecurityFix>(fixes: ReadonlyArray<T>, lockfiles: ReadonlyMap<string, unknown>, overrides?: OverridesByLockfile): T[] {
+export function withUnsupportedCarriers<T extends SecurityFix>(fixes: ReadonlyArray<T>, lockfiles: ReadonlyMap<string, unknown>, overrides: OverridesByLockfile | undefined): T[] {
   return fixes.map((fix) => {
     if (fix.ecosystem !== "npm" || fix.carries === undefined || fix.to === undefined) return fix;
     const to = fix.to;

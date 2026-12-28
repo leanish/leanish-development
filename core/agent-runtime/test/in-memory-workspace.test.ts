@@ -28,6 +28,23 @@ describe("InMemoryWorkspace.sync", () => {
     expect(workspace.pushes).toHaveLength(1);
   });
 
+  it("answers the branch's head after a push and a deletion, as the real workspace does", async () => {
+    const workspace = new InMemoryWorkspace();
+    const workingCopy = (await workspace.sync([ATC])).workingCopies[0]!;
+    const branch = "secure-it/test";
+    const prepared = { branch, baseSha: workingCopy.headSha, remoteHeadSha: null, preparedSha: workingCopy.headSha };
+    expect(await workspace.remoteHead(workingCopy, branch)).toBeNull();
+    await workspace.publishBranch(workingCopy, prepared, { message: "fixing" });
+    const pushed = "c".repeat(40);
+    expect(await workspace.remoteHead(workingCopy, branch)).toBe(pushed);
+    const moved = "d".repeat(40);
+    workspace.setDeleteMoved(branch, moved);
+    expect(await workspace.deleteRemoteBranch(workingCopy, { branch, expectedSha: pushed })).toEqual({ kind: "moved", found: moved });
+    expect(await workspace.remoteHead(workingCopy, branch)).toBe(moved);
+    expect(await workspace.deleteRemoteBranch(workingCopy, { branch, expectedSha: moved })).toEqual({ kind: "deleted" });
+    expect(await workspace.remoteHead(workingCopy, branch)).toBeNull();
+  });
+
   it("first sync reports 'cloned' with the synthesised sha", async () => {
     const ws = new InMemoryWorkspace();
     const result = await ws.sync([ATC]);

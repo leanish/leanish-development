@@ -156,10 +156,13 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
+   | `secure-it/<date>-security-young-<package>` | Fixes to a young version, one branch per group that moves together |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |
    | `secure-it/<date>-floor-removal` | [Floor removals](#removing-redundant-security-floors) |
+
+   If the repository already has a branch with that name, a suffix such as `-2` goes at the end; a decision taken early ends its attempt instead.
 
    The tool adds the table of moves and a hidden plan to the agent's text, and keeps local paths out of it.
 

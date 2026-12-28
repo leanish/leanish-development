@@ -60,7 +60,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### secure-it's issues
 
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
-- **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run warns with the numbers of the open ones it can read.
+- **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
 - **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it.
 - **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
@@ -118,6 +118,10 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Publishing @leanish/agent-runtime
 
 The workflow waits up to 20 minutes for the release commit's CI. If CI takes longer or hasn't started, nothing is published: rerun the failed jobs when it's green.
+
+### document-it's report
+
+- **GitHub draws text between dollar signs as math,** even escaped, so a quote with two of them can look different there. The text of the report is right.
 
 ## Checks that fail rather than leave a gap
 

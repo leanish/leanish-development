@@ -165,7 +165,7 @@ Each command gives one JSON line:
 
 The last line is `action: "summary"`: the commands, failures, gaps, PRs and attention, and `completed` or `partial-failure`. A missing report, or a repository locked by another run, counts as a failure. A batch that couldn't start names the `phase` (`configuration`, `release`, `repository-selection`, `candidate-scope` or `scanner`) and a fixed reason. It exits 0 when complete and 1 otherwise.
 
-**Why something failed is in your log,** `<dirs.state>/logs/batch-YYYY-MM-DD.jsonl`: everything the tools printed, line by line. The scheduled agent sees neither the log nor its path, only `logFailed: true` if it couldn't be written, which never stops a batch. Only your user can read it, it masks nothing, lines are cut at 100,000 characters, and files older than 30 days are removed.
+**Why something failed is in your log,** `<dirs.state>/logs/batch-YYYY-MM-DD.jsonl`: everything the tools printed, line by line. The scheduled agent sees neither the log nor its path, only `logFailed: true` if it couldn't be written, which never stops a batch. Only your user can read it, it masks nothing, lines are cut at 100,000 characters, and only the last 30 days are kept.
 
 ## Local app schedules
 

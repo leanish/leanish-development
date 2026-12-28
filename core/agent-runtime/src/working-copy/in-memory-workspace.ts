@@ -51,7 +51,7 @@ import type { Workspace } from "./workspace.ts";
  * `remote-merging` preparation of that branch conflict, `setPublishUnchanged()` the next publication report
  * `unchanged`. `deleteRemoteBranch` records `deletions` and deletes, unless
  * `setDeleteMoved(branch, found)` made the next deletion of that branch find
- * another head. `remoteHead` answers what `setRemoteHead` gave the branch, or `null`.
+ * another head. `remoteHead` answers what `setRemoteHead`, a push or a deletion left in the branch, or `null`.
  *
  * Per-test overrides are queued via `setExpectedOutcome`; the next `sync()`
  * for that project consumes the queue entry and reverts to the default
@@ -115,6 +115,7 @@ export class InMemoryWorkspace implements Workspace {
     const sha = "c".repeat(40);
     await args.beforePush?.(sha);
     this.pushes.push({ projectId: workingCopy.projectId, branch: prepared.branch, sha });
+    this.#remoteHeads.set(prepared.branch, sha);
     return { kind: "pushed", sha };
   }
 
@@ -124,9 +125,10 @@ export class InMemoryWorkspace implements Workspace {
 
   async deleteRemoteBranch(workingCopy: WorkingCopy, args: DeleteRemoteBranchArgs): Promise<DeleteRemoteBranchResult> {
     this.deletions.push({ projectId: workingCopy.projectId, args });
-    if (!this.#movedOnDelete.has(args.branch)) return { kind: "deleted" };
     const found = this.#movedOnDelete.get(args.branch) ?? null;
-    this.#movedOnDelete.delete(args.branch);
+    if (found === null) this.#remoteHeads.delete(args.branch);
+    else this.#remoteHeads.set(args.branch, found);
+    if (!this.#movedOnDelete.delete(args.branch)) return { kind: "deleted" };
     return { kind: "moved", found };
   }
 
