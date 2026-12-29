@@ -12,8 +12,8 @@
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them, and they don't help it leave malware. The version also has to be past the release-age wait, unless
   its package is trusted: a newer one [waits](core/gate/reference.md#--rule-security), and `take-early` doesn't apply to
-  it. Until then, the fix can be a partial one that needs no exception. When a review is about to mark that PR ready and an exception in its files has expired, the gate judges it again,
-  and a rejected one stays a draft.
+  it. Until then, the fix can be a partial one that needs no exception. If the exception has expired by the time you
+  merge that PR, run its checks again first: a review goes by the result they already gave.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the

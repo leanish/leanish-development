@@ -124,7 +124,7 @@ GH_TOKEN="$(security find-generic-password -s leanish-bump-it-read -w)" \
 
 **With Gradle,** add `--head-gradle "$PREVIEW/inventory/gradle-head.json"` to both, with the inventory of that exact commit from a successful gate run: `gh run download RUN_ID --repo acme/widget --name gradle-inventories --dir "$PREVIEW/inventory"`. A PR's run inventories its merge commit, not its head. Don't use `--head worktree` instead: it runs Gradle outside the tools' sandbox.
 
-**Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish, so an empty list then doesn't mean clean.
+**Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish or couldn't decide a fix, so an empty list then doesn't mean clean.
 
 **What it leaves out:** the final npm graph, peers that move together, floor removals, wrapper updates and the check of what an agent edits.
 

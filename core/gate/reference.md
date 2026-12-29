@@ -383,7 +383,7 @@ It picks a version for everything with a reviewed finding or malware, excepted o
   - It never excuses malware or an advisory the move has to fix, and it isn't used to leave malware. A carrier's own advisory that only an excepted version fixes stays `unfixable`.
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
 - **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
-- **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails.
+- **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails. So does a security fix that a failed check left undecided, such as a publish date that couldn't be read: it has `undecided` and its `problem`, and the other fixes are still there.
 
 *Example, October 2026, on sqs-codec:* Guava 33.7.2-jre for 33.5.0-jre and 33.7.1-jre, and snappy-java 1.1.10.10 for 1.1.10.8.
 

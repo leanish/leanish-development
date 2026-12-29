@@ -183,7 +183,8 @@ async function cooldownCommand(values: Options, env: NodeJS.ProcessEnv): Promise
 /**
  * Where to move versions, as JSON, written to `--out` or printed: the security fixes (`--rule security`, for
  * secure-it) or the bumps of direct dependencies (`--rule bump`, for bump-it). Exits 0 when it could tell, whatever
- * it found; 2 when it couldn't, including an incomplete inventory (the JSON is still written, with `incomplete`).
+ * it found; 2 when it couldn't, including an incomplete inventory or a security fix a failed check left undecided (the
+ * JSON is still written, with `incomplete` or that fix's `undecided`).
  */
 async function candidatesCommand(values: Options, env: NodeJS.ProcessEnv, repo: string): Promise<number> {
   if (values.rule !== "security" && values.rule !== "bump") {
@@ -206,7 +207,9 @@ async function candidatesCommand(values: Options, env: NodeJS.ProcessEnv, repo: 
     if (values.out === undefined) process.stdout.write(json);
     else await writeFile(values.out, json);
     for (const problem of found.incomplete) console.error(`✗ incomplete inventory: ${problem}`);
-    return found.incomplete.length === 0 ? 0 : 2;
+    const undecided = "fixes" in found ? found.fixes.filter((fix) => fix.undecided === true) : [];
+    for (const fix of undecided) console.error(`✗ undecided fix: ${fix.problem}`);
+    return found.incomplete.length === 0 && undecided.length === 0 ? 0 : 2;
   } catch (err) {
     console.error(`✗ ${(err as Error).message}`);
     return 2;

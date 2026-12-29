@@ -54,7 +54,7 @@ node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/doc
 node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widget-site
 ```
 
-Run it again to update the pages: it replaces the export only when the new one is complete, and never a directory with other files in it. Empty directories inside it are deleted.
+Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. Empty directories inside it are deleted.
 
 **Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
 
