@@ -109,8 +109,12 @@ it("leaves another file's name whole wherever it's written", async () => {
 
 it("leaves out a correction to a file that isn't one of the pages, and says so", async () => {
   const finding = { type: "wrong", impact: "breaks", location: "Setup.md:3", claim: "The port is 80.", correction: "d", evidence: "e", confidence: 1 };
-  const { result } = await audit(docsWith({ "Setup.md": "x" }), { audited: ["Setup.md"], findings: [finding, { ...finding, location: "app/README.md:3" }, { ...finding, location: "caféSetup.md" }] });
+  const { result } = await audit(docsWith({ "Setup.md": "x" }), {
+    summary: "Change app/README.md to 8080.", audited: ["Setup.md"], findings: [finding, { ...finding, location: "app/README.md:3" }, { ...finding, location: "caféSetup.md" }],
+  });
   expect(result.findings).toEqual([finding]);
+  expect(result.summary).toBe("Corrections to these pages: 1. Left out, about something else: 2; the agent's own summary too, since it can be about those.");
+  expect(markdownReport("widget-docs", result)).not.toContain("8080");
   expect(result.notChecked).toEqual([
     "app/README.md:3: not one of these pages, so what the agent says of it is left out: The port is 80.",
     "caféSetup.md: not one of these pages, so what the agent says of it is left out: The port is 80.",

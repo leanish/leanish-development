@@ -210,7 +210,7 @@ When a PR brings young versions, its description opens with a warning that the c
 - each version, when it was published, until when it's held, and why it came early;
 - for npm, its provenance, publisher changes and new install scripts, for information;
 - that passing every check doesn't rule out malware;
-- how a person can take it earlier: every other check green, the reason written on the PR, then an admin merge (any merge, where no ruleset requires the cooldown check);
+- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can;
 - granted versions the gate doesn't hold, because it sees them elsewhere in base. If only those are young, the `cooldown` check can be green, and merging early is still a person's call.
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.

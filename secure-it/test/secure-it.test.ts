@@ -3180,7 +3180,7 @@ describe("the cooldown hold", () => {
     // The harness can't date g:young, so the row says so rather than invent a date.
     expect(pr.body).toContain("> | Maven `g:young` | `2.0.0` | — | unknown: its date couldn't be read | the issue's `take-early` grant covers it as taken (a later rebase may have dropped it); the gate's comparison doesn't hold it | — |");
     expect(pr.body).toContain("so it can be green");
-    expect(pr.body).not.toContain("admin merge");
+    expect(pr.body).not.toContain("allowed to bypass");
     expect(planOf(pr.body)).toMatchObject({ granted: [{ ecosystem: "Maven", name: "g:young", version: "2.0.0", eligibleAt: "unknown" }] });
     expect(planOf(pr.body)?.cooldown).toBeUndefined();
   });

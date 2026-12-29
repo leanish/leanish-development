@@ -145,6 +145,8 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   const elsewhere = audit.findings.filter(({ location }) => pageOf(location) === undefined);
   const complete = {
     ...audit,
+    // The agent's own summary can repeat what's left out.
+    ...(elsewhere.length === 0 ? {} : { summary: `Corrections to these pages: ${audit.findings.length - elsewhere.length}. Left out, about something else: ${elsewhere.length}; the agent's own summary too, since it can be about those.` }),
     findings: audit.findings.filter((finding) => !elsewhere.includes(finding)),
     notChecked: [
       ...audit.notChecked,

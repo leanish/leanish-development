@@ -148,6 +148,10 @@ describe("deciding a carrier move", () => {
     const alone = { ...group("5.0.9"), carried: new Map() };
     expect(await decideCarrier(alone, ["GHSA-own"], false, own)).toMatchObject({ to: undefined, unfixable: ["GHSA-own"], problem: "no version of carrier fixes GHSA-own" });
     expect(await decideCarrier(alone, ["GHSA-own"], false, excepted)).toMatchObject({ to: { version: "1.1.0" }, unfixable: [], notes: [expect.stringContaining("GHSA-brought")] });
+    const bundling = context({ "carrier@1.0.0": ["GHSA-own"], "carrier@1.1.0": ["GHSA-brought"], "brace@5.0.12": ["GHSA-uncovered"] });
+    expect(await decideCarrier(alone, ["GHSA-own"], false, { ...bundling, excuses: excepted.excuses })).toMatchObject({
+      to: undefined, problem: expect.stringMatching(/^no carrier version above 1\.0\.0 fixes GHSA-own without adding an advisory/),
+    });
   });
 
   it("refuses a lockfile whose bundle isn't what the archive ships", async () => {
