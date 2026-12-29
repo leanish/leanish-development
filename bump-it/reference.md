@@ -24,7 +24,7 @@ Its branch is `bump-it/<date>-<topic>`, with the date in UTC, and with a suffix 
 
 Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them: bump-it doesn't read the Dockerfile. Docker images don't.
 
-One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware, every reviewed source answered and the PR leaves it as it was (for an action, only if no reviewed source reports it either). `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
+One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware, every reviewed source answered and the PR leaves it, and the package that ships it, as they were (for an action, only if no reviewed source reports it either). `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
 
 ### What it won't move
 
@@ -34,7 +34,7 @@ One PR's failure doesn't stop the others. While malware remains, bump-it publish
 | Gradle transitives | They follow the dependency that brings them |
 | Gradle coordinates pinned with `strictly(...)` where they're declared | The pin is the owner's. The notes list each one |
 | Deprecated npm releases, as a target | One already in the base stays while nothing better exists. A major that would bring in a new deprecated copy fails |
-| `@types/node` above the oldest Node the repository supports | Types for a newer Node would hide errors. The minimum comes from `engines.node`, `.nvmrc`, `.node-version`, `volta.node` and the versions in `actions/setup-node`; with none readable, it stays within its major. One already above is left for a person |
+| `@types/node` above the oldest Node the repository supports | Types for a newer Node would hide errors. The minimum comes from `engines.node`, `.nvmrc`, `.node-version`, `volta.node` and the `node-version` of `actions/setup-node` and reusable workflows, matrices included; with none readable, it stays within its major. One already above is left for a person |
 | Copies that can't be judged, such as those under complex scoped overrides | They stay at the base version, with a note |
 
 ### npm

@@ -132,6 +132,8 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
         continue;
       }
       if (statusCode !== 200) throw new Error(`HTTP ${statusCode}`);
+      const encoding = headers["content-encoding"] ?? "identity";
+      if (encoding.toLowerCase() !== "identity") throw new Error(`it comes compressed (${encoding}), though it was asked not to`);
       const { essence, params } = new MIMEType(headers["content-type"] ?? "application/octet-stream");
       if (!["text/html", "application/xhtml+xml"].includes(essence)) throw new Error(`not an HTML page (${essence})`);
       return { url: current, html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
@@ -144,7 +146,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
 
 function get(url: URL, { agent, request, deadline }: FetchOptions): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html" } }, resolve)
+    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html", "accept-encoding": "identity" } }, resolve)
       // Without this, an answer that changes the protocol would never settle the promise.
       .on("upgrade", ({ statusCode }, socket) => {
         socket.destroy();

@@ -38,10 +38,10 @@ Stdout is JSONL, one result per check:
 | `needs-confirmation` | A person must choose | 2 |
 | `blocked`, on the arguments | Invalid usage | 64 |
 
-Check both the exit code and the rows; a blocked row wins over a pending choice. An agent that isn't available doesn't block when another one is.
+Check both the exit code and the rows; a blocked row wins over a pending choice. An agent that isn't available doesn't block when another one is, but the Codex CLI is always needed.
 
 - **Nothing secret comes out:** the output of child processes and credential values are never returned.
-- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, hooks and credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`, except when it looks up releases: sign in with `gh auth login` for that.
+- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, with the hooks it sets, and your credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`, except when it looks up releases: sign in with `gh auth login` for that.
 - **Flags:** only `configure --repo` can be repeated.
 - **`--release`** takes a stable `vX.Y.Z` or an installed candidate `vX.Y.Z-rc.N`; `fixture-repin`, only a stable one.
 

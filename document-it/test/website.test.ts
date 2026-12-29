@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -54,8 +55,8 @@ describe("gatherWebsite", () => {
 
   it("sends nothing about the user, and no cookies back", async () => {
     const { requests } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a>'), headers: { "content-type": "text/html", "set-cookie": "id=1" } }, "/docs/a": page("A") });
-    expect(Object.keys(requests[1]!.headers).toSorted()).toEqual(["accept", "connection", "host", "user-agent"]);
-    expect(requests[1]!.headers).toMatchObject({ "user-agent": "document-it" });
+    expect(Object.keys(requests[1]!.headers).toSorted()).toEqual(["accept", "accept-encoding", "connection", "host", "user-agent"]);
+    expect(requests[1]!.headers).toMatchObject({ "accept-encoding": "identity", "user-agent": "document-it" });
   });
 
   it("doesn't follow links out of the url", async () => {
@@ -160,14 +161,16 @@ describe("gatherWebsite", () => {
 
   it("says why a page couldn't be read", async () => {
     const { pages, skipped } = await copy({
-      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a>'),
+      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a><a href="zip">z</a><a href="plain">i</a>'),
       "/docs/app": page('<div id="app"></div><script>render()</script>'),
       "/docs/big": page("a".repeat(5 * 1024 * 1024 + 1)),
       "/docs/long": page("a".repeat(1024 * 1024 + 1)),
       "/docs/latin": { headers: { "content-type": "text/html" }, body: Buffer.from("caf\xe9", "latin1") },
       "/docs/logo.png": { headers: { "content-type": "image/png" }, body: "x" },
+      "/docs/zip": { headers: { "content-type": "text/html", "content-encoding": "gzip" }, body: gzipSync("Zip") },
+      "/docs/plain": { headers: { "content-type": "text/html", "content-encoding": "identity" }, body: "Plain" },
     });
-    expect(pages).toEqual(["index.txt"]);
+    expect(pages).toEqual(["index.txt", "plain.txt"]);
     expect(skipped).toEqual([
       `${SITE}/docs/gone: HTTP 404`,
       `${SITE}/docs/app: it has no text; it may need JavaScript to show it`,
@@ -175,6 +178,7 @@ describe("gatherWebsite", () => {
       expect.stringMatching(/^https:\/\/widget\.example\/docs\/latin: .*utf-8/),
       `${SITE}/docs/logo.png: not an HTML page (image/png)`,
       `${SITE}/docs/long: larger than 1 MiB`,
+      `${SITE}/docs/zip: it comes compressed (gzip), though it was asked not to`,
     ]);
   });
 

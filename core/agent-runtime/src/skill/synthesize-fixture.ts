@@ -2,9 +2,8 @@
 /**
  * Walk an entry-point skill's `outputSchema` (in the minimal structural
  * subset) and produce a minimum value that satisfies it. Used
- * by the local-mode `FakeCodingAgentRunner` default responder so the
- * `atc-dev-publish | run-local --fake-runner` smoke works end-to-end
- * without registering per-entrypoint fixture data.
+ * by `FakeCodingAgentRunner` with `synthesiseDefault`, so a smoke test needs
+ * no fixture data per entrypoint.
  *
  * Rules:
  *   - `type: "string"` → `"<placeholder>"` (or honour `minLength`).
