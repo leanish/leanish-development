@@ -36,7 +36,8 @@ export const gatherWiki: Gather = async (source, pages, scratch) => {
     throw new Error(withoutCredentials(`can't read ${source}; does the wiki exist, with a page, and can you clone it? ${err.message}`));
   });
 
-  const git = (...args: string[]) => run("git", ["-C", clone, ...args], { env: { ...process.env, ...unset }, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }).then(({ stdout }) => stdout);
+  const env = { ...process.env, ...unset };
+  const git = (...args: string[]) => run("git", ["-C", clone, ...args], { env, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }).then(({ stdout }) => stdout);
   const commit = await git("rev-parse", "--verify", "HEAD").then((sha) => String(sha).trim(), () => "");
   if (commit === "") throw new Error(`${source} has no pages`);
   for (const entry of String(await git("ls-tree", "-r", "-z", "-l", "HEAD")).split("\0")) {
