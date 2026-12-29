@@ -36,7 +36,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 - **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
-**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It can be empty. Starting the agent again would usually fail the same way.
+**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It can be empty. Starting the agent again would usually fail the same way. If Codex also replaced its linked login during that run, the error says where the new login was kept, and the `CodingAgentExitError` is its `cause`: check both.
 
 ## Credentials
 

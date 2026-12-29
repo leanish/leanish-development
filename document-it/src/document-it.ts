@@ -9,7 +9,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
+import { claudeCodeRunnerOptions, type IsolationPolicy, isolationPolicy } from "@leanish/agent-runtime/isolation";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
 import { type StartedRunReport, startRunReport } from "@leanish/agent-runtime/report/run-report";
 import { ClaudeCodeRunner } from "@leanish/agent-runtime/skill/claude-code-runner";
@@ -97,7 +97,7 @@ async function auditExternal({ external, config }: { external: string; config: s
   // By their real paths, so that a link can't list a checkout twice.
   const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
   projectNames(projects.map(({ path }) => path));
-  return { name: external, audit: await withExternalDocs(external, directory, run.readDeny, (docs) => auditExternalDocs(docs, projects, run)) };
+  return { name: external, audit: await withExternalDocs(external, directory, isolation(run.readDeny).readDenied, (docs) => auditExternalDocs(docs, projects, run)) };
 }
 
 async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
@@ -149,28 +149,29 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   };
 }
 
-/** The audit with each page that has an address named by it instead of by its path, except in what it quotes or proposes. */
+/**
+ * The audit with each page that has an address named by it instead of by its path, in the texts that are about a page: the
+ * locations and the lists. Elsewhere, the same path can be a project's file.
+ */
 function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
-  const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
-  const located = (text: string): string => text.replace(page, (written: string, path: string, line = "", heading = "") => {
+  const files = pages.map(({ file }) => file);
+  const pageOf = entryPage(files);
+  const page = new RegExp(pagePattern(files));
+  const located = (text: string): string => (pageOf(text) === undefined ? text : text.replace(page, (written: string, path: string, line = "", heading = "") => {
     const address = addresses.get(path);
     if (address === undefined) return written;
     // Apart: appended, a heading would read as the address of a section, and the site's can be another.
     return [address, ...(line === "" ? [] : [`(line ${line} of the export)`]), ...(heading === "" ? [] : [heading])].join(" ");
-  });
-  // One that names no page as its own stays as written: with an address, it would read as that page's.
-  const pageOf = entryPage(pages.map(({ file }) => file));
-  const entry = (text: string): string => (pageOf(text) === undefined ? text : located(text));
+  }));
   return {
     ...audit,
-    summary: located(audit.summary),
-    audited: audit.audited.map(entry),
-    notChecked: audit.notChecked.map(entry),
-    leftOut: audit.leftOut.map(entry),
-    findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location), evidence: located(finding.evidence) })),
+    audited: audit.audited.map(located),
+    notChecked: audit.notChecked.map(located),
+    leftOut: audit.leftOut.map(located),
+    findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location) })),
   };
 }
 
@@ -184,7 +185,7 @@ function pagePattern(pages: ReadonlyArray<string>): string {
   return `(?<![^\\s"'\`*(<[])(${paths})(?::(\\d+(?:[:-]\\d+)*))?(?:(#[^\\n]*)|(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
 }
 
-/** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
+/** Reads which of `pages` a location, or an entry of the agent's lists, is about: it starts with its path, maybe as a list item or quoted. */
 function entryPage(pages: ReadonlyArray<string>): (entry: string) => string | undefined {
   const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?${pagePattern(pages)}`);
   return (entry) => start.exec(entry)?.[1];
@@ -244,7 +245,12 @@ async function checkoutAt(directory: string): Promise<WorkingCopy> {
 
 /** Claude Code with only its read tools: it can't write files, run commands or reach the web. */
 export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner {
-  const policy = isolationPolicy({
+  return new ClaudeCodeRunner(claudeCodeRunnerOptions(isolation(readDeny), "restricted", { timeoutMs: TIMEOUT_MS }));
+}
+
+/** What the agent may not read: `readDeny` and the usual places for credentials. */
+function isolation(readDeny: ReadonlyArray<string>): IsolationPolicy {
+  return isolationPolicy({
     readDeny,
     // The policy asks for these, but a run without commands never uses them.
     commandPath: [],
@@ -252,5 +258,4 @@ export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner
     releaseAgeExclude: [],
     buildCacheRoot: join(tmpdir(), "document-it-cache"),
   });
-  return new ClaudeCodeRunner(claudeCodeRunnerOptions(policy, "restricted", { timeoutMs: TIMEOUT_MS }));
 }

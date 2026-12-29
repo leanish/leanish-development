@@ -45,25 +45,24 @@ it("says where the pages come from, when they were read and their commit", async
   expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> !\\[x](https://evil.example), read on 2026-12-24\n");
 });
 
-it("names the pages by their addresses, except in what it quotes or proposes", async () => {
-  const addresses = { "index.txt": "https://widget.example/", "guide/index.txt": "https://widget.example/guide/", "guide/setup.txt": "https://widget.example/guide/setup" };
+it("names a page by its address only where the text is about it, since a project can have a file with the same path", async () => {
+  const addresses = { "index.txt": "https://widget.example/", "guide/index.txt": "https://widget.example/guide/", "guide/setup.txt": "https://widget.example/guide/setup", "widget/config.txt": "https://widget.example/widget/config" };
   const docs = { ...docsWith(addresses, ["https://widget.example/old: HTTP 404"]), pages: Object.entries(addresses).map(([file, address]) => ({ file, address })) };
-  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/index.txt says 1, and guide/index.txt 2", confidence: 1 };
-  const { result } = await audit(docs, { summary: "Read index.txt.", audited: ["index.txt, except News"], leftOut: ["guide/index.txt: for developers"], findings: [finding] });
+  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/config.txt:12 contains new", confidence: 1 };
+  const { result } = await audit(docs, { summary: "Read widget/config.txt.", audited: ["index.txt, compared with widget/config.txt", "widget/config.txt"], leftOut: ["guide/index.txt: for developers"], findings: [finding] });
   expect(result).toMatchObject({
-    summary: "Read https://widget.example/.",
-    audited: ["https://widget.example/, except News"],
+    summary: "Read widget/config.txt.",
+    audited: ["https://widget.example/, compared with widget/config.txt", "https://widget.example/widget/config"],
     leftOut: ["https://widget.example/guide/: for developers"],
     notChecked: ["https://widget.example/old: HTTP 404", "https://widget.example/guide/setup: the agent didn't say whether it checked it"],
-    findings: [{ ...finding, location: "https://widget.example/guide/setup #port", evidence: "widget/index.txt says 1, and https://widget.example/guide/ 2" }],
+    findings: [{ ...finding, location: "https://widget.example/guide/setup #port" }],
   });
 });
 
 it("doesn't take a page for another whose name it starts with", async () => {
   const pages = [{ file: "Home.md", address: "https://widget.example/" }, { file: "Home.md-extra.md" }];
-  const { result } = await audit({ ...docsWith({ "Home.md": "x", "Home.md-extra.md": "x" }), pages }, { audited: ["Home.md", "Home.md-extra.md"], summary: "Home.mdx, Home.md.bak and Home.md." });
+  const { result } = await audit({ ...docsWith({ "Home.md": "x", "Home.md-extra.md": "x" }), pages }, { audited: ["Home.md", "Home.md-extra.md"] });
   expect(result.audited).toEqual(["https://widget.example/", "Home.md-extra.md"]);
-  expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
 it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
@@ -84,7 +83,7 @@ it.each([
   ["`setup.txt#Migrating guide.txt`, see guide.txt", "`https://widget.example/?lang=en#install #Migrating guide.txt`, see guide.txt"],
   ["``setup.txt#Using `npm` and guide.txt``", "``https://widget.example/?lang=en#install #Using `npm` and guide.txt``"],
   ["`setup.txt:12#Migrating guide.txt`", "`https://widget.example/?lang=en#install (line 12 of the export) #Migrating guide.txt`"],
-  ["setup.txt#port\nguide.txt", "https://widget.example/?lang=en#install #port\nhttps://widget.example/guide"],
+  ["setup.txt#port\nguide.txt", "https://widget.example/?lang=en#install #port\nguide.txt"],
   ["setup.txt#Migrating guide.txt", "https://widget.example/?lang=en#install #Migrating guide.txt"],
   ["guide.txt:12#port", "https://widget.example/guide (line 12 of the export) #port"],
   ["`guide.txt#Getting started`", "`https://widget.example/guide #Getting started`"],
@@ -96,7 +95,7 @@ it.each([
   const other = written.includes("setup.txt") ? "guide.txt" : "setup.txt";
   const { result } = await audit({ ...docsWith({ "guide.txt": "x", "setup.txt": "x" }), pages }, { audited: [written, other], findings: [finding] });
   expect(result.audited[0]).toBe(shown);
-  expect(result.findings).toMatchObject([{ location: shown, evidence: shown }]);
+  expect(result.findings).toMatchObject([{ location: shown, evidence: written }]);
   expect(result.notChecked).toEqual([]);
 });
 

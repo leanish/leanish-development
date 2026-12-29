@@ -228,12 +228,15 @@ function withoutCredentials(url: URL): URL {
 /** Where highlighters put them: Pygments, Rouge, Chroma and highlight.js. */
 const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, td.gutter, td.rouge-gutter, .hljs-ln-numbers";
 
+const SHOWN = ":not([hidden]):not([hidden] *)";
+
 export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL> } {
   const document = createDocument(html);
   const base = address(document.querySelector("base[href]")?.getAttribute("href") ?? "", url) ?? url;
   if (base.href.length > MAX_ADDRESS_LENGTH) throw new Error("its base address is too long");
   const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
-  const content = document.querySelector("main") ?? document.querySelector("[role=main]") ?? document.body;
+  // A page can have several, such as one for each version, and hide all but one.
+  const content = document.querySelector<HTMLElement>(`main${SHOWN}`) ?? document.querySelector<HTMLElement>(`[role=main]${SHOWN}`) ?? document.body;
   for (const element of content.querySelectorAll("script, style, template, nav, svg, button, " + LINE_NUMBERS)) element.remove();
   removeCredentials(content, base);
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");

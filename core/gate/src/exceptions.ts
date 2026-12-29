@@ -144,25 +144,33 @@ export function isIsoDate(value: string): boolean {
 export function unexcusedProblem(finding: Finding, exceptions: Exceptions, snapshot: Snapshot, today: string): string | undefined {
   const label = `${finding.name}@${finding.version}: ${finding.advisory}`;
   if (finding.malicious) return `${label} is a known-malicious package (no exception can cover it)`;
-  const problems = exceptions.vulnerabilities
-    .filter(
-      (entry) =>
-        (entry.ecosystem === undefined || entry.ecosystem === finding.ecosystem) &&
-        matchesPackageName(entry.package, finding) &&
-        entry.version === finding.version &&
-        snapshot.group(entry.id) === finding.advisory,
-    )
-    .map((entry) => exceptionProblem(entry, finding, label, today));
+  const problems = exceptionsNaming(finding, exceptions, snapshot).map((entry) => exceptionProblem(entry, finding, label, today));
   if (problems.length === 0) return `${label} has no exception`;
   return problems.includes(undefined) ? undefined : problems[0];
+}
+
+function exceptionsNaming(finding: Finding, exceptions: Exceptions, snapshot: Snapshot): VulnerabilityException[] {
+  return exceptions.vulnerabilities.filter(
+    (entry) =>
+      (entry.ecosystem === undefined || entry.ecosystem === finding.ecosystem) &&
+      matchesPackageName(entry.package, finding) &&
+      entry.version === finding.version &&
+      snapshot.group(entry.id) === finding.advisory,
+  );
 }
 
 /** Whether a finding, on the snapshot that found it, is one an unexpired exception covers at every location. */
 export type Excuses = (finding: Finding, snapshot: Snapshot) => boolean;
 
-/** `exceptions` as they stand on `today`, for choosing a version: the verdict's own rule (`unexcusedProblem`). */
+/**
+ * `exceptions` as they stand on `today`, for choosing a version: the verdict's own rule (`unexcusedProblem`), but only with
+ * one exception in force for the advisory. The copies to move are judged one at a time here and together by the verdict,
+ * which wants one exception that covers them all: with several, each copy could have a different one.
+ */
 export function excusesOf(exceptions: Exceptions, today: string): Excuses {
-  return (finding, snapshot) => unexcusedProblem(finding, exceptions, snapshot, today) === undefined;
+  return (finding, snapshot) =>
+    unexcusedProblem(finding, exceptions, snapshot, today) === undefined &&
+    exceptionsNaming(finding, exceptions, snapshot).filter((entry) => entry.expires >= today).length === 1;
 }
 
 /** Why `exception`, which names `finding`, doesn't excuse it; undefined when it does. */

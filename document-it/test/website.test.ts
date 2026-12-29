@@ -292,6 +292,18 @@ describe("readHtml", () => {
     expect(read('<table><tr><td class="rouge-gutter gl"><pre class="lineno">1\n2</pre></td><td><pre>a</pre></td></tr></table>').text).toBe("```text\na\n```");
   });
 
+  it.each([
+    ["main", '<main hidden>Old</main><div hidden><main>Older</main></div><main>Current</main>'],
+    ["role=main", '<div role="main" hidden>Old</div><div role="main">Current</div>'],
+    ["both", '<main hidden>Old</main><div role="main">Current</div>'],
+  ])("reads the main content that shows, not one the page hides (%s)", (_, html) => {
+    expect(read(html).text).toBe("Current");
+  });
+
+  it("reads the whole page when its only main content is hidden", () => {
+    expect(read("<main hidden>Later</main><p>Now</p>").text).toMatch(/Later\s+Now/);
+  });
+
   it("keeps only the text of a link or an image whose address doesn't parse, since it can have credentials", () => {
     expect(read('<p><a href="https://user:hunter2@widget.example:port/">Guide</a> <img alt="Logo" src="https://user:hunter2@["> <a href="b">B</a></p>').text).toBe("Guide Logo [B](b)");
   });

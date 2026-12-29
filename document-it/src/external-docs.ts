@@ -22,24 +22,24 @@ export interface ExternalDocs {
 }
 
 /**
- * Copies the export in `directory`, except what's in `readDeny`, for as long as `use` runs. One that isn't complete, or has
+ * Copies the export in `directory`, except what's in `readDenied`, for as long as `use` runs. One that isn't complete, or has
  * no page to read, fails.
  */
-export async function withExternalDocs<T>(name: string, directory: string, readDeny: ReadonlyArray<string>, use: (docs: ExternalDocs) => Promise<T>): Promise<T> {
+export async function withExternalDocs<T>(name: string, directory: string, readDenied: ReadonlyArray<string>, use: (docs: ExternalDocs) => Promise<T>): Promise<T> {
   return withTempDir(tmpdir(), "document-it-", async (copy) => {
-    const docs = await copyExport(name, directory, readDeny, copy).catch((err: Error) => {
+    const docs = await copyExport(name, directory, readDenied, copy).catch((err: Error) => {
       throw new Error(`${name}: ${err.message}`);
     });
     return use(docs);
   });
 }
 
-async function copyExport(name: string, directory: string, readDeny: ReadonlyArray<string>, copy: string): Promise<ExternalDocs> {
+async function copyExport(name: string, directory: string, readDenied: ReadonlyArray<string>, copy: string): Promise<ExternalDocs> {
   // Once: if `directory` is a link, it can lead elsewhere later.
   const root = realPath(directory);
   const found = exportAt(root);
   const { pages: listed, skipped, ...origin } = found.record;
-  const denied = readDeny.map(realPath);
+  const denied = readDenied.map(realPath);
   const pages = new PageWriter(copy);
   for (const { page, reason } of skipped) pages.skip(page, reason);
   for (const page of listed) await copyPage(page, root, denied, pages);
@@ -71,11 +71,11 @@ async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>,
     throw new Error(`${join(root, RECORD)} lists ${page.file}, which can't be read; export the pages again. ${(err as Error).message}`);
   }
   const stat = lstatSync(path);
-  // `real` has the disk's own spelling, which --read-deny is compared with below.
+  // `real` has the disk's own spelling, which the denied paths are compared with below.
   if (spelling(real) !== spelling(path)) pages.skip(page.address ?? page.file, "a link, or in a directory that is one");
   else if (!stat.isFile()) pages.skip(page.address ?? page.file, "not a file");
   // The agent's own limits can't: it reads a copy, at another path.
-  else if (denied.some((parent) => isAtOrInside(real, parent))) pages.skip(page.address ?? page.file, "denied by --read-deny");
+  else if (denied.some((parent) => isAtOrInside(real, parent))) pages.skip(page.address ?? page.file, "in a place the agent may not read");
   else await pages.add(page, stat.size, () => readOwnFile(path));
 }
 
