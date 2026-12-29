@@ -26,11 +26,6 @@
  * corroborates) is recorded with the choice as a veto, among the versions the
  * search read: the rule still skips it.
  *
- * When no version fixes and the caller passes the repository's exceptions, the
- * search runs once more without counting the advisories they cover, on the
- * carrier or in its bundle, against a version. The targets still have to go, and
- * the version has to be old enough. Malware never leaves that way.
- *
  * Bundles are read lazily, in that order, and only as far as the decision
  * needs: every version before the first fix, then only aged versions in its
  * line. A version whose bundle can't be read, or whose publish time is
@@ -41,15 +36,14 @@
  */
 import { ageDays } from "./age.ts";
 import type { Config } from "./config.ts";
-import type { Excuses } from "./exceptions.ts";
-import { type Evidence, evidenceOf, type Finding, findingsOf, inherits, type Located } from "./findings.ts";
+import { type Evidence, evidenceOf, inherits } from "./findings.ts";
 import { isObject } from "./json.ts";
 import type { BundleContents } from "./npm-bundles.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import type { PackageName, PackageVersion } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { versionScheme } from "./versions.ts";
-import { baselineEvidence, compatibleLine, exceptedWaitNote, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
+import { baselineEvidence, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
 
 /** Bundles read before each new advisory snapshot. */
 const BATCH = 4;
@@ -76,8 +70,6 @@ export interface CarrierSearch {
   readonly versions: ReadonlyArray<string>;
   /** Trusted packages skip the wait for ordinary fixes; leaving malware they wait too. */
   readonly trustedPackage: boolean;
-  /** The exceptions to fall back on when no version fixes, and the gate locations of the carrier's copies they're judged at. */
-  readonly exceptions?: { readonly excuses: Excuses; readonly locations: ReadonlyArray<string> };
 }
 
 export interface CarrierServices {
@@ -96,8 +88,6 @@ export type CarrierChoice =
     readonly vetoed: ReadonlyArray<Veto>;
     /** How many more it read (`nearestVetoes`). */
     readonly vetoesLeftOut: number;
-    /** When only the exceptions let it through: the findings they cover, as `name@version advisory`. */
-    readonly excepted?: ReadonlyArray<string>;
   }
   | {
     readonly kind: "none"; readonly reason: string;
@@ -112,13 +102,6 @@ export type CarrierChoice =
 /** The carrier version the rule picks for `search`. */
 export async function chooseCarrier(search: CarrierSearch, services: CarrierServices): Promise<CarrierChoice> {
   const state = new SearchState(search, services);
-  const clean = await settled(search, services, state);
-  if (clean.kind !== "none" || search.exceptions === undefined || search.malicious) return clean;
-  state.useExceptions();
-  return settled(search, services, state);
-}
-
-async function settled(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
   // A pass that took a new snapshot judged its earlier versions on an older one: decide again until a pass takes none.
   for (;;) {
     const taken = state.snapshots;
@@ -130,7 +113,6 @@ async function settled(search: CarrierSearch, services: CarrierServices, state: 
 async function fixTargets(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
   const line = (version: string) => compatibleLine(services.config, carrierName(search), version);
   let first: string | undefined;
-  const waiting: string[] = [];
   for (let at = 0; at < search.versions.length; at++) {
     const version = search.versions[at]!;
     if (first !== undefined && line(version) !== line(first)) break;
@@ -145,14 +127,6 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
     const verdict = await state.fixes(version, ahead);
     if (verdict.kind === "incomplete") return verdict;
     if (!verdict.fixes) continue;
-    if (state.usesExceptions && !search.trustedPackage) {
-      // Without them no version fixes, so this one needs them: it has to be old enough, in whatever line that is.
-      const age = await ageOf(search, services, version);
-      if (age === undefined) return incomplete(`the publish time of ${search.carrier}@${version} is unknown`);
-      if (age >= services.config.releaseAgeDays) return state.chosen(version, line(version), true);
-      waiting.push(version);
-      continue;
-    }
     if (first === undefined) {
       first = version;
       if (search.trustedPackage) return state.chosen(version, line(version), false);
@@ -166,8 +140,7 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
   if (first !== undefined) return state.chosen(first, line(first), false);
   const own = search.own.join(", ");
   const wanted = search.carried.length === 0 ? `fixes ${own} without adding an advisory` : `ships a bundle without ${describe(search.carried)}${own === "" ? "" : ` and fixes ${own}`}`;
-  const waits = exceptedWaitNote(waiting, `a version taken through them has to be at least ${services.config.releaseAgeDays} days old`);
-  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}${waits}`, vetoed: state.vetoes() };
+  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}`, vetoed: state.vetoes() };
 }
 
 async function leaveMalware(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
@@ -195,20 +168,10 @@ class SearchState {
   readonly #bundles = new Map<string, BundleContents>();
   #snapshot: Snapshot | undefined;
   #snapshots = 0;
-  #exceptions: CarrierSearch["exceptions"];
 
   constructor(search: CarrierSearch, services: CarrierServices) {
     this.#search = search;
     this.#services = services;
-  }
-
-  /** From here on, what the search's exceptions cover doesn't count against a version. */
-  useExceptions(): void {
-    this.#exceptions = this.#search.exceptions;
-  }
-
-  get usesExceptions(): boolean {
-    return this.#exceptions !== undefined;
   }
 
   /** Whether `version` fixes; `ahead` (starting with it) are read together when it isn't read yet. */
@@ -220,7 +183,7 @@ class SearchState {
     }
     const bundle = this.#bundles.get(version)!;
     if (!bundle.complete) return incomplete(`${this.#search.carrier}@${version}'s bundle can't be read: ${bundle.reason}`);
-    return { kind: "judged", fixes: carrierFixes(this.#search, version, bundle, this.#snapshot!, this.#excepted(version, bundle, this.#snapshot!)) };
+    return { kind: "judged", fixes: carrierFixes(this.#search, version, bundle, this.#snapshot!) };
   }
 
   /** How many snapshots the search has taken. */
@@ -232,15 +195,7 @@ class SearchState {
   chosen(version: string, line: string, aged: boolean, order: ReadonlyArray<string> = this.#search.versions): CarrierChoice {
     const bundle = this.#bundles.get(version);
     if (bundle === undefined || !bundle.complete || this.#snapshot === undefined) throw new Error(`${this.#search.carrier}@${version} was chosen unread`);
-    const { findings } = this.#excepted(version, bundle, this.#snapshot);
-    return {
-      kind: "chosen", version, line, aged, bundle, snapshot: this.#snapshot, ...nearestVetoes(this.vetoes(version), order, version),
-      ...(findings.length === 0 ? {} : { excepted: findings.map((finding) => `${finding.name}@${finding.version} ${finding.advisory}`).sort() }),
-    };
-  }
-
-  #excepted(version: string, bundle: CompleteBundle, snapshot: Snapshot): Excepted {
-    return this.#exceptions === undefined ? { ...NOTHING, findings: [] } : exceptedOf(this.#search, version, bundle, snapshot, this.#exceptions);
+    return { kind: "chosen", version, line, aged, bundle, snapshot: this.#snapshot, ...nearestVetoes(this.vetoes(version), order, version) };
   }
 
   /** The versions read so far, `except` aside, that only advisories no reviewed source corroborates rule out. */
@@ -263,20 +218,19 @@ class SearchState {
   }
 }
 
-/** Advisories on a carrier version not to count against it: its own groups, and bundled `name|group` pairs. */
-interface Ignored {
+/** What a carrier version carries only from unreviewed advisories: its own groups, and bundled `name|group` pairs. */
+interface Unreviewed {
   readonly own: ReadonlySet<string>;
   readonly pairs: ReadonlySet<string>;
 }
 
-const NOTHING: Ignored = { own: new Set(), pairs: new Set() };
+const NOTHING: Unreviewed = { own: new Set(), pairs: new Set() };
 
 /**
  * The predicate in the file header, on one snapshot covering both bundles and both carrier versions. What `ignore`
- * names doesn't count against the version (malware always does): what a veto by it alone looks like, or what
- * exceptions cover.
+ * names doesn't count against the version (malware always does): what a veto by it alone looks like.
  */
-export function carrierFixes(search: Pick<CarrierSearch, "carrier" | "from" | "fromBundle" | "carried" | "own">, version: string, bundle: CompleteBundle, snapshot: Snapshot, ignore: Ignored = NOTHING): boolean {
+export function carrierFixes(search: Pick<CarrierSearch, "carrier" | "from" | "fromBundle" | "carried" | "own">, version: string, bundle: CompleteBundle, snapshot: Snapshot, ignore: Unreviewed = NOTHING): boolean {
   const name = carrierName(search);
   if (!fixes(snapshot, name, search.from, search.own.map((id) => snapshot.group(id)), version, ignore.own)) return false;
   const before = bundlePairs(search.fromBundle, snapshot);
@@ -316,36 +270,10 @@ function carrierVeto(search: CarrierSearch, version: string, bundle: CompleteBun
 }
 
 /** A bundled pair is unreviewed only when no copy of that name in the bundle has the group from a reviewed source. */
-function unreviewedOf(search: CarrierSearch, version: string, bundle: CompleteBundle, snapshot: Snapshot): Ignored {
+function unreviewedOf(search: CarrierSearch, version: string, bundle: CompleteBundle, snapshot: Snapshot): Unreviewed {
   const own = unreviewedGroups(snapshot, { ...carrierName(search), version });
   const pairs = new Set([...bundlePairs(bundle, snapshot).pairs].filter(([, reviewed]) => !reviewed).map(([pair]) => pair));
   return { own, pairs };
-}
-
-/** What exceptions cover on a carrier version, and the findings themselves. */
-interface Excepted extends Ignored {
-  readonly findings: ReadonlyArray<Finding>;
-}
-
-/**
- * What the exceptions cover on `version` and its bundle, each finding judged where the carrier's copies would put it.
- * Never a target. A bundled pair needs every copy of that name with the advisory covered.
- */
-function exceptedOf(search: CarrierSearch, version: string, bundle: CompleteBundle, snapshot: Snapshot, { excuses, locations }: NonNullable<CarrierSearch["exceptions"]>): Excepted {
-  const bundled = new Map<string, Located>();
-  for (const pkg of bundle.packages) {
-    const key = `${pkg.name}@${pkg.version}`;
-    const at = locations.map((location) => `${location}/${pkg.path}`);
-    bundled.set(key, { ecosystem: "npm", name: pkg.name, version: pkg.version, locations: [...bundled.get(key)?.locations ?? [], ...at] });
-  }
-  const pairOf = (finding: Finding) => `${finding.name}|${finding.advisory}`;
-  const ownTargets = new Set(search.own.map((id) => snapshot.group(id)));
-  const carried = new Set(search.carried.map((target) => `${target.name}|${snapshot.group(target.advisory)}`));
-  const own = findingsOf([{ ...carrierName(search), version, locations }], snapshot).filter((finding) => !ownTargets.has(finding.advisory) && excuses(finding, snapshot));
-  const inBundle = findingsOf([...bundled.values()], snapshot);
-  const uncovered = new Set(inBundle.filter((finding) => !excuses(finding, snapshot)).map(pairOf));
-  const covered = inBundle.filter((finding) => !carried.has(pairOf(finding)) && !uncovered.has(pairOf(finding)));
-  return { own: new Set(own.map((finding) => finding.advisory)), pairs: new Set(covered.map(pairOf)), findings: [...own, ...covered] };
 }
 
 /**

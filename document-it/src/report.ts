@@ -42,7 +42,7 @@ export function markdownReport(name: string, audit: Audit | ExternalAudit): stri
   return [
     `# Documentation audit: ${inline(name)}`,
     `**Summary:** ${inline(audit.summary)}`,
-    ...("projects" in audit ? [`**Pages from:** ${inline(originOf(audit.docs))}`, `**Compared with the files in:** ${list(audit.projects.map(projectVersion))}`] : []),
+    ...("projects" in audit ? [`**Pages from:** ${inline(originOf(audit.docs))}`, `**${audit.codeFound ? "Compared with the files in" : "Projects given, not compared"}:** ${list(audit.projects.map(projectVersion))}`] : []),
     `**Audited:** ${list(audit.audited)}`,
     `**Not checked:** ${list(audit.notChecked)}`,
     `**Left out:** ${list(audit.leftOut)}`,

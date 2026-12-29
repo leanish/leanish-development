@@ -321,7 +321,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
+**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, so the gate passes when you move to it by hand: secure-it doesn't choose it.
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 
@@ -377,10 +377,6 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move. When leaving malware, `unfixable` lists what the chosen version leaves, even if another one fixes it.
-- **An excepted version is the last resort.** When the rule finds no fix, or each advisory has one but no single version fixes them all, the choice runs again, accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen, with every advisory of that version that the exceptions cover.
-  - **It has to be past the wait,** unless its package is trusted. A newer one isn't proposed, so `take-early` doesn't apply to it, even with a `releaseAge` exception; the reason names it when that's all that's missing. Of the versions past the wait, it takes the lowest that fixes all the advisories any of them fixes, so it can end in a partial fix that needs no exception. A Maven version waits too when another configuration already has it.
-  - The `vulnerabilities` exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths: with several entries for one advisory, no version is chosen by them.
-  - It never excuses malware or an advisory the move has to fix, and it isn't used to leave malware. A carrier's own advisory that only an excepted version fixes stays `unfixable`.
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
 - **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
 - **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails. So does a security fix that a failed check left undecided, such as a publisher identity that couldn't be read: it has `undecided` and its `problem`, and the other fixes are still there.

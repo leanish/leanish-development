@@ -45,6 +45,14 @@ it("says where the pages come from, when they were read and their commit", async
   expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> !\\[x](https://evil.example), read on 2026-12-24\n");
 });
 
+it("doesn't say it compared the pages with projects that have no code", async () => {
+  const { result } = await audit(docsWith({ "Home.md": "x" }), { codeFound: false, audited: ["Home.md"] });
+  expect(result).toMatchObject({ audited: [], notChecked: ["Home.md: there was no code to compare it with"] });
+  const report = markdownReport("widget-docs", result);
+  expect(report).toContain("**Projects given, not compared:** ");
+  expect(report).not.toContain("Compared with");
+});
+
 it("gives a finding its page's address beside the location, and changes no text", async () => {
   const addresses = { "index.txt": "https://widget.example/", "guide/index.txt": "https://widget.example/guide/", "guide/setup.txt": "https://widget.example/guide/setup" };
   const docs = { ...docsWith(addresses, ["https://widget.example/old: HTTP 404"]), pages: Object.entries(addresses).map(([file, address]) => ({ file, address })) };

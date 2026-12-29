@@ -41,16 +41,15 @@ interface Expected {
   readonly aged: boolean;
 }
 
-/** What reference.md promises for `it`: "What secure-it picks", and the wait of a version picked through an exception. */
+/** What reference.md promises for `it`: "What secure-it picks". No exception changes it. */
 function promised(it: Case): Expected | undefined {
   if (it.problem !== "vulnerability") {
-    // "The nearest clean version that is old enough, trusted or not". Exceptions don't count.
+    // "The nearest clean version that is old enough, trusted or not".
     return it.clean === "old" ? { version: CLEAN, aged: true } : undefined;
   }
   // The young-fix rule takes the only clean fix however young; trusted packages skip the wait.
   if (it.clean !== undefined) return { version: CLEAN, aged: it.trusted || it.clean === "old" };
-  // Only once the gate wouldn't hold it.
-  return it.exception === "valid" && (it.trusted || it.flawed === "old") ? { version: FLAWED, aged: true } : undefined;
+  return undefined;
 }
 
 interface Ecosystem {

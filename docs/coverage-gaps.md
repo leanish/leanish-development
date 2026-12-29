@@ -28,7 +28,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A repository's range can be read too wide.** `< 3.0.0, >= 1.0.0 < 2.0.0` means either part, as maintainers usually intend. A reviewed record that clears the version wins.
 - **Some addresses give the wrong GitHub repository:** a host that only ends in `github.com`, or an address with a port. It only adds or misses that repository's own advisories.
 - **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, it asks only in lower case.
-- **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and can't bring malware. If every such version adds an advisory, secure-it can take one whose added advisories are all covered by valid exceptions for that exact version and its paths. A person merges the PR.
+- **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and can't bring malware. A person merges the PR.
 - **A malware tag from the package's repository counts as reviewed** when a reviewed source has the same advisory as a vulnerability. It fails the default branch and every PR, with no exception possible, while a version the advisory covers remains and the tag is there.
 - **There is no limit per run on the requests for advisory evidence,** so many waiting versions can use much of GitHub's quota.
 
@@ -98,7 +98,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't downgrade to fix a vulnerability,** only to leave malware. If only an older version is safe, move by hand or add an exception.
 - **Malware inside another npm package's tarball** needs a version of that package that is old enough and also fixes its other advisories, the bundled copies' included. If the only one old enough keeps one of them, secure-it finds no move, and the malware moves of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
 - **Leaving malware in a transitive npm copy that needs a new override** fails when the package has no other advisory, because a floor has to name one. The run reports it: add the override by hand.
-- **Put every path of an advisory in one exception.** With two in force for the same version, such as one with its GHSA and the other with its CVE, secure-it doesn't go by them to choose that version, even if the gate would accept it.
+- **secure-it doesn't take a fix that brings another advisory,** even one that an exception covers. The run reports the package without a fix: move it by hand, and the exception lets the gate pass.
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.

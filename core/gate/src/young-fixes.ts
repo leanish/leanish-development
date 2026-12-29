@@ -21,8 +21,7 @@
  */
 import { ageDays } from "./age.ts";
 import type { Config } from "./config.ts";
-import type { Excuses } from "./exceptions.ts";
-import { evidenceOf, findingsOf, inherits, type Located } from "./findings.ts";
+import { evidenceOf, inherits } from "./findings.ts";
 import { matchesPackageName, type PackageName, type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { type Ecosystem, versionScheme } from "./versions.ts";
@@ -113,31 +112,6 @@ export function fixes(snapshot: Snapshot, pkg: PackageName, from: string, target
   const reviewed = reviewedGroups(snapshot, candidate);
   const found = new Set(advisories.map((advisory) => snapshot.group(advisory.id)).filter((group) => !ignore.has(group)));
   return !advisories.some((advisory) => advisory.malicious) && targets.every((group) => !found.has(group)) && [...found].every((group) => inherits(before, group, reviewed.has(group)));
-}
-
-/**
- * The groups on `pkg` its exceptions cover, for `fixes` to ignore. Never one of `targets`: an exception accepts what a
- * fix brings, it doesn't make a version that keeps the advisory a fix.
- */
-export function exceptedGroups(snapshot: Snapshot, pkg: Located, targets: ReadonlyArray<string>, excuses: Excuses): Set<string> {
-  return new Set(findingsOf([pkg], snapshot).filter((finding) => !targets.includes(finding.advisory) && excuses(finding, snapshot)).map((finding) => finding.advisory));
-}
-
-const EXCEPTED = ", which the repository's exceptions cover";
-
-/** For people: that `version` was chosen although it has `advisories`. Starts with the moved package, as a retry reads it. */
-export function exceptedNote(name: string, version: string, advisories: ReadonlyArray<string>): string {
-  return `${name}@${version} was chosen with ${advisories.join(", ")}${EXCEPTED}`;
-}
-
-/** For a refusal: what keeps `versions`, which only exceptions let through, from being taken; "" when there are none. */
-export function exceptedWaitNote(versions: ReadonlyArray<string>, why: string): string {
-  return versions.length === 0 ? "" : `; exceptions cover ${counted(versions, 1)}, but ${why}`;
-}
-
-/** Whether `note` is an `exceptedNote`: a plan keeps its notes as text, and a PR always has to show these. */
-export function isExceptedNote(note: string): boolean {
-  return note.endsWith(EXCEPTED);
 }
 
 /**
