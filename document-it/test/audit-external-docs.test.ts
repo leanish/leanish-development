@@ -78,6 +78,9 @@ it.each([
   ["guide.txt:12:3, the port", "https://widget.example/guide (line 12:3 of the export), the port"],
   ["`guide.txt:12-15`: the port", "`https://widget.example/guide (line 12-15 of the export)`: the port"],
   ["setup.txt#port, except News", "https://widget.example/?lang=en#install (#port), except News"],
+  ["setup.txt#version-1.2.", "https://widget.example/?lang=en#install (#version-1.2)."],
+  ["`setup.txt#std:option`: the flag", "`https://widget.example/?lang=en#install (#std:option)`: the flag"],
+  ["guide.txt#version-1.2, except News", "https://widget.example/guide#version-1.2, except News"],
   ["setup.txt:3", "https://widget.example/?lang=en#install (line 3 of the export)"],
 ])("keeps the page's address whole in %s", async (written, shown) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }, { file: "setup.txt", address: "https://widget.example/?lang=en#install" }];
@@ -87,6 +90,14 @@ it.each([
   expect(result.audited[0]).toBe(shown);
   expect(result.findings).toMatchObject([{ location: shown, evidence: shown }]);
   expect(result.notChecked).toEqual([]);
+});
+
+it("leaves another file's name whole wherever it's written", async () => {
+  const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
+  const text = "See caféguide.txt, old—guide.txt, @guide.txt and guide.txté.";
+  const finding = { type: "wrong", impact: "breaks", location: "caféguide.txt:3", claim: "c", correction: "d", evidence: text, confidence: 1 };
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: ["guide.txt"], summary: text, findings: [finding] });
+  expect(result).toMatchObject({ summary: text, findings: [finding] });
 });
 
 it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt:old.txt", "guide.txt:12.txt", "guide.txt)old.txt", "guide.txt~: checked", "guide.txt.~1", "The rest of guide.txt", "docs/guide.txt"])("leaves %s as written, and lists the page as not checked", async (entry) => {
