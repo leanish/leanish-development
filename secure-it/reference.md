@@ -74,7 +74,7 @@ A stale bot would close its issues and get new ones forever. Exempt the label:
 
 Someone with write, maintain or admin access comments `take-early: <reason>`, with that prefix in lower case, and then adds the `take-early` label themselves. The next run tries to fix exactly that decision and opens a draft PR with [the cooldown warning](#the-cooldown-warning). It stays a draft until the young versions it was granted are old enough; then review retires it, and the next run fixes that work again, in the batch it now belongs to.
 
-- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch, or if the PR closes without merging. Trying again takes a new reason and a new label.
+- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch (close that PR: secure-it no longer follows it as taken early), or if the PR closes without merging. Trying again takes a new reason and a new label.
 - **A label covers what the issue showed when it was added.** A young version shown later needs a new one. It counts as shown once a later read of the issue confirms it was published, plus two minutes for clock differences.
 - **When a label is refused, the issue says why**, once. For example: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, or an issue that isn't a current decision.
 - **Removing the label withdraws it:** review leaves the PR to its owner. So does a moved base that changes the decision or takes a young version the label didn't cover.
@@ -150,7 +150,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
    **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware, majors and fixes taken early are never reduced.
 
-7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on.
+7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run.
 
    | Branch | For |
    | --- | --- |
