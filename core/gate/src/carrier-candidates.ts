@@ -11,7 +11,6 @@
 import { type CarriedTarget, chooseCarrier, registryIntegrity } from "./carrier-fixes.ts";
 import { type Config, isTrustedPackage } from "./config.ts";
 import type { Excuses } from "./exceptions.ts";
-import type { ExcusesAge } from "./release-age.ts";
 import type { Finding } from "./findings.ts";
 import { type NpmLockfile, npmLocation } from "./inventory.ts";
 import { type BundleReader, bundleMismatches } from "./npm-bundles.ts";
@@ -19,7 +18,7 @@ import type { LockedPackage } from "./npm-lock.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import { type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { candidateVersions, compatibleLine, exceptedGroups, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote, youngFixProblem } from "./young-fixes.ts";
+import { compatibleLine, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote } from "./young-fixes.ts";
 
 /** A bundled package a carrier move replaces. */
 export interface CarriedPackage {
@@ -103,7 +102,6 @@ export interface CarrierContext {
   readonly config: Config;
   readonly now: Date;
   readonly excuses: Excuses;
-  readonly excusesAge: ExcusesAge;
   readonly scan: (packages: ReadonlyArray<PackageVersion>) => Promise<Snapshot>;
 }
 
@@ -114,7 +112,7 @@ export interface CarrierDecision {
   /** The carrier's own advisories no listed version fixes: left, inherited, as for any fix. */
   readonly unfixable: ReadonlyArray<string>;
   /** Its `blockers` are left empty: the caller judges identity against every copy the unit replaces with it. */
-  readonly to: { readonly version: string; readonly line: string; readonly aged: boolean; readonly major: boolean; readonly blockers: ReadonlyArray<string>; readonly needsAgeException?: true } | undefined;
+  readonly to: { readonly version: string; readonly line: string; readonly aged: boolean; readonly major: boolean; readonly blockers: ReadonlyArray<string> } | undefined;
   readonly problem: string | undefined;
   /**
    * Set when there's no `to` because something the rule needs couldn't be read (a bundle, the version listing, a publish
@@ -152,13 +150,7 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
   const versions = movesFrom(pkg, group.version, listed, malicious ? "any" : "above");
   // An own advisory no version fixes is left, as for any fix: it can't hold back the bundled one.
   const ownSnapshot = own.length === 0 ? undefined : await context.scan([pkg, ...versions.map((version) => ({ ...pkg, version }))]);
-  const fixableWith = (excuses: Excuses) => (ownSnapshot === undefined ? [] : own.filter((advisory) => {
-    const target = [ownSnapshot.group(advisory)];
-    return versions.some((version) => fixes(ownSnapshot, pkg, group.version, target, version, exceptedGroups(ownSnapshot, { ...pkg, version, locations }, target, excuses)));
-  }));
-  const clean = fixableWith(() => false);
-  // With nothing else to move it for, the exceptions are what's left. Otherwise they'd give up a clean fix of the bundle for this.
-  const fixable = clean.length === 0 && carriedTargets.length === 0 && !malicious ? fixableWith(context.excuses) : clean;
+  const fixable = ownSnapshot === undefined ? [] : own.filter((advisory) => versions.some((version) => fixes(ownSnapshot, pkg, group.version, [ownSnapshot.group(advisory)], version)));
   const unfixable = own.filter((advisory) => !fixable.includes(advisory));
   // Nothing to fix, bundled or its own (only unreviewed bundled advisories, an own one no version fixes): no move.
   if (!malicious && carriedTargets.length === 0 && fixable.length === 0) {
@@ -188,18 +180,12 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
   // The gate never holds a trusted carrier, whatever its age (`aged` is the gate's view, as in security-candidates.ts); leaving
   // malware, the choice is past the wait anyway (`leaveMalware`).
   const aged = choice.aged || isTrustedPackage(context.config.trustedPackages, pkg);
-  const change = { pkg: { ...pkg, version: choice.version }, replaced: [group.version] };
-  // The gate's proof of the carrier's own fix doesn't look at its bundle, so an exception for a bundled copy doesn't spoil it.
-  const provesItself = async () => ownSnapshot !== undefined && (await youngFixProblem(
-    change, new Map([[group.version, candidateVersions(context.config, pkg, group.version, choice.version, listed)]]), ownSnapshot, context.catalog, context.config, context.now,
-  )) === undefined;
-  const needsAgeException = choice.excepted !== undefined && !aged && !context.excusesAge(change, choice.snapshot) && !(await provesItself());
   return {
     from: group.version,
     locations,
     carries: carries((name) => [...new Set(choice.bundle.packages.filter((entry) => entry.name === name).map((entry) => entry.version))].sort()),
     unfixable,
-    to: { version: choice.version, line: choice.line, aged, major: line(choice.version) !== line(group.version), blockers: [], ...(needsAgeException ? { needsAgeException: true as const } : {}) },
+    to: { version: choice.version, line: choice.line, aged, major: line(choice.version) !== line(group.version), blockers: [] },
     problem: undefined,
     ...vetoFields(choice),
     ...(choice.excepted === undefined ? {} : { notes: [exceptedNote(group.name, choice.version, choice.excepted)] }),

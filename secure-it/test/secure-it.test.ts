@@ -2861,6 +2861,7 @@ describe("the cooldown hold", () => {
     });
 
     it.each([
+      ["alone", undefined, {}],
       ["with a companion that fixes nothing", { targets: [], locations: ["node_modules/left-pad"] }, {}],
       ["with another excepted fix", { notes: [exceptedNote("left-pad", "1.0.1", ["GHSA-new"])] }, {}],
       ["when it moves for what it bundles", undefined, { carries: [{ name: "postcss", from: ["8.5.28"], to: ["8.5.29"], locations: ["node_modules/vite/node_modules/postcss"], advisories: ["GHSA-postcss"] }] }],
@@ -2872,15 +2873,6 @@ describe("the cooldown hold", () => {
       expect(attempts(h)).toEqual([]);
     });
 
-    it.each([
-      ["alone", {}],
-      ["alone, when what it bundles isn't why it moves", { carries: [] }],
-    ])("still takes it early %s", async (_, change) => {
-      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED, ...change }] });
-      const tool = secureIt({ ...h.deps, verify: holdingVerify });
-      await grantWaiting(tool, h);
-      expect(await tool.run(h.context)).toMatchObject({ outcome: "published" });
-    });
   });
 
   it("holds an aged fix with the aged fix it requires when that one requires a young dependency", async () => {
@@ -3253,27 +3245,6 @@ describe("the cooldown hold", () => {
     expect(h.github.prs.size).toBe(0);
     expect(recordOf(issues.issues.get(decision.number)!.body, SEAL)!.attempts).toMatchObject([{ outcome: "deferred" }]);
     expect([...issues.issues.values()].filter((issue) => recordOf(issue.body, SEAL)?.subject.kind === "decision")).toHaveLength(1);
-  });
-
-  it("keeps a label the gate would reject for lack of a release-age exception, and spends it on one attempt once that's there", async () => {
-    const h = harness();
-    let needsAgeException = true;
-    const candidates: SecureItDeps["candidates"] = async (...args) => {
-      const fix = YOUNG_VITE();
-      return { ...await h.deps.candidates(...args), fixes: [{ ...fix, to: { ...fix.to!, ...(needsAgeException ? { needsAgeException: true as const } : {}) } }] };
-    };
-    const tool = secureIt({ ...h.deps, candidates, verify: holdingVerify });
-    await grantWaiting(tool, h);
-    const issues = h.context.issues as FakeIssues;
-    const attempts = () => [...issues.issues.values()].flatMap((issue) => recordOf(issue.body, SEAL)?.attempts ?? []);
-    await tool.run(h.context);
-    expect([attempts(), h.agentCalls, h.github.prs.size]).toEqual([[], [], 0]);
-    expect([...issues.comments.values()].flat().filter((comment) => comment.body.includes("This label can count once that's merged"))).toHaveLength(1);
-    needsAgeException = false;
-    await tool.run(h.context);
-    expect(h.github.prs.size).toBe(1);
-    await tool.run(h.context);
-    expect(attempts()).toHaveLength(1);
   });
 
   it("opens one held PR per young fix that can be separated, so none waits for another", async () => {
@@ -3758,13 +3729,6 @@ describe("the cooldown hold", () => {
     const previous = planOf(tracked.body)!;
     const covered = { ecosystem: "npm" as const, name: "vite", version: "8.3.3" };
     expect(await reviewExecution(client, tracked, previous, previous, [covered])).toEqual({ kind: "proceed" });
-    // Its release-age exception is gone from the base: it waits, and nothing tells the owner it's theirs now.
-    const comments = () => [...(h.context.issues as FakeIssues).comments.values()].flat().length;
-    const before = comments();
-    expect(await reviewExecution(client, tracked, previous, previous, [{ ...covered, needsAgeException: true }])).toEqual({
-      kind: "leave", reason: "on the new base the gate would reject vite@8.3.3 without a `releaseAge` exception",
-    });
-    expect(comments()).toBe(before);
     // The same moves can still bring in a young version the label didn't cover.
     expect(await reviewExecution(client, tracked, previous, previous, [covered, extra])).toEqual({
       kind: "leave", reason: `on the new base it takes young versions its \`take-early\` label didn't cover: ${extra.name}@${extra.version}`,

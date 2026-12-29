@@ -7,6 +7,8 @@ export interface Finding {
   readonly type: "stale" | "wrong" | "missing";
   readonly impact: (typeof IMPACTS)[number];
   readonly location: string;
+  /** Where the page is published, when the export says so. */
+  readonly address?: string;
   readonly claim: string;
   /** The corrected text, or what to confirm first when two documents contradict each other. */
   readonly correction: string;
@@ -76,6 +78,7 @@ function withoutFindings(audit: Audit): string {
 function findingSection(finding: Finding, index: number): string {
   return [
     `## ${index + 1}. ${inline(finding.location)}`,
+    ...(finding.address === undefined ? [] : [`**Page:** ${inline(finding.address)}`]),
     `**${finding.impact}** (${finding.type}, ${Math.round(finding.confidence * 100)}% sure)`,
     `**Now:**\n\n${quoted(finding.claim)}`,
     `**Proposed action:**\n\n${quoted(finding.correction)}`,

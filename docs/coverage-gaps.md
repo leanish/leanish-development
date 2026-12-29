@@ -55,7 +55,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
-- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it: for example, an npm fix chosen through an exception that stops bundling a young dependency and requires a young version of it from the registry. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
+- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
 
 ### secure-it's issues
 

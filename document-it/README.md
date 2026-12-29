@@ -114,7 +114,7 @@ Any script can export the pages: put them in a directory as text files, such as 
 | `source` | Where the pages come from, for the report |
 | `readAt` | When they were read: a date, or a date and time with `Z` or an offset |
 | `commit` | Their Git commit. Optional |
-| `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead where it says which page it's about. Evidence keeps the `file` |
+| `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows beside a finding whose location starts with that `file` |
 | `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
 
 An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts, and so does an export that's replaced while its pages are being read. A file that isn't listed goes to "Not checked", except the `.DS_Store` files that macOS leaves, which exporting again deletes.

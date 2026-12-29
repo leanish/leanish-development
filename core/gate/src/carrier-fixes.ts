@@ -28,7 +28,8 @@
  *
  * When no version fixes and the caller passes the repository's exceptions, the
  * search runs once more without counting the advisories they cover, on the
- * carrier or in its bundle, against a version. The targets still have to go.
+ * carrier or in its bundle, against a version. The targets still have to go, and
+ * the version has to be old enough. Malware never leaves that way.
  *
  * Bundles are read lazily, in that order, and only as far as the decision
  * needs: every version before the first fix, then only aged versions in its
@@ -48,7 +49,7 @@ import type { NpmRegistry } from "./npm-registry.ts";
 import type { PackageName, PackageVersion } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { versionScheme } from "./versions.ts";
-import { baselineEvidence, broughtGroups, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
+import { baselineEvidence, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
 
 /** Bundles read before each new advisory snapshot. */
 const BATCH = 4;
@@ -112,11 +113,9 @@ export type CarrierChoice =
 export async function chooseCarrier(search: CarrierSearch, services: CarrierServices): Promise<CarrierChoice> {
   const state = new SearchState(search, services);
   const clean = await settled(search, services, state);
-  if (clean.kind !== "none" || search.exceptions === undefined) return clean;
+  if (clean.kind !== "none" || search.exceptions === undefined || search.malicious) return clean;
   state.useExceptions();
-  const excepted = await settled(search, services, state);
-  // Still none: the refusal says what the rule found on its own.
-  return excepted.kind === "none" ? clean : excepted;
+  return settled(search, services, state);
 }
 
 async function settled(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
@@ -131,6 +130,7 @@ async function settled(search: CarrierSearch, services: CarrierServices, state: 
 async function fixTargets(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
   const line = (version: string) => compatibleLine(services.config, carrierName(search), version);
   let first: string | undefined;
+  const waiting: string[] = [];
   for (let at = 0; at < search.versions.length; at++) {
     const version = search.versions[at]!;
     if (first !== undefined && line(version) !== line(first)) break;
@@ -145,6 +145,14 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
     const verdict = await state.fixes(version, ahead);
     if (verdict.kind === "incomplete") return verdict;
     if (!verdict.fixes) continue;
+    if (state.usesExceptions && !search.trustedPackage) {
+      // Without them no version fixes, so this one needs them: it has to be old enough, in whatever line that is.
+      const age = await ageOf(search, services, version);
+      if (age === undefined) return incomplete(`the publish time of ${search.carrier}@${version} is unknown`);
+      if (age >= services.config.releaseAgeDays) return state.chosen(version, line(version), true);
+      waiting.push(version);
+      continue;
+    }
     if (first === undefined) {
       first = version;
       if (search.trustedPackage) return state.chosen(version, line(version), false);
@@ -158,7 +166,8 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
   if (first !== undefined) return state.chosen(first, line(first), false);
   const own = search.own.join(", ");
   const wanted = search.carried.length === 0 ? `fixes ${own} without adding an advisory` : `ships a bundle without ${describe(search.carried)}${own === "" ? "" : ` and fixes ${own}`}`;
-  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}`, vetoed: state.vetoes() };
+  const waits = waiting.length === 0 ? "" : `; exceptions cover what ${waiting.join(", ")} brings, but that isn't enough before it's ${services.config.releaseAgeDays} days old`;
+  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}${waits}`, vetoed: state.vetoes() };
 }
 
 async function leaveMalware(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {
@@ -196,6 +205,10 @@ class SearchState {
   /** From here on, what the search's exceptions cover doesn't count against a version. */
   useExceptions(): void {
     this.#exceptions = this.#search.exceptions;
+  }
+
+  get usesExceptions(): boolean {
+    return this.#exceptions !== undefined;
   }
 
   /** Whether `version` fixes; `ahead` (starting with it) are read together when it isn't read yet. */
@@ -309,7 +322,7 @@ function unreviewedOf(search: CarrierSearch, version: string, bundle: CompleteBu
   return { own, pairs };
 }
 
-/** What exceptions cover on a carrier version, and the findings among it that the move brings. */
+/** What exceptions cover on a carrier version, and the findings themselves. */
 interface Excepted extends Ignored {
   readonly findings: ReadonlyArray<Finding>;
 }
@@ -332,15 +345,7 @@ function exceptedOf(search: CarrierSearch, version: string, bundle: CompleteBund
   const inBundle = findingsOf([...bundled.values()], snapshot);
   const uncovered = new Set(inBundle.filter((finding) => !excuses(finding, snapshot)).map(pairOf));
   const covered = inBundle.filter((finding) => !carried.has(pairOf(finding)) && !uncovered.has(pairOf(finding)));
-  const ownGroups = new Set(own.map((finding) => finding.advisory));
-  const ownBrought = new Set(broughtGroups(snapshot, { ...carrierName(search), version }, search.from, ownGroups));
-  const before = bundlePairs(search.fromBundle, snapshot).pairs;
-  const after = bundlePairs(bundle, snapshot).pairs;
-  const brought = [
-    ...own.filter((finding) => ownBrought.has(finding.advisory)),
-    ...covered.filter((finding) => !inherits(before, pairOf(finding), after.get(pairOf(finding)) === true)),
-  ];
-  return { own: ownGroups, pairs: new Set(covered.map(pairOf)), findings: brought };
+  return { own: new Set(own.map((finding) => finding.advisory)), pairs: new Set(covered.map(pairOf)), findings: [...own, ...covered] };
 }
 
 /**
