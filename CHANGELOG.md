@@ -13,7 +13,7 @@
   finds without them, and they don't help it leave malware. The version also has to be past the release-age wait, unless
   its package is trusted: a newer one [waits](core/gate/reference.md#--rule-security), and `take-early` doesn't apply to
   it. Until then, the fix can be a partial one that needs no exception. If the exception has expired by the time you
-  merge that PR, run its checks again first: a review goes by the result they already gave.
+  merge that PR, run the whole workflow again first: a review goes by the result they already gave.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
@@ -82,8 +82,9 @@
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
-- When a request for a publish date that secure-it needs to choose a fix fails, that package waits and the run reports the error. It used to stop
-  the whole run, issues included. If the package is malware, the other fixes wait with it, as always when it can't move.
+- When a request for a publish date that secure-it needs to choose a fix fails, that package waits and the run reports the error
+  in its result's `errors`, like other failed checks, so the command can exit 0. It used to stop the whole run, issues
+  included. If the package is malware, the other fixes wait with it, as always when it can't move.
 - When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
   or a signature. The message still names the package and its place in the lockfile, where the URL is.
 - The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
