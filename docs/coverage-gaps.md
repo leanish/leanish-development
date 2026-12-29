@@ -29,6 +29,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Some addresses give the wrong GitHub repository:** a host that only ends in `github.com`, or an address with a port. It only adds or misses that repository's own advisories.
 - **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, it asks only in lower case.
 - **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and can't bring malware. If every such version adds an advisory, secure-it can take one whose added advisories are all covered by valid exceptions for that exact version and its paths. A person merges the PR.
+- **A malware tag from the package's repository counts as reviewed** when a reviewed source has the same advisory as a vulnerability. It fails the default branch and every PR, with no exception possible, until the package moves or the tag goes.
 - **There is no limit per run on the requests for advisory evidence,** so many waiting versions can use much of GitHub's quota.
 
 ### GitHub Actions

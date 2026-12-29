@@ -15,7 +15,7 @@ import type { ExcusesAge } from "./release-age.ts";
 import type { Finding } from "./findings.ts";
 import { type NpmLockfile, npmLocation } from "./inventory.ts";
 import { type BundleReader, bundleMismatches } from "./npm-bundles.ts";
-import { changedPackages, type LockedPackage, replacedArtifacts } from "./npm-lock.ts";
+import type { LockedPackage } from "./npm-lock.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import { type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
@@ -62,20 +62,6 @@ export function carrierOf(lockfile: NpmLockfile, path: string): LockedPackage {
     if (!parent.bundled) return parent;
     current = parent.path;
   }
-}
-
-/**
- * The locations in `head` whose code can differ from base's even at the same name and version: another archive, or one
- * bundled in a package whose own archive is another. A bundled copy's entry says nothing about its bytes.
- */
-export function replacedLocations(base: ReadonlyArray<NpmLockfile>, head: ReadonlyArray<NpmLockfile>): Set<string> {
-  return new Set(head.flatMap((lockfile) => {
-    const before = base.find((candidate) => candidate.path === lockfile.path)?.packages ?? [];
-    const changed = new Set([...changedPackages(before, lockfile.packages), ...replacedArtifacts(before, lockfile.packages)].map((copy) => copy.path));
-    return lockfile.packages
-      .filter((copy) => changed.has(copy.path) || (copy.bundled && changed.has(carrierOf(lockfile, copy.path).path)))
-      .map((copy) => npmLocation(lockfile.path, copy.path));
-  }));
 }
 
 /**

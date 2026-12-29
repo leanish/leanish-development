@@ -32,12 +32,6 @@ export interface Finding {
   readonly reviewed: boolean;
   /** Only the project's repository reports it, and every reviewed source answered; false too when one couldn't. */
   readonly repositoryOnly: boolean;
-  /**
-   * Malware by the project's repository alone: every reviewed source answered, and none calls it that. Only in npm,
-   * whose lockfile says when the code can be another. Gradle's inventory doesn't say which repository a file came from,
-   * and a workflow can start to run an action that was already there.
-   */
-  readonly repositoryMalware: boolean;
   readonly summary: string | undefined;
   readonly severity: string | undefined;
   readonly locations: ReadonlyArray<string>;
@@ -75,13 +69,12 @@ export function inherits(baseline: Evidence, key: string, reviewed: boolean): bo
 export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot): Finding[] {
   const findings: Finding[] = [];
   for (const pkg of packages) {
-    const byGroup = new Map<string, { ids: Set<string>; malicious: boolean; reviewedMalware: boolean; reviewed: boolean; unchecked: boolean; summary?: string; severity?: string }>();
+    const byGroup = new Map<string, { ids: Set<string>; malicious: boolean; reviewed: boolean; unchecked: boolean; summary?: string; severity?: string }>();
     for (const advisory of snapshot.advisories(pkg)) {
       const group = snapshot.group(advisory.id);
-      const entry = byGroup.get(group) ?? { ids: new Set<string>(), malicious: false, reviewedMalware: false, reviewed: false, unchecked: false };
+      const entry = byGroup.get(group) ?? { ids: new Set<string>(), malicious: false, reviewed: false, unchecked: false };
       for (const id of advisory.ids) entry.ids.add(id);
       entry.malicious ||= advisory.malicious;
-      entry.reviewedMalware ||= advisory.malicious && advisory.source !== "repository" && advisory.repositoryMalware !== true;
       entry.reviewed ||= advisory.source !== "repository";
       entry.unchecked ||= advisory.reviewGap !== undefined;
       entry.summary ??= advisory.summary;
@@ -98,7 +91,6 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         malicious: entry.malicious,
         reviewed: entry.reviewed,
         repositoryOnly: !entry.reviewed && !entry.unchecked,
-        repositoryMalware: pkg.ecosystem === "npm" && entry.malicious && !entry.reviewedMalware && !entry.unchecked,
         summary: entry.summary,
         severity: entry.severity,
         locations: pkg.locations,
@@ -115,14 +107,11 @@ export interface Comparison {
   readonly inherited: ReadonlyArray<Finding>;
   /** The `inherited` findings on a version base has at every location they're at: what the change left as it was. */
   readonly unchanged: ReadonlySet<Finding>;
-  /** Those with a copy whose code can be another, though its version is the same (`replacedLocations`). */
-  readonly replaced: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
 }
 
-/** `replaced`: the npm locations in head whose archive isn't base's (`replacedLocations`). */
-export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArray<Finding>, replaced: ReadonlySet<string>): Comparison {
+export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArray<Finding>): Comparison {
   // Every base finding with a key counts together: one reviewed among them is enough, in any order.
   const baseline = evidenceOf(base.map((finding) => [findingKey(finding), finding.reviewed]));
   const headKeys = new Set(head.map(findingKey));
@@ -135,7 +124,6 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
     added: head.filter((finding) => !inherited(finding)),
     inherited: kept,
     unchanged: new Set(kept.filter((finding) => finding.locations.every((location) => onBase.get(versioned(finding))?.has(location) === true))),
-    replaced: new Set(kept.filter((finding) => finding.ecosystem === "npm" && finding.locations.some((location) => replaced.has(location)))),
     fixed: base.filter((finding) => !headKeys.has(findingKey(finding))),
   };
 }

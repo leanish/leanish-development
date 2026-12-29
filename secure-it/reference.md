@@ -53,7 +53,7 @@ A PR may carry out only part of its decision, when verification refused a packag
 When a person closes an issue, its findings are dismissed and the run never reopens it. A new issue opens only when:
 
 - a dismissed finding comes back after a complete assessment recorded it gone;
-- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes them all.
+- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes the ones its plan names, dismissed ones included.
 
 **Only a person's closing dismisses.** If a bot closed it, or a PR or commit that referenced it (`Fixes #12`), nobody decided anything: a finding still there opens a new issue, without the old one's grant or attempts. To dismiss after such a closing, reopen the issue and close it by hand, or close by hand the new one that replaced it. Automation with a person's token closes as that person, so it does dismiss ([limits](../docs/coverage-gaps.md#limits)).
 

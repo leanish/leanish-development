@@ -23,10 +23,6 @@
 
 ### Changed
 
-- In npm, the gate no longer blocks code that didn't change when reviewed sources report a vulnerability and
-  only the package's own repository calls it malware. It counts as that vulnerability: a PR that leaves it as it was only
-  gets a warning, and the default branch's scan fails unless an exception covers it. A PR that adds such a version, moves to it, or changes the package that ships it bundled still fails, and so
-  does malware that a reviewed source reports. For Gradle and GitHub Actions nothing changes: it always fails.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm
@@ -88,7 +84,7 @@
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
-- When secure-it can't read a publish date it needs to choose a fix, that package waits and the run reports the error. It used to stop
+- When a request for a publish date that secure-it needs to choose a fix fails, that package waits and the run reports the error. It used to stop
   the whole run, issues included. If the package is malware, the other fixes wait with it, as always when it can't move.
 - The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
   how the summary looked, or hide part of it. One that starts like a list item can still show as a list.
