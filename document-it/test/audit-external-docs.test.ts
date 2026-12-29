@@ -66,10 +66,26 @@ it("doesn't take a page for another whose name it starts with", async () => {
   expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
-it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt:12", "guide.txt:12:3, the port", "guide.txt:12-15: the port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
+it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: [entry] });
   expect(result.audited).toEqual([entry.replace("guide.txt", "https://widget.example/guide")]);
+  expect(result.notChecked).toEqual([]);
+});
+
+it.each([
+  ["guide.txt:12", "https://widget.example/guide (line 12 of the export)"],
+  ["guide.txt:12:3, the port", "https://widget.example/guide (line 12:3 of the export), the port"],
+  ["`guide.txt:12-15`: the port", "`https://widget.example/guide (line 12-15 of the export)`: the port"],
+  ["setup.txt#port, except News", "https://widget.example/?lang=en#install (#port), except News"],
+  ["setup.txt:3", "https://widget.example/?lang=en#install (line 3 of the export)"],
+])("keeps the page's address whole in %s", async (written, shown) => {
+  const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }, { file: "setup.txt", address: "https://widget.example/?lang=en#install" }];
+  const finding = { type: "wrong", impact: "breaks", location: written, claim: "c", correction: "d", evidence: written, confidence: 1 };
+  const other = written.includes("guide.txt") ? "setup.txt" : "guide.txt";
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x", "setup.txt": "x" }), pages }, { audited: [written, other], findings: [finding] });
+  expect(result.audited[0]).toBe(shown);
+  expect(result.findings).toMatchObject([{ location: shown, evidence: shown }]);
   expect(result.notChecked).toEqual([]);
 });
 

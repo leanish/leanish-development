@@ -155,7 +155,14 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
   const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
-  const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
+  const located = (text: string): string => text.replace(page, (written: string, path: string, heading?: string, line?: string) => {
+    const address = addresses.get(path);
+    if (address === undefined) return written;
+    // Appended, a line or a second heading would make another address.
+    if (line !== undefined) return `${address} (line ${line} of the export)`;
+    if (heading === undefined) return address;
+    return address.includes("#") ? `${address} (${heading})` : `${address}${heading}`;
+  });
   // One that names no page as its own stays as written: with an address, it would read as that page's.
   const pageOf = entryPage(pages.map(({ file }) => file));
   const entry = (text: string): string => (pageOf(text) === undefined ? text : located(text));
@@ -172,15 +179,16 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
 /**
  * Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a
  * project's file or `Setup.md—old.md`. So only `#`, or a line number, punctuation and then a space or the end, can follow it.
+ * Its groups are the path, the heading (`#port`) and the line (`12`).
  */
 function pagePattern(pages: ReadonlyArray<string>): string {
   const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  return `(?<![\\w./-])(?:${paths.join("|")})(?=#|(?::\\d+(?:[:-]\\d+)*)?["'\`*)>\\],;:.!?…]*(?:$|\\s))`;
+  return `(?<![\\w./-])(${paths.join("|")})(?:(#[^\\s"'\`*)>\\],;:.!?…]*)|(?::(\\d+(?:[:-]\\d+)*))?(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
 }
 
 /** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
 function entryPage(pages: ReadonlyArray<string>): (entry: string) => string | undefined {
-  const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?(${pagePattern(pages)})`);
+  const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?${pagePattern(pages)}`);
   return (entry) => start.exec(entry)?.[1];
 }
 
