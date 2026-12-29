@@ -348,7 +348,9 @@ describe("securityCandidates", () => {
       expect(found.fixes[0]).not.toHaveProperty("notes");
       // An exception that changes nothing about what can be taken changes no choice either.
       const inherited = { ...partial, "lib@1.0.0": ["GHSA-a", "GHSA-b", "GHSA-new"], "lib@1.0.1": ["GHSA-b", "GHSA-new"], "lib@1.0.3": ["GHSA-a", "GHSA-b"] };
-      expect((await securityCandidates(await excepting(exception), environment(inherited, versions))).fixes[0]).not.toHaveProperty("notes");
+      const unchanged = (await securityCandidates(await excepting(exception), environment(inherited, versions))).fixes[0];
+      expect(unchanged?.to).toBeUndefined();
+      expect(unchanged).not.toHaveProperty("notes");
     });
 
     it("isn't used to leave malware", async () => {
