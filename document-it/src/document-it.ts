@@ -156,29 +156,34 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   // Also those without an address: one path can start with another.
   const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
   const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
+  // One that names no page as its own stays as written: with an address, it would read as that page's.
+  const pageOf = entryPage(pages.map(({ file }) => file));
+  const entry = (text: string): string => (pageOf(text) === undefined ? text : located(text));
   return {
     ...audit,
     summary: located(audit.summary),
-    audited: audit.audited.map(located),
-    notChecked: audit.notChecked.map(located),
-    leftOut: audit.leftOut.map(located),
+    audited: audit.audited.map(entry),
+    notChecked: audit.notChecked.map(entry),
+    leftOut: audit.leftOut.map(entry),
     findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location), evidence: located(finding.evidence) })),
   };
 }
 
-/** Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a project's file. */
+/** Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a project's file or `Setup.md@old`. */
 function pagePattern(pages: ReadonlyArray<string>): string {
   const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  return `(?<![\\w./-])(?:${paths.join("|")})(?![\\w/+-]|\\.\\w)`;
+  return `(?<![\\w./-])(?:${paths.join("|")})(?=$|[\\s,:;#!?"'\`*)>\\]|…–—]|\\.(?:$|[\\s"'\`*)>\\]]))`;
 }
 
-/**
- * The pages without an entry of their own. An entry starts with its page's path, maybe quoted. The paths match as in
- * `withAddresses`: otherwise the report could give one page as audited and as not checked.
- */
+/** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
+function entryPage(pages: ReadonlyArray<string>): (entry: string) => string | undefined {
+  const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?(${pagePattern(pages)})`);
+  return (entry) => start.exec(entry)?.[1];
+}
+
+/** The pages without an entry of their own. */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
-  const start = new RegExp(`^[\\s"'\`*(<[]*?(${pagePattern(pages)})`);
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => start.exec(entry)?.[1]));
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map(entryPage(pages)));
   return pages.filter((page) => !mentioned.has(page));
 }
 

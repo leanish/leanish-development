@@ -19,6 +19,8 @@ export interface Located extends PackageVersion {
   readonly locations: ReadonlyArray<string>;
   /** For an action, the files that run it: those of `locations` where it isn't just written, and those that run them. */
   readonly runBy?: ReadonlyArray<string>;
+  /** For an action that a local one uses, what may run it through a call that isn't found (`possibleCallers`). */
+  readonly mayBeRunBy?: ReadonlyArray<string>;
 }
 
 export interface Finding {
@@ -41,6 +43,7 @@ export interface Finding {
   readonly locations: ReadonlyArray<string>;
   /** As in `Located`: they only decide whether it's `unchanged`, since an exception names locations. */
   readonly runBy?: ReadonlyArray<string>;
+  readonly mayBeRunBy?: ReadonlyArray<string>;
 }
 
 /** `npm|lib|GHSA-…`: what makes two findings the same finding. */
@@ -103,6 +106,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         severity: entry.severity,
         locations: pkg.locations,
         ...(pkg.runBy === undefined ? {} : { runBy: pkg.runBy }),
+        ...(pkg.mayBeRunBy === undefined ? {} : { mayBeRunBy: pkg.mayBeRunBy }),
       });
     }
   }
@@ -114,7 +118,7 @@ export interface Comparison {
   readonly added: ReadonlyArray<Finding>;
   /** In head, inherited from base's findings with its key (`inherits`): warnings. */
   readonly inherited: ReadonlyArray<Finding>;
-  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them: what the change left as it was. */
+  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them (for a reviewed one, also by what may run them): what the change left as it was. */
   readonly unchanged: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
@@ -126,14 +130,16 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
   const headKeys = new Set(head.map(findingKey));
   const inherited = (finding: Finding) => inherits(baseline, findingKey(finding), finding.reviewed);
   const versioned = (finding: Finding) => `${findingKey(finding)}|${finding.version}`;
-  const onBase = new Map<string, { locations: Set<string>; runBy: Set<string> }>();
+  const onBase = new Map<string, { locations: Set<string>; runBy: Set<string>; mayBeRunBy: Set<string> }>();
   for (const finding of base) {
     const before = onBase.get(versioned(finding));
-    onBase.set(versioned(finding), { locations: new Set([...before?.locations ?? [], ...finding.locations]), runBy: new Set([...before?.runBy ?? [], ...finding.runBy ?? []]) });
+    onBase.set(versioned(finding), { locations: new Set([...before?.locations ?? [], ...finding.locations]), runBy: new Set([...before?.runBy ?? [], ...finding.runBy ?? []]), mayBeRunBy: new Set([...before?.mayBeRunBy ?? [], ...finding.mayBeRunBy ?? []]) });
   }
   const asBefore = (finding: Finding): boolean => {
     const before = onBase.get(versioned(finding));
-    return before !== undefined && finding.locations.every((location) => before.locations.has(location)) && (finding.runBy ?? []).every((file) => before.runBy.has(file));
+    if (before === undefined || !finding.locations.every((location) => before.locations.has(location)) || !(finding.runBy ?? []).every((file) => before.runBy.has(file))) return false;
+    // Without a reviewed source, a call that may have nothing to do with the action can't fail on its repository's word alone.
+    return !finding.reviewed || (finding.mayBeRunBy ?? []).every((file) => before.runBy.has(file) || before.mayBeRunBy.has(file));
   };
   const kept = head.filter(inherited);
   return {

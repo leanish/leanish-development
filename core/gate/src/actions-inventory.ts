@@ -41,11 +41,14 @@ export interface ActionsInventory {
   readonly docker: ReadonlyArray<string>;
   /** Every workflow and action file read, even one without any `uses:`. */
   readonly files: ReadonlyArray<string>;
-  /**
-   * For each file that others run as a local action or reusable workflow, those others, also through one another. A
-   * local action that isn't found counts as running every one (`<value> (<file>)` stands for that use).
-   */
+  /** For each file that others run as a local action or reusable workflow, those others, also through one another. */
   readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * What may run any of the action files: each use of a local action that isn't found, as `<value> (<file>)`, and the
+   * files that run it. The runner may find one of those read here: a disk that ignores case, `\` on Windows, a link,
+   * or a second checkout in a folder.
+   */
+  readonly possibleCallers?: ReadonlySet<string>;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
 }
@@ -77,8 +80,9 @@ const MAX_NODES = 100_000;
 /**
  * The `uses:` of one workflow or action file, one per occurrence: YAML aliases are followed wherever they appear
  * (a step and its alias are two uses), keeping the anchor's comment. `called` are the `local` ones that GitHub runs.
+ * `runs`: it has the section every action needs. A symbolic link in a commit doesn't: its text is the path it leads to.
  */
-export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; called: ReadonlySet<string>; docker: string[] } {
+export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; called: ReadonlySet<string>; docker: string[]; runs: boolean } {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) throw new Error(`${file} isn't valid YAML: ${doc.errors[0]!.message}`);
   const uses: ActionUse[] = [];
@@ -134,13 +138,14 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
     }
   };
   walk(doc.contents);
-  return { uses, local, called, docker };
+  const root = resolve(doc.contents);
+  return { uses, local, called, docker, runs: isMap(root) && root.items.some(({ key, value }) => textOf(key) === "runs" && isMap(resolve(value))) };
 }
 
 /** Where a node is among those GitHub runs a `uses:` from: `jobs.<id>`, its `steps[]` and an action's `runs.steps[]`. */
 type Spot = "file" | "jobs" | "job" | "runs" | "steps" | "step" | "data";
 
-function isActionFile(file: string): boolean {
+export function isActionFile(file: string): boolean {
   return /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
 }
 
@@ -174,21 +179,24 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const files: string[] = [];
   const gaps: string[] = [];
   const direct = new Map<string, Set<string>>();
-  const addCaller = (file: string, caller: string) => direct.set(file, (direct.get(file) ?? new Set()).add(caller));
-  const notFound = new Set<string>();
+  const notFound = new Map<string, string>();
+  const withoutRuns = new Set<string>();
   while (queue.length > 0) {
     const { files: candidates, missing, caller, action } = queue.shift()!;
     let found = false;
+    let ran: string | undefined;
     for (const file of candidates) {
       const text = seen.has(file) ? undefined : await tree.read(file);
       if (text === undefined && !seen.has(file)) continue;
       // GitHub runs only the first: with both, `action.yaml` is just read.
-      if (caller !== undefined && !found) addCaller(file, caller);
+      if (caller !== undefined && !found) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
+      ran ??= file;
       found = true;
       if (text === undefined) continue;
       seen.add(file);
       files.push(file);
       const parsed = parseUses(text, file);
+      if (!parsed.runs) withoutRuns.add(file);
       uses.push(...parsed.uses);
       docker.push(...parsed.docker);
       for (const local of parsed.local) {
@@ -205,16 +213,12 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
-    if (!found && caller !== undefined && action !== undefined) {
-      const use = `${action} (${caller})`;
-      notFound.add(use);
-      addCaller(use, caller);
-    }
+    if (caller !== undefined && action !== undefined && (ran === undefined || withoutRuns.has(ran))) notFound.set(`${action} (${caller})`, caller);
   }
-  // The runner may still find it, as one of those read here: a disk that ignores case, `\` on Windows, a link, or a
-  // second checkout in a folder.
-  for (const file of files) if (isActionFile(file)) for (const use of notFound) addCaller(file, use);
-  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])) };
+  const callers = new Map([...direct.keys()].map((file) => [file, reaching(file, direct)]));
+  const possibleCallers = new Set([...notFound].flatMap(([use, caller]) => [use, caller]));
+  for (const caller of new Set(notFound.values())) for (const file of callers.get(caller) ?? []) possibleCallers.add(file);
+  return { uses, docker, files, gaps, callers, possibleCallers };
 }
 
 /** Every file that runs `file`, directly or through others. */

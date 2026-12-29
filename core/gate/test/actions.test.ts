@@ -489,13 +489,13 @@ describe("an action that only its repository calls malware, inside a local actio
   const INNER = { ".github/actions/inner/action.yml": composite(CHECKOUT) };
   const OUTER = { ".github/actions/outer/action.yml": composite("./.github/actions/inner") };
   const PLAIN = { ".github/workflows/ci.yml": workflow() };
-  const advisory = { summary: undefined, severity: undefined, ids: ["CVE-1"] };
+  const advisory = (id: string) => ({ id, ids: [id, "CVE-1"], summary: undefined, severity: undefined });
 
   async function failures(base: Record<string, string>, head: Record<string, string>, reviewed: boolean) {
     const actions = github();
     const [before, after] = await Promise.all([readActionsInventory(tree(base)), readActionsInventory(tree(head))]);
     const resolutions = await resolveUses([before, after], actions);
-    const found = [{ ...advisory, id: "GHSA-m", source: "repository" as const, malicious: true }, ...(reviewed ? [{ ...advisory, id: "GHSA-v", source: "github" as const, malicious: false }] : [])];
+    const found = [{ ...advisory("GHSA-m"), source: "repository" as const, malicious: true }, ...(reviewed ? [{ ...advisory("GHSA-v"), source: "github" as const, malicious: false }] : [])];
     const snapshot = new Snapshot(new Map([["GitHub Actions|actions/checkout|v7.0.1", found]]), [], new Date("2026-12-29"));
     const findings = (inventory: ActionsInventory) => findingsOf(actionsLocated(inventory, resolutions), snapshot);
     return comparisonVerdict(compareFindings(findings(before), findings(after)), NO_EXCEPTIONS, snapshot, "2026-12-29").failures;
@@ -511,11 +511,6 @@ describe("an action that only its repository calls malware, inside a local actio
       { how: "gets it from an action that becomes composite", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "gets it from an action that says it is composite through an alias", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yml": `name: &kind composite\n${composite(CHECKOUT).replace("composite", "*kind")}`, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "only wrote the action before using it", base: { ".github/workflows/ci.yml": written(CHECKOUT) }, head: { ".github/workflows/ci.yml": workflow(CHECKOUT) } },
-      ...["./.github/actions/Inner", "./.github\\actions\\inner", "./checkout/.github/actions/inner"].map((path) => (
-        { how: `calls it as ${path}, which only the runner may find`, base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow(path) } }
-      )),
-      { how: "calls another that calls one that isn't found", base: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ...PLAIN }, head: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
-      { how: "calls it with another case, having called one that isn't found", base: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup", "./.github/actions/Inner") } },
       { how: "names the action itself, having called it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner", CHECKOUT) } },
       { how: "gets a local action for it, having named it", base: { ".github/workflows/ci.yml": workflow(CHECKOUT) }, head: { ...INNER, ".github/workflows/ci.yml": workflow(CHECKOUT, "./.github/actions/inner") } },
     ])("fails when a workflow $how", async ({ base, head }) => {
@@ -531,6 +526,31 @@ describe("an action that only its repository calls malware, inside a local actio
       const base = { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") };
       expect(await failures(base, { ...base, ...head }, reviewed)).toEqual([]);
     });
+  });
+
+  // In a commit, a link's text is the path it leads to.
+  const LINK = { "tools/linked/action.yml": "../../.github/actions/inner/action.yml" };
+  describe.each<{ how: string; base: Record<string, string>; head: Record<string, string> }>([
+    ...["./.github/actions/Inner", "./.github\\actions\\inner", "./checkout/.github/actions/inner", "./tools/linked"].map((path) => (
+      { how: `calls ${path}, which only the runner may find`, base: { ...INNER, ...LINK, ...PLAIN }, head: { ...INNER, ...LINK, ".github/workflows/ci.yml": workflow(path) } }
+    )),
+    { how: "calls another that calls one that isn't found", base: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ...PLAIN }, head: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
+    { how: "calls one that isn't found, having called another", base: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup", "./.github/actions/Inner") } },
+  ])("when a workflow $how", ({ base, head }) => {
+    it("fails with a reviewed vulnerability", async () => {
+      expect(await failures(base, head, true)).toEqual([expect.stringContaining("known-malicious")]);
+    });
+    it("only warns on the repository's word alone", async () => {
+      expect(await failures(base, head, false)).toEqual([]);
+    });
+  });
+
+  it("reads many local actions that call one that isn't found in linear time", async () => {
+    const many = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`.github/actions/a${i}/action.yml`, composite("./checkout/action")]));
+    const started = performance.now();
+    expect((await readActionsInventory(tree(many))).possibleCallers?.size).toBe(2_000);
+    // Joining each call to each action took about 14 seconds.
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 
   it("only warns when a workflow keeps calling a local action that isn't found", async () => {
