@@ -15,11 +15,6 @@
 
 ### Changed
 
-- Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
-  add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
-  individually fixable advisories. The exception is an npm
-  package moved for what it bundles: it still has to fix everything it's moved for,
-  whether the malware is in it or in its bundle.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;

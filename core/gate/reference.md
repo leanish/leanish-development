@@ -350,7 +350,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 **GitHub settings**
 
-- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the job names `supply-chain` and `cooldown`, or ones ending in ` / supply-chain` and ` / cooldown`, and the steps `Evaluate the cooldown` and `Hold the young versions`: with any others, secure-it and bump-it take a held PR for a broken one, and end up closing it. Required checks on private repositories need a paid plan.
+- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the job names `supply-chain` and `cooldown`, or ones ending in ` / supply-chain` and ` / cooldown`, and the steps `Evaluate the cooldown` and `Hold the young versions`: with any others, secure-it and bump-it take a held PR for a broken one, and close it if it's one they try to adapt. Required checks on private repositories need a paid plan.
 - Actions enabled, allowing `actions/checkout`, `setup-node`, `setup-java`, `upload-artifact` and `download-artifact`.
 - The dependency graph and Dependabot **alerts** on. Dependabot's version and security updates off: secure-it and bump-it open those PRs, under this gate's rules.
 
@@ -372,11 +372,11 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 | Situation | Choice |
 | --- | --- |
 | A vulnerability | [The young-fix rule](#a-young-security-fix-any-ecosystem), over every version above the current one. It has to fix every reviewed advisory that some version fixes. One outside its line is flagged `major`, for the agent to adapt the code. Trusted packages skip the wait |
-| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line. The ones that also fix the most of its reviewed advisories go first |
+| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line. It also has to fix every reviewed advisory that some version fixes |
 | A bundled copy | A move of its carrier, by [the carrier rule](#a-young-carrier-with-a-bundled-fix-npm). `carries` lists each bundled package, its versions before and after, and its advisories |
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
-- **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move. When leaving malware, `unfixable` lists what the chosen version leaves, even if another one fixes it.
+- **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
 - **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
 - **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails. So does a security fix that a failed check left undecided, such as a publisher identity that couldn't be read: it has `undecided` and its `problem`, and the other fixes are still there.
