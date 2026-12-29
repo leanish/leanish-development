@@ -30,6 +30,14 @@ describe("gatherWiki", () => {
     expect(readFileSync(join(directory, "Home.md"), "utf8")).toBe("It retries 5 times.");
   });
 
+  it("exports the wiki when the environment names another repository", async () => {
+    const url = wikiWith({ "Home.md": "x" });
+    const other = tempDir();
+    for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"]) vi.stubEnv(name, other);
+    expect((await exported(url)).record.pages).toEqual([{ file: "Home.md" }]);
+    expect(filesIn(other)).toEqual([]);
+  });
+
   it("exports nothing that isn't plain text to read, and says so", async () => {
     const url = wikiWith(
       {

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { spawnCapture } from "@leanish/agent-runtime/skill/spawn-capture";
 
+import { noOtherRepository } from "./git-environment.ts";
 import type { Gather } from "./write-export.ts";
 
 const run = promisify(execFile);
@@ -19,13 +20,14 @@ export const gatherWiki: Gather = async (source, pages, scratch) => {
   if (!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/wiki$/.test(source)) throw new Error(`the wiki's address must be like https://github.com/owner/repo/wiki; got '${withoutCredentials(source)}'`);
   // Bare, and its pages read from the objects: with nothing checked out, the wiki can't bring links, filters or submodules.
   const clone = join(scratch, "clone.git");
+  const unset = await noOtherRepository();
   await spawnCapture({
     bin: "git",
     // A hook set for every repository would run here too.
     args: ["-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--bare", "--depth", "1", "--template=", "--", source.replace(/\/wiki$/, ".wiki.git"), clone],
     cwd: scratch,
     // The user's own Git setup, but nothing that waits for an answer.
-    env: { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never", GCM_INTERACTIVE: "never" },
+    env: { ...unset, GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "", SSH_ASKPASS_REQUIRE: "never", GCM_INTERACTIVE: "never" },
     timeoutMs: CLONE_TIMEOUT_MS,
     captureCapBytes: 64 * 1024,
     label: "cloning the wiki",
@@ -34,7 +36,8 @@ export const gatherWiki: Gather = async (source, pages, scratch) => {
     throw new Error(withoutCredentials(`can't read ${source}; does the wiki exist, with a page, and can you clone it? ${err.message}`));
   });
 
-  const git = (...args: string[]) => run("git", ["-C", clone, ...args], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }).then(({ stdout }) => stdout);
+  const env = { ...process.env, ...unset };
+  const git = (...args: string[]) => run("git", ["-C", clone, ...args], { env, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }).then(({ stdout }) => stdout);
   const commit = await git("rev-parse", "--verify", "HEAD").then((sha) => String(sha).trim(), () => "");
   if (commit === "") throw new Error(`${source} has no pages`);
   for (const entry of String(await git("ls-tree", "-r", "-z", "-l", "HEAD")).split("\0")) {

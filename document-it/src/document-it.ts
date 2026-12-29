@@ -21,6 +21,7 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
 import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
+import { noOtherRepository } from "./git-environment.ts";
 import type { Page } from "./pages.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
@@ -210,7 +211,8 @@ function write(stream: NodeJS.WritableStream, text: string): Promise<void> {
 }
 
 async function checkoutAt(directory: string): Promise<WorkingCopy> {
-  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "HEAD", "--abbrev-ref", "HEAD"]);
+  const env = { ...process.env, ...await noOtherRepository() };
+  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "HEAD", "--abbrev-ref", "HEAD"], { env });
   const [headSha, branch] = stdout.trim().split("\n") as [string, string];
   return { projectId: basename(directory), path: directory, branch, headSha };
 }

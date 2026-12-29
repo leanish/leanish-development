@@ -4,7 +4,10 @@ import { ActionsCatalog, actionChanges, actionGaps, actionsLocated, resolveUses 
 import { ActionsGitHub } from "../src/actions-github.ts";
 import { type ActionsInventory, parseUses, readActionsInventory } from "../src/actions-inventory.ts";
 import { parseConfig } from "../src/config.ts";
-import { findingsOf } from "../src/findings.ts";
+import { NO_EXCEPTIONS } from "../src/exceptions.ts";
+import { compareFindings, findingsOf } from "../src/findings.ts";
+import { comparisonVerdict } from "../src/policy.ts";
+import { Snapshot } from "../src/snapshot.ts";
 import { takeSnapshot } from "../src/take-snapshot.ts";
 import type { Tree } from "../src/tree.ts";
 import { fakeFetch, type FakeResponse } from "./fake-fetch.ts";
@@ -213,7 +216,7 @@ jobs:
 
 describe("resolving uses", () => {
   const use = (ref: string, comment: string | undefined) => ({ name: "actions/checkout", path: undefined, ref, comment, file: "ci.yml" });
-  const inventory = (...uses: ReturnType<typeof use>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [] });
+  const inventory = (...uses: ReturnType<typeof use>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [], callers: new Map() });
 
   it("pins a commit whose comment names a tag pointing at it, annotated tags included", async () => {
     const resolutions = await resolveUses(
@@ -247,6 +250,7 @@ describe("resolving uses", () => {
       docker: ["docker://alpine:3.20 (ci.yml)"],
       files: ["ci.yml"],
       gaps: [],
+      callers: new Map(),
     };
     const gh = github();
     const resolutions = await resolveUses([base, head], gh);
@@ -266,7 +270,7 @@ describe("resolving uses", () => {
       },
     ]);
     expect(actionsLocated(head, resolutions)).toEqual([
-      { ecosystem: "GitHub Actions", name: "actions/checkout", version: "v7.0.1", locations: ["ci.yml"] },
+      { ecosystem: "GitHub Actions", name: "actions/checkout", version: "v7.0.1", locations: ["ci.yml"], runBy: ["ci.yml"] },
     ]);
     expect(actionGaps(head, resolutions)).toHaveLength(3);
   });
@@ -274,7 +278,7 @@ describe("resolving uses", () => {
   it("words an unchanged use's gap as a full scan does, folder included", async () => {
     const unpinned = { name: "acme/tools", path: "lint", ref: "v1", comment: undefined, file: "ci.yml" };
     const uncommented = { ...unpinned, path: "build", ref: CHECKOUT_SHA };
-    const tree: ActionsInventory = { uses: [unpinned, uncommented], docker: [], files: ["ci.yml"], gaps: [] };
+    const tree: ActionsInventory = { uses: [unpinned, uncommented], docker: [], files: ["ci.yml"], gaps: [], callers: new Map() };
     const gh = github();
     const resolutions = await resolveUses([tree], gh);
     const { gaps } = await actionChanges(tree, tree, resolutions, gh, parseConfig({}));
@@ -290,8 +294,8 @@ describe("resolving uses", () => {
     const gh = github({
       [`${API}/repos/acme/tools/git/ref/tags/v1.0.0`]: { body: { object: { type: "commit", sha: CHECKOUT_SHA } } },
     });
-    const head: ActionsInventory = { uses: [trusted], docker: [], files: ["ci.yml"], gaps: [] };
-    const none: ActionsInventory = { uses: [], docker: [], files: [], gaps: [] };
+    const head: ActionsInventory = { uses: [trusted], docker: [], files: ["ci.yml"], gaps: [], callers: new Map() };
+    const none: ActionsInventory = { uses: [], docker: [], files: [], gaps: [], callers: new Map() };
     const resolutions = await resolveUses([head], gh);
     expect((await actionChanges(none, head, resolutions, gh, parseConfig({}))).problems).toEqual([
       "acme/tools@3d3c42e5aac5ba805825da76410c181273ba90b1 (ci.yml): acme/tools has no immutable GitHub release for v1.0.0, so the gate can't trust its age",
@@ -315,8 +319,8 @@ describe("mutable releases", () => {
         body: [{ tag_name: "v2.0.0", published_at: "2024-01-01T00:00:00Z", draft: false, immutable: false }],
       },
     });
-    const head: ActionsInventory = { uses: [use], docker: [], files: ["ci.yml"], gaps: [] };
-    const none: ActionsInventory = { uses: [], docker: [], files: [], gaps: [] };
+    const head: ActionsInventory = { uses: [use], docker: [], files: ["ci.yml"], gaps: [], callers: new Map() };
+    const none: ActionsInventory = { uses: [], docker: [], files: [], gaps: [], callers: new Map() };
     expect((await actionChanges(none, head, await resolveUses([head], gh), gh, parseConfig({}))).problems).toEqual([
       "acme/tools@3d3c42e5aac5ba805825da76410c181273ba90b1 (ci.yml): acme/tools has no immutable GitHub release for v2.0.0, so the gate can't trust its age",
     ]);
@@ -338,7 +342,7 @@ describe("mutable releases", () => {
 
 describe("occurrences and edge cases", () => {
   const use = (ref: string, comment: string | undefined, file = "ci.yml") => ({ name: "actions/checkout", path: undefined, ref, comment, file });
-  const inventory = (...uses: ReturnType<typeof use>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [] });
+  const inventory = (...uses: ReturnType<typeof use>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [], callers: new Map() });
 
   it("judges each occurrence: a dropped comment, or an unpinned ref copied to another workflow, is a change", async () => {
     const gh = github();
@@ -359,7 +363,7 @@ describe("occurrences and edge cases", () => {
     const gh = github();
     const setup = { ...use(OLD_CHECKOUT_SHA, "v4.2.2"), path: "setup" };
     const test = { ...setup, path: "test" };
-    const base: ActionsInventory = { uses: [setup, test], docker: [], files: ["ci.yml"], gaps: [] };
+    const base: ActionsInventory = { uses: [setup, test], docker: [], files: ["ci.yml"], gaps: [], callers: new Map() };
     const head = { ...base, uses: [{ ...use(CHECKOUT_SHA, "v7.0.1"), path: "setup" }, test] };
     const result = await actionChanges(base, head, await resolveUses([base, head], gh), gh, parseConfig({}));
     expect(result.problems).toEqual([]);
@@ -375,7 +379,7 @@ describe("occurrences and edge cases", () => {
     const gh = github();
     const config = parseConfig({});
     const at = (path: string | undefined, file = "ci.yml") => ({ name: "acme/actions", path, ref: "main", comment: undefined, file });
-    const of = (...uses: ReturnType<typeof at>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [] });
+    const of = (...uses: ReturnType<typeof at>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [], callers: new Map() });
     const base = of(at("safe"), at("safe"));
     const resolutions = await resolveUses([base], gh);
     const problems = async (head: ActionsInventory) => (await actionChanges(base, head, resolutions, gh, config)).problems;
@@ -386,14 +390,14 @@ describe("occurrences and edge cases", () => {
     expect(await problems(of(at("safe"), at("safe")))).toEqual([]);
     expect(await problems(of(at("safe")))).toEqual([]);
     const aliased = (copies: number) => `on: push\njobs:\n  a:\n    steps:\n      - &step\n        uses: acme/actions/safe@main\n${"      - *step\n".repeat(copies)}`;
-    const read = (copies: number): ActionsInventory => ({ ...parseUses(aliased(copies), "ci.yml"), files: ["ci.yml"], gaps: [] });
+    const read = (copies: number): ActionsInventory => ({ ...parseUses(aliased(copies), "ci.yml"), files: ["ci.yml"], gaps: [], callers: new Map() });
     expect((await actionChanges(read(1), read(2), resolutions, gh, config)).problems).toEqual([unpinned("safe")]);
   });
 
   it("keeps occurrences apart whose ref or comment holds a separator", async () => {
     const gh = github({ [`${API}/repos/acme/actions/git/ref/tags/v1.2.3`]: { body: { object: { type: "commit", sha: CHECKOUT_SHA } } } });
     const at = (ref: string, comment: string) => ({ name: "acme/actions", path: undefined, ref, comment, file: "ci.yml" });
-    const of = (...uses: ReturnType<typeof at>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [] });
+    const of = (...uses: ReturnType<typeof at>[]): ActionsInventory => ({ uses, docker: [], files: ["ci.yml"], gaps: [], callers: new Map() });
     const base = of(at(CHECKOUT_SHA, "reviewed|note v1.2.3"));
     const head = of(at(`${CHECKOUT_SHA}|reviewed`, "note v1.2.3"));
     const resolutions = await resolveUses([base, head], gh);
@@ -471,6 +475,63 @@ jobs:
     expect(read.files).toEqual([".github/workflows/ci.yml", ".github/workflows/publish.yml"]);
     expect(read.uses.map((found) => [found.name, found.file])).toEqual([["actions/checkout", ".github/workflows/ci.yml"]]);
     expect(read.gaps).toEqual(["GitHub Actions local workflow ./.github/workflows/gone.yml (.github/workflows/publish.yml) doesn't exist, so what it uses isn't read"]);
+  });
+});
+
+describe("an action that only its repository calls malware, inside a local action", () => {
+  const steps = (...uses: string[]) => `steps:\n${uses.map((use) => `      - uses: ${use}\n`).join("")}`;
+  const workflow = (...uses: string[]) => `on: push\njobs:\n  a:\n    ${steps(...uses)}`;
+  const composite = (...uses: string[]) => `runs:\n    using: composite\n    ${steps(...uses)}`;
+  /** Where GitHub runs nothing, though its keys are the same. */
+  const written = (use: string) => `on: push\nenv:\n  steps:\n      - uses: ${use}\njobs:\n  a:\n    ${steps()}`;
+  const call = (path: string) => `on: push\njobs:\n  a:\n    uses: ${path}\n`;
+  const CHECKOUT = `actions/checkout@${CHECKOUT_SHA} # v7.0.1`;
+  const INNER = { ".github/actions/inner/action.yml": composite(CHECKOUT) };
+  const OUTER = { ".github/actions/outer/action.yml": composite("./.github/actions/inner") };
+  const PLAIN = { ".github/workflows/ci.yml": workflow() };
+  const advisory = { summary: undefined, severity: undefined, ids: ["CVE-1"] };
+
+  async function failures(base: Record<string, string>, head: Record<string, string>, reviewed: boolean) {
+    const actions = github();
+    const [before, after] = await Promise.all([readActionsInventory(tree(base)), readActionsInventory(tree(head))]);
+    const resolutions = await resolveUses([before, after], actions);
+    const found = [{ ...advisory, id: "GHSA-m", source: "repository" as const, malicious: true }, ...(reviewed ? [{ ...advisory, id: "GHSA-v", source: "github" as const, malicious: false }] : [])];
+    const snapshot = new Snapshot(new Map([["GitHub Actions|actions/checkout|v7.0.1", found]]), [], new Date("2026-12-29"));
+    const findings = (inventory: ActionsInventory) => findingsOf(actionsLocated(inventory, resolutions), snapshot);
+    return comparisonVerdict(compareFindings(findings(before), findings(after)), NO_EXCEPTIONS, snapshot, "2026-12-29").failures;
+  }
+
+  describe.each([{ reviewed: true }, { reviewed: false }])("with a reviewed vulnerability: $reviewed", ({ reviewed }) => {
+    it.each<{ how: string; base: Record<string, string>; head: Record<string, string> }>([
+      { how: "calls it", base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "calls another that calls it", base: { ...INNER, ...OUTER, ...PLAIN }, head: { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
+      { how: "calls a workflow that calls it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner"), ".github/workflows/new.yml": call("./.github/workflows/ci.yml") } },
+      { how: "only wrote its name before calling it", base: { ...INNER, ".github/workflows/ci.yml": written("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action.yaml that an action.yml no longer hides", base: { ".github/actions/inner/action.yml": composite(), ".github/actions/inner/action.yaml": composite(CHECKOUT), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yaml": composite(CHECKOUT), ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action that becomes composite", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action that says it is composite through an alias", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yml": `name: &kind composite\n${composite(CHECKOUT).replace("composite", "*kind")}`, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "only wrote the action before using it", base: { ".github/workflows/ci.yml": written(CHECKOUT) }, head: { ".github/workflows/ci.yml": workflow(CHECKOUT) } },
+      { how: "names the action itself, having called it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner", CHECKOUT) } },
+      { how: "gets a local action for it, having named it", base: { ".github/workflows/ci.yml": workflow(CHECKOUT) }, head: { ...INNER, ".github/workflows/ci.yml": workflow(CHECKOUT, "./.github/actions/inner") } },
+    ])("fails when a workflow $how", async ({ base, head }) => {
+      expect(await failures(base, head, reviewed)).toEqual([expect.stringContaining("known-malicious")]);
+    });
+
+    it.each<{ how: string; head: Record<string, string> }>([
+      { how: "nothing changes", head: {} },
+      { how: "a workflow that runs it calls it again", head: { ".github/workflows/ci.yml": workflow("./.github/actions/outer", "./.github/actions/inner") } },
+      { how: "another workflow changes", head: { ".github/workflows/other.yml": workflow() } },
+    ])("only warns when $how", async ({ head }) => {
+      const base = { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") };
+      expect(await failures(base, { ...base, ...head }, reviewed)).toEqual([]);
+    });
+  });
+
+  it("names who runs a local action, itself included when it's a cycle, and leaves the locations as they were", async () => {
+    const read = await readActionsInventory(tree({ ...OUTER, ".github/actions/inner/action.yml": composite(CHECKOUT, "./.github/actions/outer"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") }));
+    const [inner, outer, ci] = [".github/actions/inner/action.yml", ".github/actions/outer/action.yml", ".github/workflows/ci.yml"];
+    expect(read.callers).toEqual(new Map([[inner, new Set([outer, inner, ci])], [outer, new Set([inner, outer, ci])]]));
+    expect(actionsLocated(read, await resolveUses([read], github()))).toMatchObject([{ locations: [inner], runBy: [inner, outer, ci] }]);
   });
 });
 

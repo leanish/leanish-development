@@ -5,7 +5,7 @@
 ### Added
 
 - [document-it](document-it/README.md) flags where the documentation for a project's users may no longer match its code,
-  with a proposed correction for each, those that put a reader at risk first. It only reads, and runs from this
+  with a proposed correction for each. Its Markdown report starts with those that put a reader at risk. It only reads, and runs from this
   repository. It can also check [docs kept elsewhere](document-it/README.md#check-docs-kept-elsewhere), such as a GitHub
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
 - When no version can be taken as a fix without adding an advisory, secure-it can take one whose added advisories
@@ -26,8 +26,8 @@
 - The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
-  action, a new use fails in a workflow file that didn't have that version, and
-  [only warns in one that did](docs/coverage-gaps.md#github-actions).
+  action, a use in a file that didn't have that version fails, and so does a workflow that starts to use it, also through
+  a local action. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm
@@ -37,7 +37,7 @@
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
   [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
-  early attempt whose PR a person moved to another base branch ends instead of following that PR.
+  early attempt whose PR a person moved to another base branch ends as interrupted instead of following that PR.
   Upgrade: secure-it can't tell which branch the issues opened by earlier versions belong to, so it no longer goes by
   them. In this order:
   1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
@@ -67,7 +67,7 @@
 - In a repository with workspaces, bump-it's routine could fail with "npm didn't keep the targets" when npm moved a
   transitive package to a version bump-it refuses, such as one built from another repository: npm ignores the temporary
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
-  lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md) can still fail it.
+  lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
   commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new

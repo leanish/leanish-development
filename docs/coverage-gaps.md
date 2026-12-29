@@ -27,7 +27,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 - **A repository's range can be read too wide.** `< 3.0.0, >= 1.0.0 < 2.0.0` means either part, as maintainers usually intend. A reviewed record that clears the version wins.
 - **Some addresses give the wrong GitHub repository:** a host that only ends in `github.com`, or an address with a port. It only adds or misses that repository's own advisories.
-- **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, only in lower case.
+- **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, it asks only in lower case.
 - **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and can't bring malware. If every such version adds an advisory, secure-it can take one whose added advisories are all covered by valid exceptions for that exact version and its paths. A person merges the PR.
 - **There is no limit per run on the requests for advisory evidence,** so many waiting versions can use much of GitHub's quota.
 
@@ -35,7 +35,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 - **An action behind a symbolic link isn't read.** GitHub does run it, so a PR can hide a remote `uses:` there, without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links.
 - **Moving an unpinned `uses:`** from another key into a step of the same workflow doesn't change the count, so it's a gap, not a failure.
-- **A second use of an action** that only its repository tags as malware, in the same file and version, only warns. It could run with other permissions.
+- **A second use of an action** that only its repository tags as malware, at the same version, only warns when that file already had it and no file starts to use it, directly or through a local action. It could run with other permissions, or where a condition or a trigger kept it from running.
 - **An action without an immutable release** can't be newly used, unless you [trust its owner](../core/gate/reference.md#configuration-githubsupply-chainjson). This repository trusts `leanish`, `actions` and `aws-actions`.
 
 ### Gradle

@@ -31,6 +31,8 @@ export interface ActionUse {
   readonly comment: string | undefined;
   /** The file it's used in. */
   readonly file: string;
+  /** It's only written there, such as in an input: GitHub doesn't run it. */
+  readonly idle?: true;
 }
 
 export interface ActionsInventory {
@@ -39,6 +41,8 @@ export interface ActionsInventory {
   readonly docker: ReadonlyArray<string>;
   /** Every workflow and action file read, even one without any `uses:`. */
   readonly files: ReadonlyArray<string>;
+  /** For each file that others run as a local action or reusable workflow, those others, also through one another. */
+  readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
 }
@@ -69,21 +73,27 @@ const MAX_NODES = 100_000;
 
 /**
  * The `uses:` of one workflow or action file, one per occurrence: YAML aliases are followed wherever they appear
- * (a step and its alias are two uses), keeping the anchor's comment.
+ * (a step and its alias are two uses), keeping the anchor's comment. `called` are the `local` ones that GitHub runs.
  */
-export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; docker: string[] } {
+export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; called: ReadonlySet<string>; docker: string[] } {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) throw new Error(`${file} isn't valid YAML: ${doc.errors[0]!.message}`);
   const uses: ActionUse[] = [];
   const local: string[] = [];
+  const called = new Set<string>();
   const docker: string[] = [];
   let nodes = 0;
   const resolve = (node: unknown): unknown => (isAlias(node) ? node.resolve(doc) : node);
+  const textOf = (node: unknown): unknown => {
+    const scalar = resolve(node);
+    return isScalar(scalar) ? scalar.value : undefined;
+  };
+  const isComposite = (runs: unknown): boolean => isMap(runs) && runs.items.some(({ key, value }) => textOf(key) === "using" && String(textOf(value)).toLowerCase() === "composite");
   // `ancestors` only stops cycles: an alias reached again elsewhere is another occurrence. `place` is where GitHub runs
   // a `uses:`: a job (`jobs.<id>`) or a step (`steps[]`, a composite action's too); its `uses:` must be an action.
   // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone.
   // Kept as is on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
-  const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "runner" | "other" = "other"): void => {
+  const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "runner" | "other" = "other", spot: Spot = "file"): void => {
     const node = resolve(start);
     if (ancestors.has(node)) return;
     if (++nodes > MAX_NODES) throw new Error(`${file}: too many YAML nodes once aliases are followed`);
@@ -98,28 +108,45 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
           const comment = (isScalar(pair.value) ? pair.value.comment : undefined) ?? (isAlias(pair.value) ? pair.value.comment : undefined) ?? (isScalar(value) ? value.comment : undefined);
           if (place === "runner") {
             if (!isScalar(value) || typeof value.value !== "string") throw new Error(`${file}: a \`uses:\` isn't a string`);
-            record(value.value.trim(), comment?.trim() || undefined);
+            record(value.value.trim(), comment?.trim() || undefined, spot === "job" || spot === "step");
           } else if (isScalar(value) && typeof value.value === "string" && readsAsAction(value.value.trim())) {
-            record(value.value.trim(), comment?.trim() || undefined);
+            record(value.value.trim(), comment?.trim() || undefined, false);
           }
         }
-        walk(pair.value, inside, place === "jobs" ? "runner" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other");
+        walk(pair.value, inside, place === "jobs" ? "runner" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other", spot === "file" ? sectionOf(key, file, () => isComposite(resolve(pair.value))) : spotAt(spot, key));
       }
     } else if (isSeq(node)) {
-      for (const item of node.items) walk(item, inside, place === "steps" ? "runner" : "other");
+      for (const item of node.items) walk(item, inside, place === "steps" ? "runner" : "other", spot === "steps" ? "step" : "data");
     }
   };
-  const record = (value: string, comment: string | undefined) => {
-    if (value.startsWith("./")) local.push(value);
-    else if (value.startsWith("docker://")) docker.push(`${value} (${file})`);
+  const record = (value: string, comment: string | undefined, runs: boolean) => {
+    if (value.startsWith("./")) {
+      local.push(value);
+      if (runs) called.add(value);
+    } else if (value.startsWith("docker://")) docker.push(`${value} (${file})`);
     else {
       const match = remoteAction(value);
       if (match === undefined) throw new Error(`${file}: can't read \`uses: ${value}\``);
-      uses.push({ name: `${match[1]}/${match[2]}`.toLowerCase(), path: match[3]?.slice(1), ref: match[4]!, comment, file });
+      uses.push({ name: `${match[1]}/${match[2]}`.toLowerCase(), path: match[3]?.slice(1), ref: match[4]!, comment, file, ...(runs ? {} : { idle: true }) });
     }
   };
   walk(doc.contents);
-  return { uses, local, docker };
+  return { uses, local, called, docker };
+}
+
+/** Where a node is among those GitHub runs a `uses:` from: `jobs.<id>`, its `steps[]` and an action's `runs.steps[]`. */
+type Spot = "file" | "jobs" | "job" | "runs" | "steps" | "step" | "data";
+
+/** What a key at the top of `file` holds: a workflow has jobs, and only a composite action runs its steps. */
+function sectionOf(key: unknown, file: string, isComposite: () => boolean): Spot {
+  const isAction = /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
+  if (!isAction) return key === "jobs" ? "jobs" : "data";
+  return key === "runs" && isComposite() ? "runs" : "data";
+}
+
+function spotAt(spot: Spot, key: unknown): Spot {
+  if (spot === "jobs") return "job";
+  return (spot === "job" || spot === "runs") && key === "steps" ? "steps" : "data";
 }
 
 /** Whether a value outside a job or step reads as an action reference, so counting it errs toward checking more. */
@@ -129,8 +156,8 @@ function readsAsAction(value: string): boolean {
 
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
 export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
-  // `missing`: the gap to report when none of `files` exists (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined }> = [
+  // `missing`: the gap to report when none of `files` exists, and `caller`: who runs them (only for files a `uses:` points at).
+  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -140,18 +167,18 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const docker: string[] = [];
   const files: string[] = [];
   const gaps: string[] = [];
+  const direct = new Map<string, Set<string>>();
   while (queue.length > 0) {
-    const { files: candidates, missing } = queue.shift()!;
+    const { files: candidates, missing, caller } = queue.shift()!;
     let found = false;
     for (const file of candidates) {
-      if (seen.has(file)) {
-        found = true;
-        continue;
-      }
-      const text = await tree.read(file);
+      const text = seen.has(file) ? undefined : await tree.read(file);
+      if (text === undefined && !seen.has(file)) continue;
+      // GitHub runs only the first: with both, `action.yaml` is just read.
+      if (caller !== undefined && !found) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
+      found = true;
       if (text === undefined) continue;
       seen.add(file);
-      found = true;
       files.push(file);
       const parsed = parseUses(text, file);
       uses.push(...parsed.uses);
@@ -161,16 +188,25 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
         const path = posix.normalize(local.replace(/(?<!\/)\/+$/, ""));
         // A working tree would read it from outside the checkout, a commit can't: refused before any read, the same on both.
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
+        const caller = parsed.called.has(local) ? file : undefined;
         queue.push(
           LOCAL_WORKFLOW.test(path)
-            ? { files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            ? { files: [path], caller, missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
   }
-  return { uses, docker, files, gaps };
+  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])) };
+}
+
+/** Every file that runs `file`, directly or through others. */
+function reaching(file: string, direct: ReadonlyMap<string, ReadonlySet<string>>): ReadonlySet<string> {
+  const callers = new Set(direct.get(file));
+  // A set visits what's added while it's walked.
+  for (const caller of callers) for (const next of direct.get(caller) ?? []) callers.add(next);
+  return callers;
 }
 
 export type Resolution =

@@ -177,7 +177,8 @@ describe("an early attempt whose PR targets another base branch", () => {
 
   it.each([{ how: "attached before it moved", attempt: { pr: 7 } }, { how: "never attached", attempt: {} }])("ends it as interrupted, not as merged, when its PR ($how) was merged there", async ({ attempt }) => {
     const { issues, client, assessment, tracked } = await attempting(attempt, RELEASE);
-    await recoverAttempts(client, tracked, assessment);
+    const notes = await recoverAttempts(client, tracked, assessment);
+    expect(notes).toEqual([`#1: attempt a1 ended (interrupted)${attempt.pr === undefined ? "" : `: #7 now targets ${RELEASE}`}`]);
     const body = issues.issues.get(1)!.body;
     expect(recordOf(body, sealFor(REPO))!.attempts).toMatchObject([{ id: "a1", outcome: "interrupted" }]);
     expect(body).toContain("**Waiting for the release-age wait.**");

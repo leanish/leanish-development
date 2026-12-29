@@ -55,6 +55,8 @@ async function run(argv: ReadonlyArray<string>, answer: unknown = AUDIT) {
 }
 
 describe("documentIt", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("prints the audit as Markdown and ends with the run report, drift or not", async () => {
     const directory = checkout();
     const { exitCode, stdout, final, agent } = await run([directory]);
@@ -103,6 +105,20 @@ describe("documentIt", () => {
     expect(await documentIt([checkout()], { stdout: closed, stderr, runner: () => agent })).toBe(1);
     stderr.end();
     expect(await text(stderr)).toContain("EPIPE");
+  });
+
+  it("audits the directory it's given when the environment names another repository", async () => {
+    const directory = checkout();
+    const commit = head(directory);
+    mkdirSync(join(directory, "package"));
+    const other = checkout();
+    execFileSync("git", ["-C", other, "checkout", "-q", "-b", "elsewhere"]);
+    for (const gitDir of [".git", join(other, ".git")]) {
+      vi.stubEnv("GIT_DIR", gitDir);
+      const { exitCode, agent } = await run([join(directory, "package")]);
+      expect(exitCode).toBe(0);
+      expect(agent.invocations[0]).toMatchObject({ workingCopies: [{ branch: "main", headSha: commit }] });
+    }
   });
 
   it("starts no agent outside a git checkout", async () => {

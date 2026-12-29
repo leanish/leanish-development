@@ -129,8 +129,18 @@ export function sourceProblems(packages: ReadonlyArray<LockedPackage>, registrie
     .filter((pkg) => !pkg.bundled && !fromRegistry(pkg, registries))
     .map(
       (pkg) =>
-        `${pkg.name}@${pkg.version} (${pkg.path}) doesn't come from an allowed registry as its own tarball: ${pkg.resolved ?? "no resolved URL"}`,
+        `${pkg.name}@${pkg.version} (${pkg.path}) doesn't come from an allowed registry as its own tarball: ${pkg.resolved === undefined ? "no resolved URL" : withoutSecrets(pkg.resolved)}`,
     );
+}
+
+/** A URL without its credentials and query, where a signature goes: the report is easier to reach than the lockfile. */
+function withoutSecrets(text: string): string {
+  const url = URL.parse(text);
+  if (url === null) return "a URL that can't be read";
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  return url.href;
 }
 
 /**

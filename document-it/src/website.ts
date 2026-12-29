@@ -65,9 +65,11 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
         if (addresses.has(link.href)) continue;
         let ready: { page: Page & { address: string }; content: Buffer };
         try {
-          const { url, html } = await fetchPage(link, { inScope, agent, request, deadline, outOfTime });
+          const { url: reached, html } = await fetchPage(link, { inScope, agent, request, deadline, outOfTime });
+          // Its query can tell it from the other pages at that address, and may not be for the report: it goes by the link that leads to it.
+          const url = reached.search === "" ? reached : link;
           if (addresses.has(url.href)) continue;
-          const { text, links } = readHtml(html, url);
+          const { text, links } = readHtml(html, reached);
           for (const next of links) follow(next);
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
           ready = { page: { file: fileOf(url.pathname.slice(scope.length)), address: url.href }, content: Buffer.from(text) };
@@ -132,7 +134,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
       if (statusCode !== 200) throw new Error(`HTTP ${statusCode}`);
       const { essence, params } = new MIMEType(headers["content-type"] ?? "application/octet-stream");
       if (!["text/html", "application/xhtml+xml"].includes(essence)) throw new Error(`not an HTML page (${essence})`);
-      return { url: withoutQuery(current), html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
+      return { url: current, html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
     } finally {
       response.destroy();
     }

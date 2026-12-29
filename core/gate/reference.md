@@ -227,7 +227,7 @@ A version younger than the wait passes without an exception when it's exactly th
 
 If an older fix turns 7 days old before CI runs, the check fails on purpose: that one is safer, and secure-it picks it up.
 
-*Example, October 2026:* sqs-codec moved snappy-java from 1.1.10.8 to 1.1.10.10, three days old, with no exception. 1.1.10.9 left two of the seven advisories; 1.1.10.10 was the lowest version that fixed them all. Under today's rules those advisories must also be reviewed.
+*Example, October 2026:* sqs-codec moved snappy-java from 1.1.10.8 to 1.1.10.10, three days old, with no exception. 1.1.10.9 left two of the seven advisories; 1.1.10.10 was the lowest version that fixed them all. The gate now also needs those advisories to be reviewed.
 
 ## A young carrier with a bundled fix (npm)
 
@@ -289,7 +289,7 @@ Optional, and read from head. Unknown fields fail, so a typo can't turn a check 
 }
 ```
 
-**What it reads by default** is only the root: `package-lock.json`, and the Gradle build if there's a `settings.gradle(.kts)` or `build.gradle(.kts)`. **List a nested lockfile or build, or the gate won't read it.** Workflows are always read. `"builds": []` turns Gradle off, and a repository with none of the three fails.
+**What it reads by default** is only the root: `package-lock.json`, and the Gradle build if there's a `settings.gradle(.kts)` or `build.gradle(.kts)`. **List a nested lockfile, or a build that the root one doesn't include, or the gate won't read it.** Workflows are always read. `"builds": []` turns Gradle off, and a repository with none of the three fails.
 
 - `npm.lockfiles`: every one listed must exist in head; one that base doesn't have yet reads as empty there. npm prefers `npm-shrinkwrap.json`, so a `package-lock.json` next to one is refused: list the shrinkwrap explicitly. Without this field, a root shrinkwrap is refused too.
 - `trustedPackages`: yours or third parties'. They skip the wait, and trusted Actions also need no immutable release. **It removes the time in which a compromised release would be noticed.** Identity, advisory, malware, source and pin checks still apply, and what a trusted package depends on isn't trusted. Moving away from malware, secure-it's replacement waits even for a trusted package.
