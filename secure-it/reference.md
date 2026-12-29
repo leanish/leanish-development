@@ -83,7 +83,7 @@ Someone with write, maintain or admin access comments `take-early: <reason>`, wi
 
 If verification finds a young version that planning didn't choose, nothing is published: the issue names it, and a later run tries again. An early attempt ends there, and needs a new reason and label.
 
-**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings. The exception is the issues of earlier versions, which don't name their base branch: the [changelog](../CHANGELOG.md) says when to close those, and which drafts taken early to close with them.
+**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings. The exception is the issues of earlier versions, which don't name their base branch: the [changelog](../CHANGELOG.md) says when to close those, and the draft PRs to close with them.
 
 ## What a run does
 

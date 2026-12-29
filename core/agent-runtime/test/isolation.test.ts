@@ -53,7 +53,7 @@ describe("isolationPolicy", () => {
   it("denies the logins of every Codex and Claude account in the home, whatever follows their name", async () => {
     const home = await mkdtemp(join(tmpdir(), "agent-logins-"));
     try {
-      const logins = [".claude", ".claude-work", ".claude.json.backup", ".codex", ".codex-work"];
+      const logins = [".claude", ".claude-work", ".claude.json.backup", ".codex", ".codex-work", ".Codex-Old"];
       for (const name of [...logins, ".cache", "claude", "codex-notes"]) {
         if (name.endsWith(".backup")) await writeFile(join(home, name), "test fixture only");
         else await mkdir(join(home, name));

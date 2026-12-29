@@ -43,6 +43,11 @@ export interface ActionsInventory {
   readonly files: ReadonlyArray<string>;
   /** For each file that others run as a local action or reusable workflow, those others, also through one another. */
   readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * GitHub runs a local action that isn't found, so `callers` may lack some of an action file's. The runner may find one
+   * of those read here: a disk that ignores case, `\` on Windows, a link, or a second checkout in a folder.
+   */
+  readonly unknownCallers?: true;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
 }
@@ -74,8 +79,9 @@ const MAX_NODES = 100_000;
 /**
  * The `uses:` of one workflow or action file, one per occurrence: YAML aliases are followed wherever they appear
  * (a step and its alias are two uses), keeping the anchor's comment. `called` are the `local` ones that GitHub runs.
+ * `runs`: it has the section every action needs. A symbolic link in a commit doesn't: its text is the path it leads to.
  */
-export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; called: ReadonlySet<string>; docker: string[] } {
+export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; called: ReadonlySet<string>; docker: string[]; runs: boolean } {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) throw new Error(`${file} isn't valid YAML: ${doc.errors[0]!.message}`);
   const uses: ActionUse[] = [];
@@ -131,16 +137,20 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
     }
   };
   walk(doc.contents);
-  return { uses, local, called, docker };
+  const root = resolve(doc.contents);
+  return { uses, local, called, docker, runs: isMap(root) && root.items.some(({ key, value }) => textOf(key) === "runs" && isMap(resolve(value))) };
 }
 
 /** Where a node is among those GitHub runs a `uses:` from: `jobs.<id>`, its `steps[]` and an action's `runs.steps[]`. */
 type Spot = "file" | "jobs" | "job" | "runs" | "steps" | "step" | "data";
 
+export function isActionFile(file: string): boolean {
+  return /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
+}
+
 /** What a key at the top of `file` holds: a workflow has jobs, and only a composite action runs its steps. */
 function sectionOf(key: unknown, file: string, isComposite: () => boolean): Spot {
-  const isAction = /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
-  if (!isAction) return key === "jobs" ? "jobs" : "data";
+  if (!isActionFile(file)) return key === "jobs" ? "jobs" : "data";
   return key === "runs" && isComposite() ? "runs" : "data";
 }
 
@@ -157,7 +167,7 @@ function readsAsAction(value: string): boolean {
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
 export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
   // `missing`: the gap to report when none of `files` exists, and `caller`: who runs them (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined }> = [
+  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined; action?: true }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -168,19 +178,24 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const files: string[] = [];
   const gaps: string[] = [];
   const direct = new Map<string, Set<string>>();
+  let unknownCallers = false;
+  const withoutRuns = new Set<string>();
   while (queue.length > 0) {
-    const { files: candidates, missing, caller } = queue.shift()!;
+    const { files: candidates, missing, caller, action } = queue.shift()!;
     let found = false;
+    let ran: string | undefined;
     for (const file of candidates) {
       const text = seen.has(file) ? undefined : await tree.read(file);
       if (text === undefined && !seen.has(file)) continue;
       // GitHub runs only the first: with both, `action.yaml` is just read.
       if (caller !== undefined && !found) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
+      ran ??= file;
       found = true;
       if (text === undefined) continue;
       seen.add(file);
       files.push(file);
       const parsed = parseUses(text, file);
+      if (!parsed.runs) withoutRuns.add(file);
       uses.push(...parsed.uses);
       docker.push(...parsed.docker);
       for (const local of parsed.local) {
@@ -192,13 +207,14 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
         queue.push(
           LOCAL_WORKFLOW.test(path)
             ? { files: [path], caller, missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, action: true, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
+    if (caller !== undefined && action === true && (ran === undefined || withoutRuns.has(ran))) unknownCallers = true;
   }
-  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])) };
+  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])), ...(unknownCallers ? { unknownCallers } : {}) };
 }
 
 /** Every file that runs `file`, directly or through others. */

@@ -154,24 +154,46 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
-  const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  // Not a path that only starts or ends like a page's, such as a project's file.
-  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})(?![\\w/-]|\\.\\w)`, "g");
-  const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
+  const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
+  const located = (text: string): string => text.replace(page, (written: string, path: string, line = "", heading = "") => {
+    const address = addresses.get(path);
+    if (address === undefined) return written;
+    // Appended, a line or a second heading would make another address.
+    if (line === "" && !address.includes("#")) return `${address}${heading}`;
+    return [address, ...(line === "" ? [] : [`(line ${line} of the export)`]), ...(heading === "" ? [] : [heading])].join(" ");
+  });
+  // One that names no page as its own stays as written: with an address, it would read as that page's.
+  const pageOf = entryPage(pages.map(({ file }) => file));
+  const entry = (text: string): string => (pageOf(text) === undefined ? text : located(text));
   return {
     ...audit,
     summary: located(audit.summary),
-    audited: audit.audited.map(located),
-    notChecked: audit.notChecked.map(located),
-    leftOut: audit.leftOut.map(located),
+    audited: audit.audited.map(entry),
+    notChecked: audit.notChecked.map(entry),
+    leftOut: audit.leftOut.map(entry),
     findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location), evidence: located(finding.evidence) })),
   };
 }
 
-/** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
+/**
+ * Matches the path of any of `pages`, the line after it (`:12`) and the heading (`#port`), its three groups. Nothing
+ * says where a heading ends, and it can name another page, so it takes the rest of the line. Without one, the path has to be a whole word, quotes and punctuation around it aside: a name that only starts or ends
+ * like a page's, such as a project's file or `Setup.md—old.md`, is another file's.
+ */
+function pagePattern(pages: ReadonlyArray<string>): string {
+  const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|");
+  return `(?<![^\\s"'\`*(<[])(${paths})(?::(\\d+(?:[:-]\\d+)*))?(?:(#[^\\n]*)|(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
+}
+
+/** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
+function entryPage(pages: ReadonlyArray<string>): (entry: string) => string | undefined {
+  const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?${pagePattern(pages)}`);
+  return (entry) => start.exec(entry)?.[1];
+}
+
+/** The pages without an entry of their own. */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
-  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page) && /^(?:$|[\s,:;#])/.test(entry.slice(page.length)))));
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map(entryPage(pages)));
   return pages.filter((page) => !mentioned.has(page));
 }
 

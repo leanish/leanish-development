@@ -27,7 +27,7 @@
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
   action, a use in a file that didn't have that version fails, and so does a workflow that starts to use it, also through
-  a local action. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
+  a local action. When a local action uses that version and a workflow calls another local action that the gate can't find, it still fails as before, even if nothing changed. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm
@@ -50,8 +50,9 @@
      each one names this release (`schedule-check` can only do it once the task is enabled again).
   4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
-     release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
-     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
+     release opens names its branch, and closing that one does dismiss them. Close too every draft PR that secure-it
+     has open, even when its issue was already closed: with its old issue closed, one taken early whose description someone edited could
+     pass for an ordinary one. secure-it opens again what's still needed. One taken early that you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
   5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
@@ -73,7 +74,7 @@
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that
-  starts with `.codex` or `.claude`. A login kept anywhere else still has to be in `readDeny`, except the one in `CODEX_HOME`. With Codex, a denied path
+  starts with `.codex` or `.claude`, in upper or lower case. A login kept anywhere else still has to be in `readDeny`, except the one in `CODEX_HOME`. With Codex, a denied path
   with `*`, `?`, `[` or `]` now stops the run, as it already did with Claude Code: rename it.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.

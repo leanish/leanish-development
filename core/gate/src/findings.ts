@@ -19,6 +19,8 @@ export interface Located extends PackageVersion {
   readonly locations: ReadonlyArray<string>;
   /** For an action, the files that run it: those of `locations` where it isn't just written, and those that run them. */
   readonly runBy?: ReadonlyArray<string>;
+  /** For an action that a local one uses, `runBy` may lack some (`ActionsInventory.unknownCallers`). */
+  readonly unknownCallers?: true;
 }
 
 export interface Finding {
@@ -41,6 +43,7 @@ export interface Finding {
   readonly locations: ReadonlyArray<string>;
   /** As in `Located`: they only decide whether it's `unchanged`, since an exception names locations. */
   readonly runBy?: ReadonlyArray<string>;
+  readonly unknownCallers?: true;
 }
 
 /** `npm|lib|GHSA-…`: what makes two findings the same finding. */
@@ -103,6 +106,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         severity: entry.severity,
         locations: pkg.locations,
         ...(pkg.runBy === undefined ? {} : { runBy: pkg.runBy }),
+        ...(pkg.unknownCallers === undefined ? {} : { unknownCallers: pkg.unknownCallers }),
       });
     }
   }
@@ -114,7 +118,7 @@ export interface Comparison {
   readonly added: ReadonlyArray<Finding>;
   /** In head, inherited from base's findings with its key (`inherits`): warnings. */
   readonly inherited: ReadonlyArray<Finding>;
-  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them: what the change left as it was. */
+  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them: what the change left as it was. A reviewed one with `unknownCallers` never is. */
   readonly unchanged: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
@@ -133,6 +137,8 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
   }
   const asBefore = (finding: Finding): boolean => {
     const before = onBase.get(versioned(finding));
+    // Without a reviewed source, a call that may have nothing to do with the action can't fail on its repository's word alone.
+    if (finding.reviewed && finding.unknownCallers === true) return false;
     return before !== undefined && finding.locations.every((location) => before.locations.has(location)) && (finding.runBy ?? []).every((file) => before.runBy.has(file));
   };
   const kept = head.filter(inherited);

@@ -16,7 +16,7 @@
  * named tag is resolved with GitHub once for both sides.
  */
 import type { ActionsGitHub } from "./actions-github.ts";
-import { type ActionsInventory, type ActionUse, actionUseName, isFullTag, occurrenceKey, type Resolution, resolutionKey, resolveUse } from "./actions-inventory.ts";
+import { type ActionsInventory, type ActionUse, actionUseName, isActionFile, isFullTag, occurrenceKey, type Resolution, resolutionKey, resolveUse } from "./actions-inventory.ts";
 import { type Config, isTrustedPackage } from "./config.ts";
 import type { Located } from "./findings.ts";
 import { mapLimited } from "./http.ts";
@@ -36,18 +36,23 @@ export async function resolveUses(
 
 /** The pinned, verified actions of an inventory, located in the files that use them. */
 export function actionsLocated(inventory: ActionsInventory, resolutions: ReadonlyMap<string, Resolution>): Located[] {
-  const byVersion = new Map<string, { pkg: PackageVersion; locations: Set<string>; runBy: Set<string> }>();
+  const byVersion = new Map<string, { pkg: PackageVersion; locations: Set<string>; runBy: Set<string>; inAction: boolean }>();
   for (const use of inventory.uses) {
     const resolution = resolutions.get(resolutionKey(use));
     if (resolution?.kind !== "pinned") continue;
     const pkg = actionVersion(use, resolution.version);
     const key = versionKey(pkg);
-    const entry = byVersion.get(key) ?? { pkg, locations: new Set(), runBy: new Set() };
+    const entry = byVersion.get(key) ?? { pkg, locations: new Set(), runBy: new Set(), inAction: false };
     entry.locations.add(use.file);
-    if (use.idle !== true) for (const file of [use.file, ...inventory.callers.get(use.file) ?? []]) entry.runBy.add(file);
+    if (use.idle !== true) {
+      for (const file of [use.file, ...inventory.callers.get(use.file) ?? []]) entry.runBy.add(file);
+      entry.inAction ||= isActionFile(use.file);
+    }
     byVersion.set(key, entry);
   }
-  return [...byVersion.values()].map(({ pkg, locations, runBy }) => ({ ...pkg, locations: [...locations], runBy: [...runBy] }));
+  return [...byVersion.values()].map(({ pkg, locations, runBy, inAction }) => ({
+    ...pkg, locations: [...locations], runBy: [...runBy], ...(inAction && inventory.unknownCallers === true ? { unknownCallers: true } : {}),
+  }));
 }
 
 function actionVersion(use: ActionUse, version: string): PackageVersion {

@@ -68,7 +68,7 @@ The tool updates the root wrapper itself; the agent never touches it. Within its
 
 It never changes npm dependency fields or lockfiles, and leaves the transitive changes the tool made. Only a major may change code, or a manifest's scripts and config. [Its skill](skills/bump-it/SKILL.md) asks for small edits in each file's style, no comment left false, the repository's own checks, the release notes each major crosses, and a PR text with `from → to`, each major's verdict and the checks run.
 
-**A routine without Gradle declarations needs no agent,** and neither does a major that only moves the pin of the gate's own workflow. If a pin can't be rewritten in place, such as one behind a YAML anchor, the agent gets it.
+**A routine without Gradle declarations needs no agent,** and neither does a major that only moves the pin of the gate's own workflow. If a pin can't be rewritten in place, such as one written as a YAML alias, the agent gets it.
 
 ### Verification
 
