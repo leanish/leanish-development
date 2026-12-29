@@ -66,14 +66,14 @@ it("doesn't take a page for another whose name it starts with", async () => {
   expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
-it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
+it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt:12", "guide.txt:12:3, the port", "guide.txt:12-15: the port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: [entry] });
   expect(result.audited).toEqual([entry.replace("guide.txt", "https://widget.example/guide")]);
   expect(result.notChecked).toEqual([]);
 });
 
-it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt:old.txt", "guide.txt)old.txt", "guide.txt~: checked", "guide.txt.~1", "The rest of guide.txt", "docs/guide.txt"])("leaves %s as written, and lists the page as not checked", async (entry) => {
+it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt:old.txt", "guide.txt:12.txt", "guide.txt)old.txt", "guide.txt~: checked", "guide.txt.~1", "The rest of guide.txt", "docs/guide.txt"])("leaves %s as written, and lists the page as not checked", async (entry) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: [entry] });
   expect(result.audited).toEqual([entry]);
