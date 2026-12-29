@@ -155,13 +155,12 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
   const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
-  const located = (text: string): string => text.replace(page, (written: string, path: string, heading?: string, line?: string) => {
+  const located = (text: string): string => text.replace(page, (written: string, path: string, line: string | undefined, offset: number) => {
     const address = addresses.get(path);
     if (address === undefined) return written;
     // Appended, a line or a second heading would make another address.
     if (line !== undefined) return `${address} (line ${line} of the export)`;
-    if (heading === undefined) return address;
-    return address.includes("#") ? `${address} (${heading})` : `${address}${heading}`;
+    return address.includes("#") && text[offset + written.length] === "#" ? `${address} ` : address;
   });
   // One that names no page as its own stays as written: with an address, it would read as that page's.
   const pageOf = entryPage(pages.map(({ file }) => file));
@@ -177,13 +176,13 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
 }
 
 /**
- * Matches a reference to any of `pages`: its path, then maybe a heading (`#port`) or a line (`:12`), its three groups.
- * It has to be a whole word, quotes and punctuation around it aside: a name that only starts or ends like a page's,
- * such as a project's file or `Setup.md—old.md`, is another file's.
+ * Matches the path of any of `pages` and the line after it (`:12`), its two groups. A heading (`#port`) can follow, left
+ * out since nothing says where it ends. Otherwise it has to be a whole word, quotes and punctuation around it aside: a
+ * name that only starts or ends like a page's, such as a project's file or `Setup.md—old.md`, is another file's.
  */
 function pagePattern(pages: ReadonlyArray<string>): string {
   const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  return `(?<![^\\s"'\`*(<[])(${paths.join("|")})(?:(#\\S*?)|:(\\d+(?:[:-]\\d+)*))?(?=["'\`*)>\\],;:.!?…]*(?:$|\\s))`;
+  return `(?<![^\\s"'\`*(<[])(${paths.join("|")})(?::(\\d+(?:[:-]\\d+)*))?(?=#|["'\`*)>\\],;:.!?…]*(?:$|\\s))`;
 }
 
 /** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
