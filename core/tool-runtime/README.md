@@ -31,7 +31,7 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 
 Waiting and marking ready use no model. A problem with one pull request doesn't stop the rest.
 
-**What it can't see:** CI is read from GitHub Actions and commit statuses, so other apps' check runs don't count. If a check your ruleset requires from Actions hasn't reported, the draft is still marked ready, with the outcome `ready-missing-required`, because some workflows start only then. GitHub still blocks the merge. Required checks of classic branch protection aren't read.
+**What it can't see:** CI is read from GitHub Actions and commit statuses, so other apps' check runs don't count. If a check your ruleset requires from Actions hasn't reported, the draft is still marked ready, with the outcome `ready-missing-required`, because some workflows start only then. GitHub still blocks the merge. If GitHub doesn't let it read the rulesets, it can't notice that one is missing. Required checks of classic branch protection aren't read.
 
 ## When publishing goes wrong
 

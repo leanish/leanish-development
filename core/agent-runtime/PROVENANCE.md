@@ -37,7 +37,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/isolation.ts` | `core/runtime/src/runtime/run-local-cli.ts` (`localCodexOptions`, `SENSITIVE_HOME_PATHS`) | derived | inputs from the host's config instead of `AGENT_RUNTIME_*` variables (the incubator's `localCodexOptions` adapter reads them and calls `isolationPolicy`); the given commit identity, and none when there is none, instead of reading the developer's global one; the repository's release age, its trusted npm scopes exempt (`min-release-age-exclude`); deny the resolved login `auth.json` and its canonical path when present, including custom `CODEX_HOME`, and whatever is directly in the home with a name that starts with `.codex` or `.claude`; an agent-neutral `IsolationPolicy` (login home made absolute) instead of `CodexRunnerOptions`, with an adapter per runner (`codexRunnerOptions`, `claudeCodeRunnerOptions`) that checks it (`assertValidPolicy`, exported for the tools' sandboxed commands) |
 | `src/logger/console-logger.ts` | `core/runtime/src/logger/console-logger.ts` | copied | — |
 | `src/logger/correlation.ts` | `core/runtime/src/logger/correlation.ts` | copied | — |
-| `src/logger/redactor.ts` | `core/runtime/src/logger/redactor.ts` | copied | — |
+| `src/logger/redactor.ts` | `core/runtime/src/logger/redactor.ts` | copied | doc comments |
 | `src/report/run-report.ts` | `core/runtime/src/runtime/run-report.ts` | copied | only the fields every host shares; the host names the run with `identified` (the tools' `tool` and `repo`, the incubator's `agent`) and adds its own fields with `extra` (the incubator's dispatch, delayed-message and self-publish counts), also on a signal through `reportOnTerminationSignals`' callback, and neither may replace a shared field; the command's `result` comes with its end; `startRunReport` owns a command's whole report (signal handling, the wrapper's marker at start or after the final line, lines written before the final one, `extra`'s or those lines' failures noted in `error`), and `finishRecord` gives the final record with its line; the final line's writes (`writeFinalLine`'s too, and the `start` marker's failure notice) hear and drop the 'error' a failed write's stream emits afterwards, so the process keeps its exit code |
 | `src/secret-store.ts` | — | new | — |
 | `src/skill/claude-code-runner.ts` | `core/runtime/src/skill/claude-code-runner.ts` | copied | a required `confinement`: `restricted` is the source's read-only runs (`--restricted`, the read tools only), `sandbox` adds write access inside Claude Code's sandbox (edits only in the working copies, git metadata, the working-copy `.git` pointer and denied paths out of reach, trust service reachable on write runs, no hooks, outward tools denied, no attribution); usage, cost and failure reasons from stream-json; the answer's schema in the prompt; the JVM proxy shim; proxy credentials scrubbed; a relocated `CLAUDE_CONFIG_DIR` refused; `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD` unset; a failing exit stays a `CodingAgentExitError`, with what the CLI reported first |
@@ -52,7 +52,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/codex-rollouts.ts` | `core/runtime/src/skill/codex-rollouts.ts` | copied | — |
 | `src/skill/codex-runner.ts` | `core/runtime/src/skill/codex-runner.ts` | copied | the access comment says write agents can't write git metadata (they never could here); what the Claude Code runner shares is in `runner-isolation.ts`; the prompt comes from `codex-prompt.ts` and goes on stdin; the developer's skills (an empty `HOME` for the CLI) and Codex's bundled ones left out |
 | `src/skill/codex-usage-meter.ts` | `core/runtime/src/skill/codex-usage-meter.ts` | copied | — |
-| `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
+| `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | doc comments |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
 | `src/skill/output-parse.ts` | `core/runtime/src/skill/output-parse.ts` | copied | — |
 | `src/skill/proxy-credentials.ts` | — | new | — |
@@ -72,12 +72,12 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/types/access.ts` | — | new | — |
 | `src/types/clients.ts` | `core/runtime/src/types/clients.ts` | copied | only the GitHub client's types; a job's steps |
 | `src/types/effort.ts` | `core/runtime/src/types/execution-override.ts` at `17883e3` | derived | only `Effort` and `EFFORTS`; `ExecutionOverride` stays in the incubator |
-| `src/types/logger.ts` | `core/runtime/src/types/logger.ts` | copied | — |
+| `src/types/logger.ts` | `core/runtime/src/types/logger.ts` | copied | doc comments |
 | `src/types/repo-source.ts` | — | new | — |
 | `src/types/working-copy.ts` | `core/runtime/src/types/working-copy.ts` | copied | the `remote-merging` start and its `conflicted` result; `PublishBranchArgs.beforePush` |
 | `src/usage/api-cost.ts` | `core/runtime/src/usage/api-cost.ts` | copied | — |
 | `src/usage/model-prices.ts` | `core/runtime/src/usage/model-prices.ts` | copied | — |
-| `src/usage/quota.ts` | `core/runtime/src/usage/quota.ts` | copied | — |
+| `src/usage/quota.ts` | `core/runtime/src/usage/quota.ts` | copied | doc comments |
 | `src/usage/skill-usage-record.ts` | `core/runtime/src/usage/skill-usage-record.ts` | copied | carries `providerCostUsd` |
 | `src/usage/skill-usage.ts` | `core/runtime/src/usage/skill-usage.ts` | copied | `providerCostUsd`, the coding agent's own list-price estimate when it reports one |
 | `src/usage/usage-totals.ts` | `core/runtime/src/usage/usage-totals.ts` | copied | — |

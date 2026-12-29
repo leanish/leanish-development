@@ -24,8 +24,8 @@
 ### Changed
 
 - In npm and Gradle, the gate no longer blocks code that didn't change when reviewed sources report a vulnerability and
-  only the package's own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with
-  a warning. A PR that adds such a version, moves to it, or changes the package that ships it bundled still fails, and so
+  only the package's own repository calls it malware. It counts as that vulnerability: a PR that leaves it as it was only
+  gets a warning, and the default branch's scan fails unless an exception covers it. A PR that adds such a version, moves to it, or changes the package that ships it bundled still fails, and so
   does malware that a reviewed source reports. For GitHub Actions nothing changes: it always fails.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the

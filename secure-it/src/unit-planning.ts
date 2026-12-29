@@ -178,7 +178,7 @@ function assertGateCanProve(unit: SecurityUnit, plan: ChangePlan): void {
   const excepted = fixes.find((fix) => (fix.notes ?? []).some(isExceptedNote));
   if (excepted === undefined) return;
   const required = (plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => `${target.name}@${target.version}`);
-  const alone = plan.moves.filter((move) => move.ecosystem === "npm").length === 1 && excepted.carries === undefined;
+  const alone = plan.moves.filter((move) => move.ecosystem === "npm").length === 1 && (excepted.carries ?? []).length === 0;
   const young = [...new Set([...required, ...alone ? [] : fixes.filter((fix) => !fix.to!.aged).map((fix) => `${fix.name}@${fix.to!.version}`)])].sort();
   if (young.length === 0) return;
   throw new Error(`${excepted.name}@${excepted.to!.version} was chosen through an exception, so the gate may not justify what this plan takes that is still too new: ${young.join(", ")}. It waits until they're old enough`);

@@ -2864,8 +2864,11 @@ describe("the cooldown hold", () => {
       expect(attempts(h)).toEqual([]);
     });
 
-    it("still takes it early alone", async () => {
-      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED }] });
+    it.each([
+      ["alone", {}],
+      ["alone, when what it bundles isn't why it moves", { carries: [] }],
+    ])("still takes it early %s", async (_, change) => {
+      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED, ...change }] });
       const tool = secureIt({ ...h.deps, verify: holdingVerify });
       await grantWaiting(tool, h);
       expect(await tool.run(h.context)).toMatchObject({ outcome: "published" });

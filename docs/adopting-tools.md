@@ -202,7 +202,7 @@ launchd doesn't rotate the logs, and they can contain details of the repository 
 |---|---|
 | `UND_ERR_CONNECT_TIMEOUT` or a reset connection | The tools already [retried](security-model.md#the-gate-itself) and stopped rather than guess. The message names the address. Run again later |
 | OSV-Scanner refused because sandboxed commands can write its path | `dirs.state` is in `/tmp`, the cache or a checkout. Stop the schedules and move it to its default place. A symbolic link doesn't get around the check |
-| Gradle: `fileHashes.lock (Operation not permitted)` | A reused daemon kept an earlier sandbox's permissions. The tools always pass `--no-daemon`: keep it in any Gradle command of yours that they run, and don't tell your agents to drop it |
+| Gradle: `fileHashes.lock (Operation not permitted)` | A reused daemon kept an earlier sandbox's permissions. The tools' own commands always pass `--no-daemon`, and the agent is asked to: keep it in any Gradle command of yours that they run, and don't tell your agents to drop it |
 | npm: `notarget` for a young version already locked | Your npm is too old to exclude it from its own age rule. Check the version on **launchd's** PATH. Don't turn that rule off globally |
 | A version drifts past its target, or a peer override does nothing | Older releases left this to the agent: upgrade. A nested peer placement that isn't supported is reported and not published |
 | A major with peers is blocked (such as Vitest, its UI and coverage) | They'd need majors that move together, which the tools don't do. Migrate the set by hand, or wait for a compatible one |
