@@ -290,7 +290,7 @@ describe("securityCandidates", () => {
       const found = await securityCandidates(await excepting(exception), environment(affected, registry));
       expect(found.fixes[0]).toMatchObject({
         targets: ["GHSA-a"], to: { version: "1.0.1", aged: true, major: false },
-        notes: ["lib@1.0.1 was chosen with GHSA-new, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now"],
+        notes: ["lib@1.0.1 was chosen with GHSA-new, which the repository's exceptions cover"],
       });
     });
 
@@ -310,7 +310,7 @@ describe("securityCandidates", () => {
       for (const ages of [[], releaseAge]) {
         const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception], releaseAge: ages }) });
         expect(moves((await securityCandidates(head, environment(affected, young))).fixes)).toEqual([
-          ["lib@1.0.0", undefined, "no version above 1.0.0 fixes GHSA-a; an exception covers 1.0.1, but that isn't enough before it's 7 days old"],
+          ["lib@1.0.0", undefined, "no version above 1.0.0 fixes GHSA-a; exceptions cover 1.0.1, but a version taken through them has to be at least 7 days old"],
         ]);
       }
       // The rule's own young fix needs no exception, so it's still chosen.
@@ -322,6 +322,33 @@ describe("securityCandidates", () => {
       const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [covering("1.0.1"), covering("2.0.0")] }) });
       const found = await securityCandidates(head, environment({ ...affected, "lib@2.0.0": ["GHSA-new"] }, { lib: { "1.0.0": OLD, "1.0.1": YESTERDAY, "2.0.0": OLD } }));
       expect(found.fixes[0]?.to).toMatchObject({ version: "2.0.0", aged: true, major: true });
+    });
+
+    it("says when an excepted one's publish date is unknown, instead of telling to wait", async () => {
+      const env = environment(affected, registry);
+      const undated: GateEnvironment = { ...env, fetch: async (url, init) => {
+        const response = await env.fetch(url, init);
+        if (url !== "https://registry.npmjs.org/lib") return response;
+        const { time, ...rest } = await response.json() as { time: Record<string, string> };
+        const body = { ...rest, time: Object.fromEntries(Object.entries(time).filter(([version]) => version !== "1.0.1")) };
+        return { ...response, json: async () => body, text: async () => JSON.stringify(body) };
+      } };
+      expect(moves((await securityCandidates(await excepting(exception), undated)).fixes)).toEqual([
+        ["lib@1.0.0", undefined, "no version above 1.0.0 fixes GHSA-a; exceptions cover 1.0.1, but without a publish date the gate can trust it can't prove its age"],
+      ]);
+    });
+
+    it("takes a clean partial fix when the ones that fix more are too new, without a note", async () => {
+      const partial = { "lib@1.0.0": ["GHSA-a", "GHSA-b"], "lib@1.0.1": ["GHSA-b"], "lib@1.0.2": ["GHSA-a"], "lib@1.0.3": ["GHSA-new"] };
+      const versions = { lib: { "1.0.0": OLD, "1.0.1": OLD, "1.0.2": YESTERDAY, "1.0.3": YESTERDAY } };
+      const without = await securityCandidates(await tree({ lib: "1.0.0" }), environment(partial, versions));
+      expect(without.fixes[0]?.to).toBeUndefined();
+      const found = await securityCandidates(await excepting({ ...exception, version: "1.0.3" }), environment(partial, versions));
+      expect(found.fixes[0]).toMatchObject({ to: { version: "1.0.1", aged: true }, unfixable: ["GHSA-b"] });
+      expect(found.fixes[0]).not.toHaveProperty("notes");
+      // An exception that changes nothing about what can be taken changes no choice either.
+      const inherited = { ...partial, "lib@1.0.0": ["GHSA-a", "GHSA-b", "GHSA-new"], "lib@1.0.1": ["GHSA-b", "GHSA-new"], "lib@1.0.3": ["GHSA-a", "GHSA-b"] };
+      expect((await securityCandidates(await excepting(exception), environment(inherited, versions))).fixes[0]).not.toHaveProperty("notes");
     });
 
     it("isn't used to leave malware", async () => {
@@ -1107,7 +1134,7 @@ describe("securityCandidates, bundled copies", () => {
     };
     expect(await fixWith([bundled])).toMatchObject({
       name: "carrier", to: { version: "1.1.0" }, carries: [{ name: "brace", to: ["5.0.12"] }],
-      notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover: no version without an advisory of its own can be taken for this now"],
+      notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover"],
     });
     expect(await fixWith(["node_modules/brace"])).toMatchObject({ to: undefined, problem: "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace" });
   });
@@ -1122,7 +1149,7 @@ describe("securityCandidates, bundled copies", () => {
       "node_modules/carrier": { version: "1.0.0", resolved: carrierTarball("1.0.0"), integrity: archives["1.0.0"].integrity },
       "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
     });
-    const waits = "exceptions cover what 1.1.0 brings, but that isn't enough before it's 7 days old";
+    const waits = "exceptions cover 1.1.0, but a version taken through them has to be at least 7 days old";
     expect((await securityCandidates(withExceptions, env)).fixes[0]).toMatchObject({ name: "carrier", to: undefined, problem: `no carrier version above 1.0.0 ships a bundle without brace GHSA-brace; ${waits}` });
   });
 

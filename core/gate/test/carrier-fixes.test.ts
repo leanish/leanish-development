@@ -123,7 +123,7 @@ describe("choosing a carrier version under exceptions", () => {
     expect(await chooseCarrier(asked, setup(versions).services)).toMatchObject({ kind: "chosen", version: "3.0.0", aged: true });
     expect(await chooseCarrier({ ...asked, trustedPackage: true }, setup(versions).services)).toMatchObject({ kind: "chosen", version: "2.10.0" });
     expect(await chooseCarrier({ ...asked, versions: ["2.10.0"] }, setup(versions).services)).toMatchObject({
-      kind: "none", reason: expect.stringContaining("; exceptions cover what 2.10.0 brings, but that isn't enough before it's 7 days old"),
+      kind: "none", reason: expect.stringContaining("; exceptions cover 2.10.0, but a version taken through them has to be at least 7 days old"),
     });
   });
 

@@ -49,7 +49,7 @@ import type { NpmRegistry } from "./npm-registry.ts";
 import type { PackageName, PackageVersion } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { versionScheme } from "./versions.ts";
-import { baselineEvidence, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
+import { baselineEvidence, compatibleLine, exceptedWaitNote, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
 
 /** Bundles read before each new advisory snapshot. */
 const BATCH = 4;
@@ -166,7 +166,7 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
   if (first !== undefined) return state.chosen(first, line(first), false);
   const own = search.own.join(", ");
   const wanted = search.carried.length === 0 ? `fixes ${own} without adding an advisory` : `ships a bundle without ${describe(search.carried)}${own === "" ? "" : ` and fixes ${own}`}`;
-  const waits = waiting.length === 0 ? "" : `; exceptions cover what ${waiting.join(", ")} brings, but that isn't enough before it's ${services.config.releaseAgeDays} days old`;
+  const waits = exceptedWaitNote(waiting, `a version taken through them has to be at least ${services.config.releaseAgeDays} days old`);
   return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}${waits}`, vetoed: state.vetoes() };
 }
 

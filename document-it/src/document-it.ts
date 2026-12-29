@@ -158,14 +158,14 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
 }
 
 /**
- * The page a location, or an entry of the agent's lists, starts with, as the skill asks for. Whole: a name that only starts like
- * a page's, such as `Setup.md.old`, is another file's.
+ * The page a location, or an entry of the agent's lists, starts with, as the skill asks for. Whole: `../Setup.md` and
+ * `Setup.md.old` are other files.
  */
 function pageOf(entry: string, pages: ReadonlyArray<string>): string | undefined {
-  // Quotes, or a list's marker.
-  const text = entry.replace(/^[^\p{L}\p{N}_]+/u, "");
+  // A list's marker, and quotes or emphasis.
+  const text = entry.replace(/^(?:[-*] +)?["'`*]*/, "");
   const longestFirst = pages.toSorted((a, b) => b.length - a.length);
-  return longestFirst.find((page) => text.startsWith(page) && /^(?:#|:\d|["'`*)>\],;:.!?]*(?:$|\s))/.test(text.slice(page.length)));
+  return longestFirst.find((page) => text.startsWith(page) && /^(?::\d+(?:[-:]\d+)*)?(?:#|["'`*,;:.!?]*(?:$|\s))/.test(text.slice(page.length)));
 }
 
 /** The pages without an entry of their own. */

@@ -12,7 +12,7 @@
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
   finds without them, and they don't help it leave malware. The version also has to be past the release-age wait, unless
   its package is trusted: a newer one [waits](core/gate/reference.md#--rule-security), and `take-early` doesn't apply to
-  it. When a review is about to mark that PR ready and an exception in its files has expired, the gate judges it again,
+  it. Until then, the fix can be a partial one that needs no exception. When a review is about to mark that PR ready and an exception in its files has expired, the gate judges it again,
   and a rejected one stays a draft.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
@@ -54,8 +54,8 @@
 - When the coding agent's CLI exits with a nonzero status, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
-  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login, it's
-  the `cause` of the error thrown.
+  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login,
+  the error thrown is about the login, and the `CodingAgentExitError` is its `cause`.
 
 ### Fixed
 

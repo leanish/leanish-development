@@ -64,14 +64,14 @@ it("gives a finding its page's address beside the location, and changes no text"
   expect(report.match(/\*\*Page:\*\*/g)).toHaveLength(1);
 });
 
-it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "**guide.txt**", "- guide.txt, Checked.", "guide.txt — all of it", "guide.txt#port", "guide.txt:12", "guide.txt"])("takes %s for the page's own", async (entry) => {
+it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "**guide.txt**", "- guide.txt, Checked.", "guide.txt — all of it", "guide.txt#port", "guide.txt:12", "guide.txt:12-15, the port", "`guide.txt:12:3`", "guide.txt:12#port", "guide.txt"])("takes %s for the page's own", async (entry) => {
   const finding = { type: "wrong", impact: "breaks", location: entry, claim: "c", correction: "d", evidence: "e", confidence: 1 };
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages: [{ file: "guide.txt", address: "https://widget.example/guide" }] }, { audited: [entry], findings: [finding] });
   expect(result.notChecked).toEqual([]);
   expect(result.findings).toEqual([{ ...finding, address: "https://widget.example/guide" }]);
 });
 
-it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt)old.txt", "guide.txt.backup", "guide.txt-old.txt", "The rest of guide.txt", "docs/guide.txt"])("takes %s for another file's", async (entry) => {
+it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt)old.txt", "guide.txt.backup", "guide.txt-old.txt", "The rest of guide.txt", "docs/guide.txt", "../guide.txt:12", "/guide.txt:12", "guide.txt:12.txt", "guide.txt:12-old.txt"])("takes %s for another file's", async (entry) => {
   const finding = { type: "wrong", impact: "breaks", location: entry, claim: "c", correction: "d", evidence: "e", confidence: 1 };
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages: [{ file: "guide.txt", address: "https://widget.example/guide" }] }, { audited: [entry], findings: [finding] });
   expect(result.notChecked).toEqual(["guide.txt: the agent didn't say whether it checked it"]);
