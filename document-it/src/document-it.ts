@@ -141,7 +141,18 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   // The pages first: they are what's audited, and no project comes before another.
   const audit = await runAudit([docs.workingCopy, ...projects], input, run);
   const paths = docs.pages.map(({ file }) => file);
-  const complete = { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
+  const pageOf = entryPage(paths);
+  const elsewhere = audit.findings.filter(({ location }) => pageOf(location) === undefined);
+  const complete = {
+    ...audit,
+    findings: audit.findings.filter((finding) => !elsewhere.includes(finding)),
+    notChecked: [
+      ...audit.notChecked,
+      ...docs.skipped,
+      ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`),
+      ...elsewhere.map(({ location, claim }) => `${location}: not one of these pages, so what the agent says of it is left out: ${claim}`),
+    ],
+  };
   return {
     ...withAddresses(complete, docs.pages),
     docs: { name: docs.name, ...docs.origin },

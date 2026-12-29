@@ -128,14 +128,14 @@ describe("advisory snapshot", () => {
     const head = findingsOf([{ ...VITE, locations: ["package-lock.json"] }], snapshot);
     expect(base.map((finding) => [finding.version, finding.advisory, finding.reviewed])).toEqual([["8.2.0", "GHSA-wider-in-repo", false]]);
     expect(head.map((finding) => [finding.version, finding.advisory, finding.reviewed])).toEqual([["8.3.1", "GHSA-wider-in-repo", true]]);
-    const comparison = compareFindings(base, head);
+    const comparison = compareFindings(base, head, new Set());
     expect(comparison.inherited).toEqual([]);
     expect(comparison.added.map((finding) => [finding.version, finding.advisory])).toEqual([["8.3.1", "GHSA-wider-in-repo"]]);
     const verdict = comparisonVerdict(comparison, NO_EXCEPTIONS, snapshot, "2026-10-06");
     expect(verdict.failures).toEqual(["new: vite@8.3.1: GHSA-wider-in-repo has no exception"]);
     expect(verdict.warnings).toEqual([]);
     // Moving the other way, from the reviewed record to the repository-only one, inherits it.
-    const back = compareFindings(head, base);
+    const back = compareFindings(head, base, new Set());
     expect(back.added).toEqual([]);
     expect(comparisonVerdict(back, NO_EXCEPTIONS, snapshot, "2026-10-06").warnings).toEqual(["inherited: vite@8.2.0: GHSA-wider-in-repo (MEDIUM)"]);
     expect(sources(snapshot.advisories(YOUNG_VITE))).toEqual([["GHSA-wider-in-repo", "repository"]]);
@@ -232,7 +232,7 @@ describe("reviewed records overriding wider repository ranges", () => {
     }));
     const located = (pkg: PackageVersion) => findingsOf([{ ...pkg, locations: ["lockfile"] }], snapshot);
     const verdict = (base: PackageVersion, head: PackageVersion) =>
-      comparisonVerdict(compareFindings(located(base), located(head)), NO_EXCEPTIONS, snapshot, "2026-10-29");
+      comparisonVerdict(compareFindings(located(base), located(head), new Set()), NO_EXCEPTIONS, snapshot, "2026-10-29");
     expect(verdict(NETTY, NETTY_OLD)).toMatchObject({ failures: [expect.stringContaining(NETTY_GHSA)], warnings: [] });
     expect(verdict(NETTY_OLD, NETTY)).toMatchObject({ failures: [], warnings: [expect.stringContaining(NETTY_GHSA)] });
   });
@@ -585,7 +585,7 @@ describe("reviewed records overriding wider repository ranges", () => {
       const scan = scanOf(NETTY_OLD, snapshot);
       expect([scan.failures.length, scan.warnings.length]).toEqual(fails ? [1, 0] : [0, 1]);
       // A PR that leaves the version as it was: malware nobody could check fails as it does everywhere else.
-      const compared = comparisonVerdict(compareFindings(findings, findings), NO_EXCEPTIONS, snapshot, "2026-10-29");
+      const compared = comparisonVerdict(compareFindings(findings, findings, new Set()), NO_EXCEPTIONS, snapshot, "2026-10-29");
       expect(compared.failures).toHaveLength(fails && cweIds.length > 0 ? 1 : 0);
     });
 
@@ -725,7 +725,7 @@ describe("doubtful reviewed records never authorize a drop", () => {
     const located = (pkg: PackageVersion) => [{ ...pkg, locations: ["lockfile"] }];
     const base = findingsOf(located(OLD_VITE), snapshot);
     const head = findingsOf(located(VITE), snapshot);
-    expect(compareFindings(base, head)).toMatchObject({ added: [], fixed: [], inherited: [expect.objectContaining({ advisory: id })] });
+    expect(compareFindings(base, head, new Set())).toMatchObject({ added: [], fixed: [], inherited: [expect.objectContaining({ advisory: id })] });
     const exceptions = parseExceptions({ vulnerabilities: [
       { id: cve, package: VITE.name, version: VITE.version, paths: ["lockfile"], reason: "reviewed", expires: "2026-12-31" },
     ] });

@@ -17,7 +17,8 @@ const PAGE_EXTENSIONS = new Set([
 const CLONE_TIMEOUT_MS = 5 * 60 * 1000;
 
 export const gatherWiki: Gather = async (source, pages, scratch) => {
-  if (!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/wiki$/.test(source)) throw new Error(`the wiki's address must be like https://github.com/owner/repo/wiki; got '${withoutCredentials(source)}'`);
+  // Without quoting it: one that isn't just an address can have a token anywhere.
+  if (!/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/wiki$/.test(source)) throw new Error("the wiki's address must be like https://github.com/owner/repo/wiki");
   // Bare, and its pages read from the objects: with nothing checked out, the wiki can't bring links, filters or submodules.
   const clone = join(scratch, "clone.git");
   const unset = await noOtherRepository();

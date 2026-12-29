@@ -4,7 +4,7 @@ import { bumpCandidates } from "../src/bump-candidates.ts";
 import { securityCandidates } from "../src/security-candidates.ts";
 import { runCompare, runScan } from "../src/gate.ts";
 import { markdownSummary, REPORT_SCHEMA_VERSION } from "../src/report.ts";
-import { environment, files, tree } from "./required-fixture.ts";
+import { environment, files, json, locked, OLD, tree, vite } from "./required-fixture.ts";
 
 const GHSA = "GHSA-reviewed-ranges";
 
@@ -55,6 +55,28 @@ describe("reviewed-range decisions in the gate report", () => {
       : await runScan(tree(source, "head"), env);
     expect(outcome.failures).toEqual([]);
     expect(outcome.warnings).toEqual([expect.stringMatching(/vite@8\.3\.2: .*known-malicious.*only the package's own repository reports it/)]);
+  });
+
+  it("judges a bundled copy only its repository calls malware as unchanged only while the package that ships it is the same", async () => {
+    const bundling = (version: string) => ({ "package-lock.json": json({ lockfileVersion: 3, packages: {
+      "": {}, "node_modules/vite": { ...locked("vite", version), dependencies: { postcss: "8.5.28" }, bundleDependencies: ["postcss"] },
+      "node_modules/vite/node_modules/postcss": { version: "8.5.28", inBundle: true },
+    } }) });
+    const { env } = environment({
+      docs: { vite: { ...vite, time: { "8.3.2": OLD, "8.3.3": OLD } } },
+      affected: { "postcss@8.5.28": [GHSA] },
+      routes: {
+        "https://registry.npmjs.org/postcss/8.5.28": { body: { repository: "github:owner/project" } },
+        "https://api.github.com/repos/owner/project/security-advisories?state=published&per_page=100": { body: [{
+          ghsa_id: GHSA, state: "published", cwe_ids: ["CWE-506"], vulnerabilities: [{ package: { ecosystem: "npm", name: "postcss" }, vulnerable_version_range: "<9.0.0" }],
+        }] },
+        [`https://api.osv.dev/v1/vulns/${GHSA}`]: { body: { id: GHSA, affected: [{ package: { ecosystem: "npm", name: "postcss" }, versions: ["8.5.28"] }] } },
+      },
+    });
+    const same = await runCompare(tree(bundling("8.3.2")), tree(bundling("8.3.2"), "head"), env);
+    expect(same).toMatchObject({ failures: [], warnings: [expect.stringContaining("only the package's own repository calls it malware")] });
+    const moved = await runCompare(tree(bundling("8.3.2")), tree(bundling("8.3.3"), "head"), env);
+    expect(moved.failures).toEqual([expect.stringMatching(/^inherited: postcss@8\.5\.28: .*known-malicious/)]);
   });
 
   it.each(["security", "bump"] as const)("preserves snapshot notes for %s planning even without a security fix", async (mode) => {

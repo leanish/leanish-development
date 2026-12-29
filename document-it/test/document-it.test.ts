@@ -22,6 +22,9 @@ const AUDIT: Audit = {
   findings: [{ type: "stale", impact: "unsafe", location: "README.md#retries", claim: "It retries 5 times.", correction: "It retries 3 times.", evidence: "src/client.ts#RETRIES is 3", confidence: 0.9 }],
 };
 
+/** An answer about the pages of an export. */
+const PAGES_AUDIT: Audit = { ...AUDIT, audited: ["Home.md"], leftOut: [], findings: AUDIT.findings.map((finding) => ({ ...finding, location: "Home.md#retries" })) };
+
 const fenced = (value: unknown) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
 const tempDir = () => mkdtempSync(join(tmpdir(), "document-it-"));
 
@@ -145,9 +148,8 @@ describe("documentIt --external", () => {
 
   it("audits an export against every checkout it covers, and says which versions they were", async () => {
     const projects = [checkout(), checkout()].map((path) => realpathSync(path));
-    const answer = { ...AUDIT, audited: ["Home.md"], leftOut: [] };
     const args = ["--external", "widget-docs", "--config", config(projects), "--read-deny", "/a"];
-    const { exitCode, stdout, final, agent, denied } = await run(args, answer);
+    const { exitCode, stdout, final, agent, denied } = await run(args, PAGES_AUDIT);
     expect(exitCode).toBe(0);
     expect(agent.invocations[0]?.workingCopies.slice(1).map(({ path }) => path)).toEqual(projects);
     expect(denied).toEqual([["/a"]]);
@@ -157,13 +159,13 @@ describe("documentIt --external", () => {
     expect(stdout).toContain(`**Compared with the files in:** ${first}; ${second}\n`);
     expect(stdout).toContain("**Not checked:** Setup.md: the agent didn't say whether it checked it\n");
 
-    const { stdout: json } = await run([...args, "--json"], answer);
+    const { stdout: json } = await run([...args, "--json"], PAGES_AUDIT);
     expect(JSON.parse(json)).toMatchObject({ projects: projects.map((path) => ({ name: basename(path), branch: "main", commit: head(path) })) });
   });
 
   it("gives the agent no copy of a page that --read-deny covers", async () => {
     const directory = exportWith({ "Home.md": "x", "Private.md": "x" });
-    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory), "--read-deny", join(directory, "Private.md")], { ...AUDIT, audited: ["Home.md"] });
+    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory), "--read-deny", join(directory, "Private.md")], PAGES_AUDIT);
     expect(stdout).toContain("**Not checked:** Private.md: in a place the agent may not read\n");
   });
 
@@ -172,7 +174,7 @@ describe("documentIt --external", () => {
     const home = tempDir();
     symlinkSync(join(directory, "login"), join(home, ".claude-work"));
     vi.stubEnv("HOME", home);
-    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory)], { ...AUDIT, audited: ["Home.md"] });
+    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory)], PAGES_AUDIT);
     expect(stdout).toContain("**Not checked:** login/auth.md: in a place the agent may not read\n");
   });
 

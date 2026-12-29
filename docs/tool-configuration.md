@@ -81,7 +81,7 @@ The policy lives in the repository, and the gate's reference documents it:
 | File | What it has |
 |---|---|
 | [`.github/supply-chain.json`](../core/gate/reference.md#configuration-githubsupply-chainjson) | Lockfiles and builds, registries, `releaseAgeDays`, trusted packages, repository mappings and compatible lines |
-| [`.github/supply-chain-exceptions.json`](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson) | Exceptions for a vulnerability, a release age or a reviewed identity. Never for malware |
+| [`.github/supply-chain-exceptions.json`](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson) | Exceptions for a vulnerability, a release age or a reviewed identity. For malware, only [what just its own repository calls that](../core/gate/reference.md#how-each-source-counts), in a full scan |
 | [`.github/dependency-floors.json`](../core/gate/reference.md#floors-githubdependency-floorsjson) | Security and compatibility floors, and npm overrides |
 
 The gate judges a PR by the policy that the PR itself has. The tools read it from the base, and can't change it, with two exceptions: a PR that moves versions removes the [exceptions it leaves unused](../core/gate/reference.md#exceptions-githubsupply-chain-exceptionsjson), and secure-it adds, raises and [removes](../secure-it/reference.md#removing-redundant-security-floors) security floors. Compatibility floors stay.

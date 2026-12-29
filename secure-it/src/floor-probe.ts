@@ -3,6 +3,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { ActionsGitHub } from "@leanish/gate/actions-github";
+import { replacedLocations } from "@leanish/gate/carrier-candidates";
 import { compareFindings, type Finding, findingsOf } from "@leanish/gate/findings";
 import { type Floor, FLOORS_PATH, overrideAt } from "@leanish/gate/floors";
 import { type GateEnvironment, inventoryProblems, readSettings, type Settings, snapshotOptions, treeSources } from "@leanish/gate/gate";
@@ -107,7 +108,7 @@ async function judgeUnlocked(
   const baseVersions = new Set(basePackages.map(versionKey));
   const onBase = (finding: Finding) => baseVersions.has(versionKey(finding));
   const failuresOf = (baseline: ReadonlyArray<Finding>, judged: ReadonlyArray<Finding>) =>
-    comparisonVerdict(compareFindings(baseline, judged), settings.exceptions, snapshot, env.now().toISOString().slice(0, 10)).failures;
+    comparisonVerdict(compareFindings(baseline, judged, replacedLocations(before.npm, after.npm)), settings.exceptions, snapshot, env.now().toISOString().slice(0, 10)).failures;
   const failures = [...failuresOf([], others.filter((finding) => !onBase(finding))), ...failuresOf(findingsOf(basePackages, snapshot), others.filter(onBase))];
   return { recorded: findings.filter(isRecorded), problems: failures.map((failure) => `npm without the lockfile: ${failure}`) };
 }
