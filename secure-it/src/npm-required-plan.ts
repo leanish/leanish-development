@@ -36,7 +36,7 @@ export async function requiredNpmPlan(base: Tree, plan: ChangePlan, env: GateEnv
   const { proofs, targets } = await collectRequirements(base, plan, locks, registry, config, env.now());
   if (targets.length === 0) return plan;
   assertConsistentTargets(targets);
-  assertProvableTargets(targets, plan);
+  await assertGateProves(targets, base, plan, locks, registry, config, env.now());
   const baseline = [...locks.values()].flatMap(lockedPackages);
   const snapshot = await takeSnapshot(baseline.map((pkg) => ({ ...pkg, ecosystem: "npm" as const })), snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)), requiredVersions(proofs));
   for (const target of targets) await assertSafeTarget(target, baseline, snapshot, registry, exceptions, env.now(), locks, config);
@@ -126,18 +126,35 @@ function assertConsistentTargets(targets: ReadonlyArray<PlannedRequirement>): vo
 }
 
 /**
- * The gate exempts a young requirement only for a root it proves without exceptions (`verifiedSecurityRoots`). One that
- * only roots chosen through an exception need fails here, before a `take-early` attempt spends its label on it. A
- * requirement that is a security move of its own doesn't depend on them.
+ * Refuses, before a `take-early` attempt spends its label on it, a plan with young requirements that the gate would
+ * reject. The gate builds its proofs only from the roots it verifies without exceptions, with the rest as in base
+ * (`gatherRequiredProofs`), so this gathers them again that way. A note names no starting version: when two versions of a
+ * package move to the same one and only one needs the exception, neither counts, and the plan waits for the requirement's age.
  */
-function assertProvableTargets(targets: ReadonlyArray<PlannedRequirement>, { moves, notes = [] }: ChangePlan): void {
-  const throughException = ({ root }: PlannedRequirement) => notes.some((note) => isExceptedNote(note) && note.startsWith(`${root.name}@${root.version} `));
-  const ownFix = (target: PlannedRequirement) => moves.some((move) => isRequirementRoot(move) && move.name === target.name && move.to === target.version);
-  const exempt = targets.filter((target) => target.exempt && !ownFix(target));
-  const proved = new Set(exempt.filter((target) => !throughException(target)).map((target) => `${target.name}@${target.version}`));
-  const unproved = exempt.find((target) => !proved.has(`${target.name}@${target.version}`));
+async function assertGateProves(targets: ReadonlyArray<PlannedRequirement>, base: Tree, plan: ChangePlan, locks: ReadonlyMap<string, unknown>, registry: NpmRegistry, config: Config, now: Date): Promise<void> {
+  const throughException = (move: ChangePlan["moves"][number]) => (plan.notes ?? []).some((note) => isExceptedNote(note) && note.startsWith(`${move.name}@${move.to} `));
+  const roots = plan.moves.filter(isRequirementRoot);
+  const verified = roots.filter((root) => !throughException(root));
+  if (verified.length === roots.length) return;
+  const { targets: proved } = await collectRequirements(base, { ...plan, moves: verified }, locks, registry, config, now);
+  assertConsistentTargets([...targets, ...proved]);
+  for (const target of proved) {
+    const move = plan.moves.find((other) => other.ecosystem === "npm" && other.locations.includes(requirementLocation(target)));
+    if (move !== undefined && move.to !== target.version) throw new Error(`${target.name}: the gate requires ${target.version} at ${target.path}, not ${move.to}`);
+  }
+  const waits = (target: PlannedRequirement) => target.exempt
+    && lockedVersion(locks, target) !== target.version
+    && !roots.some((root) => root.name === target.name && root.to === target.version)
+    && !proved.some((other) => other.exempt && other.name === target.name && other.version === target.version);
+  const unproved = targets.find(waits);
   if (unproved === undefined) return;
-  throw new Error(`${unproved.reason}; ${unproved.root.name}@${unproved.root.version} was chosen through an exception, so the gate can't justify the young ${unproved.name}@${unproved.version}: it has to be old enough first`);
+  throw new Error(`${unproved.reason}; ${unproved.root.name}@${unproved.root.version} needs it, but the gate can't justify the young ${unproved.name}@${unproved.version} for a fix chosen through an exception: it has to be old enough first`);
+}
+
+/** What base has where `target` goes. */
+function lockedVersion(locks: ReadonlyMap<string, unknown>, target: PlannedRequirement): unknown {
+  const entry = (locks.get(target.lockfile) as { packages: Record<string, unknown> }).packages[target.path];
+  return isObject(entry) ? entry["version"] : undefined;
 }
 
 async function assertSafeTarget(target: PlannedRequirement, baseline: ReadonlyArray<LockedPackage>, snapshot: Snapshot, registry: NpmRegistry, exceptions: Exceptions, now: Date, locks: ReadonlyMap<string, unknown>, config: Config): Promise<void> {

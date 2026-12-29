@@ -33,39 +33,57 @@ describe("security-required npm planning and exact materialization", () => {
     expect(h.scans).toHaveLength(2); // One for planning, one for the independent gate.
   });
 
-  it("refuses a young requirement when only a root chosen through an exception needs it, as the gate would", async () => {
-    const notes = [exceptedNote("vite", "8.3.3", ["GHSA-new"])];
+  describe("when vite's fix was chosen through an exception", () => {
+    const EXCEPTIONS = { ".github/supply-chain-exceptions.json": json({
+      vulnerabilities: [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2099-12-31" }],
+      releaseAge: [{ package: "vite", version: "8.3.3", advisory: FIXED, reason: "exploited", expires: "2099-12-31" }],
+    }) };
     const affected = { "vite@8.3.2": [FIXED], "vite@8.3.3": ["GHSA-new"] };
-    const exceptions = { ".github/supply-chain-exceptions.json": json({
-      vulnerabilities: [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2099-12-31" }],
-      releaseAge: [{ package: "vite", version: "8.3.3", advisory: FIXED, reason: "exploited", expires: "2099-12-31" }],
-    }) };
-    const { env } = environment({ affected });
-    await expect(requiredNpmPlan(tree({ ...files(), ...exceptions }), { ...plan, notes }, env)).rejects.toThrow("vite@8.3.3 was chosen through an exception, so the gate can't justify the young postcss@8.5.29");
-    const { failures } = await runCompare(tree({ ...files(), ...exceptions }), tree({ ...files("8.3.3", "8.5.29"), ...exceptions }, "head"), env);
-    expect(failures).toEqual([expect.stringContaining("postcss@8.5.29")]);
-  });
-
-  it("keeps a young requirement of an excepted root when it's a security fix itself, as the gate does", async () => {
-    const affected = { "vite@8.3.2": [FIXED], "vite@8.3.3": ["GHSA-new"], "postcss@8.5.28": ["GHSA-postcss"], "postcss@8.5.29": ["GHSA-postcss"] };
-    const joint: ChangePlan = { ...plan, notes: [exceptedNote("vite", "8.3.3", ["GHSA-new"])], packages: ["npm|postcss", "npm|vite"], moves: [plan.moves[0]!,
-      { ...plan.moves[0]!, name: "postcss", from: "8.5.28", to: "8.5.30", mechanism: "npm-lock", locations: ["node_modules/postcss"], advisories: ["GHSA-postcss"] }] };
-    const exceptions = { ".github/supply-chain-exceptions.json": json({
-      vulnerabilities: [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2099-12-31" }],
-      releaseAge: [{ package: "vite", version: "8.3.3", advisory: FIXED, reason: "exploited", expires: "2099-12-31" }],
-    }) };
-    const { env } = environment({ affected });
-    const computed = await requiredNpmPlan(tree({ ...files(), ...exceptions }), joint, env);
-    expect(computed.requiredNpm).toMatchObject([{ name: "postcss", version: "8.5.30", exempt: true, root: { name: "vite" } }]);
-    expect((await runCompare(tree({ ...files(), ...exceptions }), tree({ ...files("8.3.3", "8.5.30"), ...exceptions }, "head"), env)).failures).toEqual([]);
-  });
-
-  it("keeps a young requirement that a root chosen without exceptions needs too", async () => {
-    const batch = securityBatch();
     const notes = [exceptedNote("vite", "8.3.3", ["GHSA-new"])];
-    const joint = { ...plan, notes, packages: ["npm|vite", "npm|bundler"], moves: [plan.moves[0]!, { ...plan.moves[0]!, name: "bundler", locations: ["node_modules/bundler"] }] };
-    const computed = await requiredNpmPlan(tree(batch.base), joint, environment(batch).env);
-    expect(computed.requiredNpm?.map((target) => [target.root.name, target.name])).toEqual([["vite", "postcss"], ["bundler", "postcss"]]);
+    const refusal = "the gate can't justify the young postcss@8.5.29 for a fix chosen through an exception";
+    /** What the gate says of the same change. */
+    const gateFailures = async (base: Record<string, string>, head: Record<string, string>, env: Parameters<typeof runCompare>[2]) =>
+      (await runCompare(tree({ ...base, ...EXCEPTIONS }), tree({ ...head, ...EXCEPTIONS }, "head"), env)).failures;
+    /** vite and bundler fixed together, the fix of each asking for its range of postcss. */
+    const withBundler = (bundlerNeeds: string) => {
+      const needing = (range: string) => ({ ...vite, versions: { ...vite.versions, "8.3.3": { ...metadata, dependencies: { postcss: range } } } });
+      const batch = securityBatch();
+      const joint: ChangePlan = { ...plan, notes, packages: ["npm|vite", "npm|bundler"], moves: [plan.moves[0]!, { ...plan.moves[0]!, name: "bundler", locations: ["node_modules/bundler"] }] };
+      const { env } = environment({ docs: { vite: needing("^8.5.29"), bundler: needing(bundlerNeeds) }, affected: { ...affected, "bundler@8.3.2": [FIXED] } });
+      return { batch, env, planned: () => requiredNpmPlan(tree({ ...batch.base, ...EXCEPTIONS }), joint, env) };
+    };
+
+    it("refuses a young requirement of that fix alone, as the gate does", async () => {
+      const { env } = environment({ affected });
+      await expect(requiredNpmPlan(tree({ ...files(), ...EXCEPTIONS }), { ...plan, notes }, env)).rejects.toThrow(refusal);
+      expect(await gateFailures(files(), files("8.3.3", "8.5.29"), env)).toEqual([expect.stringContaining("postcss@8.5.29")]);
+    });
+
+    it("refuses one that another fix would only need because of that one, as the gate does", async () => {
+      const { batch, env, planned } = withBundler("^8.5.28");
+      await expect(planned()).rejects.toThrow(refusal);
+      expect(await gateFailures(batch.base, batch.head, env)).toEqual([expect.stringContaining("postcss@8.5.29")]);
+    });
+
+    it("keeps one that another fix needs by itself, as the gate does", async () => {
+      const { batch, env, planned } = withBundler("^8.5.29");
+      expect((await planned()).requiredNpm?.map((target) => [target.root.name, target.name])).toEqual([["vite", "postcss"], ["bundler", "postcss"]]);
+      expect(await gateFailures(batch.base, batch.head, env)).toEqual([]);
+    });
+
+    it("keeps one that base already has there, as the gate does", async () => {
+      const { env } = environment({ affected });
+      await expect(requiredNpmPlan(tree({ ...files("8.3.2", "8.5.29"), ...EXCEPTIONS }), { ...plan, notes }, env)).resolves.toBeDefined();
+      expect(await gateFailures(files("8.3.2", "8.5.29"), files("8.3.3", "8.5.29"), env)).toEqual([]);
+    });
+
+    it("keeps one that is a security fix itself, as the gate does", async () => {
+      const { env } = environment({ affected: { ...affected, "postcss@8.5.28": ["GHSA-postcss"], "postcss@8.5.29": ["GHSA-postcss"] } });
+      const joint: ChangePlan = { ...plan, notes, packages: ["npm|postcss", "npm|vite"], moves: [plan.moves[0]!,
+        { ...plan.moves[0]!, name: "postcss", from: "8.5.28", to: "8.5.30", mechanism: "npm-lock", locations: ["node_modules/postcss"], advisories: ["GHSA-postcss"] }] };
+      expect((await requiredNpmPlan(tree({ ...files(), ...EXCEPTIONS }), joint, env)).requiredNpm).toMatchObject([{ name: "postcss", version: "8.5.30", exempt: true, root: { name: "vite" } }]);
+      expect(await gateFailures(files(), files("8.3.3", "8.5.30"), env)).toEqual([]);
+    });
   });
 
   it.each([true, false])("pins the lowest required target simultaneously, restores manifests (existing copy: %s)", async (existing) => {

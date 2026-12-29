@@ -138,7 +138,7 @@ For versions that a PR adds or changes:
 
 ## Automated test coverage
 
-[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts), with mocked commands, the publisher's choice of checks. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: the real runs of each release candidate cover that.
+[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts), with mocked commands, the publisher's choice of checks. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: real runs of a release candidate cover that when the gate changes.
 
 ## Gradle wrapper updates
 
