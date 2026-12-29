@@ -66,6 +66,13 @@ it("doesn't take a page for another whose name it starts with", async () => {
   expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
 });
 
+it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
+  const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: [entry] });
+  expect(result.audited).toEqual([entry.replace("guide.txt", "https://widget.example/guide")]);
+  expect(result.notChecked).toEqual([]);
+});
+
 it.each(["Setup.md.backup", "Setup.md+old, except Development"])("doesn't take %s, which isn't in the export, for the page its name starts with", async (entry) => {
   const { result } = await audit(docsWith({ "Setup.md": "x" }), { audited: [entry] });
   expect(result.notChecked).toEqual(["Setup.md: the agent didn't say whether it checked it"]);

@@ -511,6 +511,11 @@ describe("an action that only its repository calls malware, inside a local actio
       { how: "gets it from an action that becomes composite", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "gets it from an action that says it is composite through an alias", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yml": `name: &kind composite\n${composite(CHECKOUT).replace("composite", "*kind")}`, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "only wrote the action before using it", base: { ".github/workflows/ci.yml": written(CHECKOUT) }, head: { ".github/workflows/ci.yml": workflow(CHECKOUT) } },
+      ...["./.github/actions/Inner", "./.github\\actions\\inner", "./checkout/.github/actions/inner"].map((path) => (
+        { how: `calls it as ${path}, which only the runner may find`, base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow(path) } }
+      )),
+      { how: "calls another that calls one that isn't found", base: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ...PLAIN }, head: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
+      { how: "calls it with another case, having called one that isn't found", base: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup", "./.github/actions/Inner") } },
       { how: "names the action itself, having called it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner", CHECKOUT) } },
       { how: "gets a local action for it, having named it", base: { ".github/workflows/ci.yml": workflow(CHECKOUT) }, head: { ...INNER, ".github/workflows/ci.yml": workflow(CHECKOUT, "./.github/actions/inner") } },
     ])("fails when a workflow $how", async ({ base, head }) => {
@@ -521,10 +526,16 @@ describe("an action that only its repository calls malware, inside a local actio
       { how: "nothing changes", head: {} },
       { how: "a workflow that runs it calls it again", head: { ".github/workflows/ci.yml": workflow("./.github/actions/outer", "./.github/actions/inner") } },
       { how: "another workflow changes", head: { ".github/workflows/other.yml": workflow() } },
+      { how: "a workflow only writes the name of one that isn't found", head: { ".github/workflows/other.yml": written("./.github/actions/Inner") } },
     ])("only warns when $how", async ({ head }) => {
       const base = { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") };
       expect(await failures(base, { ...base, ...head }, reviewed)).toEqual([]);
     });
+  });
+
+  it("only warns when a workflow keeps calling a local action that isn't found", async () => {
+    const base = { ...INNER, ".github/workflows/ci.yml": workflow("./checkout/action") };
+    expect(await failures(base, { ...base, ".github/workflows/other.yml": workflow() }, true)).toEqual([]);
   });
 
   it("names who runs a local action, itself included when it's a cycle, and leaves the locations as they were", async () => {

@@ -41,7 +41,10 @@ export interface ActionsInventory {
   readonly docker: ReadonlyArray<string>;
   /** Every workflow and action file read, even one without any `uses:`. */
   readonly files: ReadonlyArray<string>;
-  /** For each file that others run as a local action or reusable workflow, those others, also through one another. */
+  /**
+   * For each file that others run as a local action or reusable workflow, those others, also through one another. A
+   * local action that isn't found counts as running every one (`<value> (<file>)` stands for that use).
+   */
   readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
@@ -137,10 +140,13 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
 /** Where a node is among those GitHub runs a `uses:` from: `jobs.<id>`, its `steps[]` and an action's `runs.steps[]`. */
 type Spot = "file" | "jobs" | "job" | "runs" | "steps" | "step" | "data";
 
+function isActionFile(file: string): boolean {
+  return /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
+}
+
 /** What a key at the top of `file` holds: a workflow has jobs, and only a composite action runs its steps. */
 function sectionOf(key: unknown, file: string, isComposite: () => boolean): Spot {
-  const isAction = /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
-  if (!isAction) return key === "jobs" ? "jobs" : "data";
+  if (!isActionFile(file)) return key === "jobs" ? "jobs" : "data";
   return key === "runs" && isComposite() ? "runs" : "data";
 }
 
@@ -157,7 +163,7 @@ function readsAsAction(value: string): boolean {
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
 export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
   // `missing`: the gap to report when none of `files` exists, and `caller`: who runs them (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined }> = [
+  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined; action?: string }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -168,14 +174,16 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const files: string[] = [];
   const gaps: string[] = [];
   const direct = new Map<string, Set<string>>();
+  const addCaller = (file: string, caller: string) => direct.set(file, (direct.get(file) ?? new Set()).add(caller));
+  const notFound = new Set<string>();
   while (queue.length > 0) {
-    const { files: candidates, missing, caller } = queue.shift()!;
+    const { files: candidates, missing, caller, action } = queue.shift()!;
     let found = false;
     for (const file of candidates) {
       const text = seen.has(file) ? undefined : await tree.read(file);
       if (text === undefined && !seen.has(file)) continue;
       // GitHub runs only the first: with both, `action.yaml` is just read.
-      if (caller !== undefined && !found) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
+      if (caller !== undefined && !found) addCaller(file, caller);
       found = true;
       if (text === undefined) continue;
       seen.add(file);
@@ -192,12 +200,20 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
         queue.push(
           LOCAL_WORKFLOW.test(path)
             ? { files: [path], caller, missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, action: local, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
+    if (!found && caller !== undefined && action !== undefined) {
+      const use = `${action} (${caller})`;
+      notFound.add(use);
+      addCaller(use, caller);
+    }
   }
+  // The runner may still find it, as one of those read here: a disk that ignores case, `\` on Windows, a link, or a
+  // second checkout in a folder.
+  for (const file of files) if (isActionFile(file)) for (const use of notFound) addCaller(file, use);
   return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])) };
 }
 

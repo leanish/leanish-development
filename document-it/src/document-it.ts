@@ -154,9 +154,7 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
   if (addresses.size === 0) return audit;
   // Also those without an address: one path can start with another.
-  const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  // Not a path that only starts or ends like a page's, such as a project's file.
-  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})(?![\\w/-]|\\.\\w)`, "g");
+  const page = new RegExp(pagePattern(pages.map(({ file }) => file)), "g");
   const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
   return {
     ...audit,
@@ -168,10 +166,19 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   };
 }
 
-/** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
+/** Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a project's file. */
+function pagePattern(pages: ReadonlyArray<string>): string {
+  const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
+  return `(?<![\\w./-])(?:${paths.join("|")})(?![\\w/+-]|\\.\\w)`;
+}
+
+/**
+ * The pages without an entry of their own. An entry starts with its page's path, maybe quoted. The paths match as in
+ * `withAddresses`: otherwise the report could give one page as audited and as not checked.
+ */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
-  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page) && /^(?:$|[\s,:;#])/.test(entry.slice(page.length)))));
+  const start = new RegExp(`^[\\s"'\`*(<[]*?(${pagePattern(pages)})`);
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => start.exec(entry)?.[1]));
   return pages.filter((page) => !mentioned.has(page));
 }
 

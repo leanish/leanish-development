@@ -45,7 +45,7 @@ export const SENSITIVE_HOME_PATHS: ReadonlyArray<string> = [
   "Library/Keychains",
 ];
 
-/** Whatever starts like this in the home is taken for an agent's login: people keep one folder for each account, such as `.codex-work`. */
+/** Whatever starts like this in the home, in any case, is taken for an agent's login: people keep one folder for each account, such as `.codex-work`. */
 const AGENT_LOGIN_PREFIXES = [".codex", ".claude"];
 
 export interface GitIdentity {
@@ -104,8 +104,8 @@ export interface Machine {
   readonly home: string;
   readonly exists: (path: string) => boolean;
   readonly realpath: (path: string) => string;
-  /** The names of what a directory has. */
-  readonly list: (path: string) => ReadonlyArray<string>;
+  /** The names of what a directory has. Optional, so that a `Machine` written before it still type-checks. */
+  readonly list?: (path: string) => ReadonlyArray<string>;
 }
 
 /**
@@ -186,7 +186,7 @@ function agentLogins(home: string, list: (path: string) => ReadonlyArray<string>
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
   }
-  return names.filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.startsWith(prefix))).map((name) => join(home, name));
+  return names.filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix))).map((name) => join(home, name));
 }
 
 /** The login file of `loginHome`, and its canonical path when it exists: never readable by the agent's commands. */
