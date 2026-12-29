@@ -233,9 +233,13 @@ describe("securityCandidates", () => {
     expect(found.fixes[0]).toMatchObject({ malicious: true, unfixable: ["GHSA-c"], to: { version: "1.0.2", aged: true } });
   });
 
-  it.each(["MAL-2026-1", "GHSA-a"])("leaves a fix undecided when a publish time can't be read, and still fixes the rest (%s)", async (advisory) => {
+  it.each([
+    { name: "malware", advisory: "MAL-2026-1", excepted: false },
+    { name: "an ordinary fix", advisory: "GHSA-a", excepted: false },
+    { name: "a fix only an exception allows", advisory: "GHSA-a", excepted: true },
+  ])("stops when a publish time can't be read: $name", async ({ advisory, excepted }) => {
     const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
-    const env = environment({ "g:lib@1.0": [advisory], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });
+    const env = environment({ "g:lib@1.0": [advisory], "g:lib@1.1": excepted ? ["GHSA-new"] : [], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });
     const maven = fakeFetch({
       "https://repo1.maven.org/maven2/g/lib/maven-metadata.xml": { text: "<metadata><versioning><versions><version>1.0</version><version>1.1</version></versions></versioning></metadata>" },
       [pom("1.0")]: { text: "<project/>", headers: { "last-modified": new Date(OLD).toUTCString() } },
@@ -243,9 +247,9 @@ describe("securityCandidates", () => {
     });
     const fetch: GateEnvironment["fetch"] = (url, init) => (String(url).startsWith("https://repo1.maven.org/") ? maven : env.fetch)(url, init);
     const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [{ id: ":runtimeClasspath", kind: "project", resolved: [{ group: "g", name: "lib", version: "1.0" }], unresolved: [], declared: [], error: undefined }] }] };
-    const { fixes } = await securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "" }), { ...env, fetch }, { head: gradle });
-    expect(fixes.find((fix) => fix.name === "g:lib")).toMatchObject({ to: undefined, undecided: true, problem: expect.stringMatching(/^g:lib@1\.0's fix can't be decided: POM lookup .* failed with HTTP 429/) });
-    expect(fixes.find((fix) => fix.name === "other")?.to?.version).toBe("1.0.1");
+    const exceptions = { vulnerabilities: [{ id: "GHSA-new", package: "g:lib", version: "1.1", paths: [":runtimeClasspath"], reason: "not reachable", expires: "2026-12-31" }] };
+    const candidates = securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "", ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) }), { ...env, fetch }, { head: gradle });
+    await expect(candidates).rejects.toThrow(/POM lookup .* failed with HTTP 429/);
   });
 
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {

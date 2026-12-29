@@ -2,6 +2,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { RECORD } from "./export-record.ts";
+
 const AGENT_INSTRUCTIONS = /^(claude(\.local)?|agents(\.override)?)\.md$/i;
 const MAX_PAGES = 500;
 const MAX_PAGE_BYTES = 1024 * 1024;
@@ -59,6 +61,8 @@ function whyNot(file: string, size: number): string | undefined {
   const parts = file.split("/");
   // Also keeps out `..`.
   if (parts.some((part) => part.startsWith("."))) return "a hidden file";
+  // In any case: some disks don't tell them apart.
+  if (parts[0]!.toLowerCase() === RECORD) return `in the place of the export's own ${RECORD}`;
   if (AGENT_INSTRUCTIONS.test(parts.at(-1)!)) return "instructions for coding agents";
   // Names can be bytes, decoded by now: two different ones could look the same.
   if (file.includes("\uFFFD")) return "its name isn't UTF-8";

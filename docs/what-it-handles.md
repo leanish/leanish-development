@@ -23,6 +23,8 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. Except for a trusted one, it's still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
 
+The row on findings only a repository reports needs an answer from the reviewed sources. Without one, [they count as reviewed](../core/gate/reference.md#how-each-source-counts).
+
 A finding is a package and an advisory together: a CVE and its GHSA count once, and another vulnerable copy of the same package isn't a new finding.
 
 **What it doesn't mean:**

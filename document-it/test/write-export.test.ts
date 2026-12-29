@@ -153,6 +153,17 @@ describe("writeExport", () => {
     expect(readdirSync(parent)).toEqual(["widget"]);
   });
 
+  it("skips a page in the place of its own record", async () => {
+    const directory = join(tempDir(), "widget");
+    const record = await writeExport(SOURCE, directory, async (_source, pages) => {
+      for (const file of ["Document-it.json/Guide.md", "Home.md"]) await pages.add({ file }, 1, () => Buffer.from("x"));
+      return {};
+    });
+    expect(record.pages).toEqual([{ file: "Home.md" }]);
+    expect(record.skipped).toEqual([{ page: "Document-it.json/Guide.md", reason: "in the place of the export's own document-it.json" }]);
+    expect(filesIn(directory)).toEqual(["Home.md", "document-it.json"]);
+  });
+
   it("accounts for the pages over the limit", async () => {
     const record = await writeExport(SOURCE, join(tempDir(), "widget"), async (_source, pages) => {
       for (let i = 1000; i < 1502; i++) await pages.add({ file: `${i}.md` }, 1, () => Buffer.from("x"));
