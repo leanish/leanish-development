@@ -81,13 +81,16 @@ it.each([
   ["setup.txt#version-1.2.", "https://widget.example/?lang=en#install #version-1.2."],
   ["`setup.txt#std:option`: the flag", "`https://widget.example/?lang=en#install #std:option`: the flag"],
   ["`setup.txt#Getting started`", "`https://widget.example/?lang=en#install #Getting started`"],
+  ["`setup.txt#Migrating guide.txt`, see guide.txt", "`https://widget.example/?lang=en#install #Migrating guide.txt`, see https://widget.example/guide"],
+  ["\"setup.txt#Migrating guide.txt\", see guide.txt", "\"https://widget.example/?lang=en#install #Migrating guide.txt\", see https://widget.example/guide"],
+  ["setup.txt#Migrating guide.txt", "https://widget.example/?lang=en#install #Migrating guide.txt"],
   ["`guide.txt#Getting started`", "`https://widget.example/guide#Getting started`"],
   ["guide.txt#version-1.2, except News", "https://widget.example/guide#version-1.2, except News"],
   ["setup.txt:3", "https://widget.example/?lang=en#install (line 3 of the export)"],
 ])("keeps the page's address whole in %s", async (written, shown) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }, { file: "setup.txt", address: "https://widget.example/?lang=en#install" }];
   const finding = { type: "wrong", impact: "breaks", location: written, claim: "c", correction: "d", evidence: written, confidence: 1 };
-  const other = written.includes("guide.txt") ? "setup.txt" : "guide.txt";
+  const other = written.includes("setup.txt") ? "guide.txt" : "setup.txt";
   const { result } = await audit({ ...docsWith({ "guide.txt": "x", "setup.txt": "x" }), pages }, { audited: [written, other], findings: [finding] });
   expect(result.audited[0]).toBe(shown);
   expect(result.findings).toMatchObject([{ location: shown, evidence: shown }]);
