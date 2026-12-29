@@ -134,8 +134,13 @@ export function sourceProblems(packages: ReadonlyArray<LockedPackage>, registrie
 }
 
 /** A URL without its credentials and query, where a signature goes: the report is easier to reach than the lockfile. */
-function withoutSecrets(url: string): string {
-  return url.replace(/\/\/(?!git@)[^/?#]*@/, "//").replace(/\?[^#]*/, "");
+function withoutSecrets(text: string): string {
+  const url = URL.parse(text);
+  if (url === null) return "a URL that can't be read";
+  url.username = "";
+  url.password = "";
+  url.search = "";
+  return url.href;
 }
 
 /**

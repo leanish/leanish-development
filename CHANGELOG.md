@@ -26,8 +26,8 @@
 - The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
-  action, a new use fails in a workflow file that didn't run that version, directly or through a local action, and
-  [only warns in one that did](docs/coverage-gaps.md#github-actions).
+  action, a use in a file that didn't have that version fails, and so does a workflow that starts to run it, also through
+  a local action. [A second use](docs/coverage-gaps.md#github-actions) where it already ran only warns.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm

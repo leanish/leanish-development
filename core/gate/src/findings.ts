@@ -17,8 +17,8 @@ import type { Ecosystem } from "./versions.ts";
 export interface Located extends PackageVersion {
   /** Where this version is installed or resolved: lockfile paths, Gradle configuration ids, workflow files. */
   readonly locations: ReadonlyArray<string>;
-  /** For an action, the files that run it through a local action or reusable workflow at `locations`. */
-  readonly callers?: ReadonlyArray<string>;
+  /** For an action, the files that run it: those of `locations` where it isn't just written, and those that run them. */
+  readonly runBy?: ReadonlyArray<string>;
 }
 
 export interface Finding {
@@ -40,7 +40,7 @@ export interface Finding {
   readonly severity: string | undefined;
   readonly locations: ReadonlyArray<string>;
   /** As in `Located`: they only decide whether it's `unchanged`, since an exception names locations. */
-  readonly callers?: ReadonlyArray<string>;
+  readonly runBy?: ReadonlyArray<string>;
 }
 
 /** `npm|lib|GHSA-…`: what makes two findings the same finding. */
@@ -102,7 +102,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         summary: entry.summary,
         severity: entry.severity,
         locations: pkg.locations,
-        ...(pkg.callers === undefined ? {} : { callers: pkg.callers }),
+        ...(pkg.runBy === undefined ? {} : { runBy: pkg.runBy }),
       });
     }
   }
@@ -114,7 +114,7 @@ export interface Comparison {
   readonly added: ReadonlyArray<Finding>;
   /** In head, inherited from base's findings with its key (`inherits`): warnings. */
   readonly inherited: ReadonlyArray<Finding>;
-  /** The `inherited` findings on a version base has at every location they're at, run from no other file: what the change left as it was. */
+  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them: what the change left as it was. */
   readonly unchanged: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
@@ -126,14 +126,20 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
   const headKeys = new Set(head.map(findingKey));
   const inherited = (finding: Finding) => inherits(baseline, findingKey(finding), finding.reviewed);
   const versioned = (finding: Finding) => `${findingKey(finding)}|${finding.version}`;
-  const places = (finding: Finding) => [...finding.locations, ...finding.callers ?? []];
-  const onBase = new Map<string, Set<string>>();
-  for (const finding of base) onBase.set(versioned(finding), new Set([...onBase.get(versioned(finding)) ?? [], ...places(finding)]));
+  const onBase = new Map<string, { locations: Set<string>; runBy: Set<string> }>();
+  for (const finding of base) {
+    const before = onBase.get(versioned(finding));
+    onBase.set(versioned(finding), { locations: new Set([...before?.locations ?? [], ...finding.locations]), runBy: new Set([...before?.runBy ?? [], ...finding.runBy ?? []]) });
+  }
+  const asBefore = (finding: Finding): boolean => {
+    const before = onBase.get(versioned(finding));
+    return before !== undefined && finding.locations.every((location) => before.locations.has(location)) && (finding.runBy ?? []).every((file) => before.runBy.has(file));
+  };
   const kept = head.filter(inherited);
   return {
     added: head.filter((finding) => !inherited(finding)),
     inherited: kept,
-    unchanged: new Set(kept.filter((finding) => places(finding).every((place) => onBase.get(versioned(finding))?.has(place) === true))),
+    unchanged: new Set(kept.filter(asBefore)),
     fixed: base.filter((finding) => !headKeys.has(findingKey(finding))),
   };
 }

@@ -270,7 +270,7 @@ describe("resolving uses", () => {
       },
     ]);
     expect(actionsLocated(head, resolutions)).toEqual([
-      { ecosystem: "GitHub Actions", name: "actions/checkout", version: "v7.0.1", locations: ["ci.yml"], callers: [] },
+      { ecosystem: "GitHub Actions", name: "actions/checkout", version: "v7.0.1", locations: ["ci.yml"], runBy: ["ci.yml"] },
     ]);
     expect(actionGaps(head, resolutions)).toHaveLength(3);
   });
@@ -482,6 +482,8 @@ describe("an action that only its repository calls malware, inside a local actio
   const steps = (...uses: string[]) => `steps:\n${uses.map((use) => `      - uses: ${use}\n`).join("")}`;
   const workflow = (...uses: string[]) => `on: push\njobs:\n  a:\n    ${steps(...uses)}`;
   const composite = (...uses: string[]) => `runs:\n    using: composite\n    ${steps(...uses)}`;
+  /** Where GitHub runs nothing, though its keys are the same. */
+  const written = (use: string) => `on: push\nenv:\n  steps:\n      - uses: ${use}\njobs:\n  a:\n    ${steps()}`;
   const call = (path: string) => `on: push\njobs:\n  a:\n    uses: ${path}\n`;
   const CHECKOUT = `actions/checkout@${CHECKOUT_SHA} # v7.0.1`;
   const INNER = { ".github/actions/inner/action.yml": composite(CHECKOUT) };
@@ -504,7 +506,11 @@ describe("an action that only its repository calls malware, inside a local actio
       { how: "calls it", base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "calls another that calls it", base: { ...INNER, ...OUTER, ...PLAIN }, head: { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
       { how: "calls a workflow that calls it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner"), ".github/workflows/new.yml": call("./.github/workflows/ci.yml") } },
-    ])("fails when a workflow that didn't run it $how", async ({ base, head }) => {
+      { how: "only wrote its name before calling it", base: { ...INNER, ".github/workflows/ci.yml": written("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "only wrote the action before using it", base: { ".github/workflows/ci.yml": written(CHECKOUT) }, head: { ".github/workflows/ci.yml": workflow(CHECKOUT) } },
+      { how: "names the action itself, having called it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner", CHECKOUT) } },
+      { how: "gets a local action for it, having named it", base: { ".github/workflows/ci.yml": workflow(CHECKOUT) }, head: { ...INNER, ".github/workflows/ci.yml": workflow(CHECKOUT, "./.github/actions/inner") } },
+    ])("fails when a workflow $how", async ({ base, head }) => {
       expect(await failures(base, head, reviewed)).toEqual([expect.stringContaining("known-malicious")]);
     });
 
@@ -522,7 +528,7 @@ describe("an action that only its repository calls malware, inside a local actio
     const read = await readActionsInventory(tree({ ...OUTER, ".github/actions/inner/action.yml": composite(CHECKOUT, "./.github/actions/outer"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") }));
     const [inner, outer, ci] = [".github/actions/inner/action.yml", ".github/actions/outer/action.yml", ".github/workflows/ci.yml"];
     expect(read.callers).toEqual(new Map([[inner, new Set([outer, inner, ci])], [outer, new Set([inner, outer, ci])]]));
-    expect(actionsLocated(read, await resolveUses([read], github()))).toMatchObject([{ locations: [inner] }]);
+    expect(actionsLocated(read, await resolveUses([read], github()))).toMatchObject([{ locations: [inner], runBy: [inner, outer, ci] }]);
   });
 });
 
