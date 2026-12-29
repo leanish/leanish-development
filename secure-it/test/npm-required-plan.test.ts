@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runCompare } from "@leanish/gate/gate";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
+import { exceptedNote } from "@leanish/gate/young-fixes";
 import { environment, files, FIXED, json, locked, metadata, NOW, OLD, postcss, tree, vite, YOUNG, securityBatch, bridgeBatch, chainBatch } from "@leanish/gate/test/required-fixture";
 import { materializeInCopy } from "../src/npm-materialize.ts";
 import { addedAdvisories, requiredNpmPlan } from "../src/npm-required-plan.ts";
@@ -30,6 +31,41 @@ describe("security-required npm planning and exact materialization", () => {
     expect(computed.requiredNpm?.map((target) => [target.name, target.version])).toEqual([["postcss", "8.5.29"], ["postcss", "8.5.29"]]);
     expect((await runCompare(tree(batch.base), tree(batch.head, "head"), h.env)).failures).toEqual([]);
     expect(h.scans).toHaveLength(2); // One for planning, one for the independent gate.
+  });
+
+  it("refuses a young requirement when only a root chosen through an exception needs it, as the gate would", async () => {
+    const notes = [exceptedNote("vite", "8.3.3", ["GHSA-new"])];
+    const affected = { "vite@8.3.2": [FIXED], "vite@8.3.3": ["GHSA-new"] };
+    const exceptions = { ".github/supply-chain-exceptions.json": json({
+      vulnerabilities: [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2099-12-31" }],
+      releaseAge: [{ package: "vite", version: "8.3.3", advisory: FIXED, reason: "exploited", expires: "2099-12-31" }],
+    }) };
+    const { env } = environment({ affected });
+    await expect(requiredNpmPlan(tree({ ...files(), ...exceptions }), { ...plan, notes }, env)).rejects.toThrow("vite@8.3.3 was chosen through an exception, so the gate can't justify the young postcss@8.5.29");
+    const { failures } = await runCompare(tree({ ...files(), ...exceptions }), tree({ ...files("8.3.3", "8.5.29"), ...exceptions }, "head"), env);
+    expect(failures).toEqual([expect.stringContaining("postcss@8.5.29")]);
+  });
+
+  it("keeps a young requirement of an excepted root when it's a security fix itself, as the gate does", async () => {
+    const affected = { "vite@8.3.2": [FIXED], "vite@8.3.3": ["GHSA-new"], "postcss@8.5.28": ["GHSA-postcss"], "postcss@8.5.29": ["GHSA-postcss"] };
+    const joint: ChangePlan = { ...plan, notes: [exceptedNote("vite", "8.3.3", ["GHSA-new"])], packages: ["npm|postcss", "npm|vite"], moves: [plan.moves[0]!,
+      { ...plan.moves[0]!, name: "postcss", from: "8.5.28", to: "8.5.30", mechanism: "npm-lock", locations: ["node_modules/postcss"], advisories: ["GHSA-postcss"] }] };
+    const exceptions = { ".github/supply-chain-exceptions.json": json({
+      vulnerabilities: [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2099-12-31" }],
+      releaseAge: [{ package: "vite", version: "8.3.3", advisory: FIXED, reason: "exploited", expires: "2099-12-31" }],
+    }) };
+    const { env } = environment({ affected });
+    const computed = await requiredNpmPlan(tree({ ...files(), ...exceptions }), joint, env);
+    expect(computed.requiredNpm).toMatchObject([{ name: "postcss", version: "8.5.30", exempt: true, root: { name: "vite" } }]);
+    expect((await runCompare(tree({ ...files(), ...exceptions }), tree({ ...files("8.3.3", "8.5.30"), ...exceptions }, "head"), env)).failures).toEqual([]);
+  });
+
+  it("keeps a young requirement that a root chosen without exceptions needs too", async () => {
+    const batch = securityBatch();
+    const notes = [exceptedNote("vite", "8.3.3", ["GHSA-new"])];
+    const joint = { ...plan, notes, packages: ["npm|vite", "npm|bundler"], moves: [plan.moves[0]!, { ...plan.moves[0]!, name: "bundler", locations: ["node_modules/bundler"] }] };
+    const computed = await requiredNpmPlan(tree(batch.base), joint, environment(batch).env);
+    expect(computed.requiredNpm?.map((target) => [target.root.name, target.name])).toEqual([["vite", "postcss"], ["bundler", "postcss"]]);
   });
 
   it.each([true, false])("pins the lowest required target simultaneously, restores manifests (existing copy: %s)", async (existing) => {

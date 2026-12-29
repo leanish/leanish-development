@@ -38,7 +38,7 @@ import type { Snapshot } from "./snapshot.ts";
 import { takeSnapshot } from "./take-snapshot.ts";
 import type { Tree } from "./tree.ts";
 import { type Ecosystem, versionScheme } from "./versions.ts";
-import { compatibleLine, exceptedGroups, exceptedNote, fixes, movesFrom, nearestVetoes, reviewedGroups, ruleChoice, targetsOf, type VersionCatalog, type Veto, vetoesOf, vetoFields, vetoNote } from "./young-fixes.ts";
+import { broughtGroups, compatibleLine, exceptedGroups, exceptedNote, fixes, movesFrom, nearestVetoes, reviewedGroups, ruleChoice, targetsOf, type VersionCatalog, type Veto, vetoesOf, vetoFields, vetoNote } from "./young-fixes.ts";
 
 export interface SecurityMove {
   readonly version: string;
@@ -455,7 +455,7 @@ async function chooseMove(
     },
     problem: undefined,
     ...vetoFields(nearestVetoes(vetoes, order, version)),
-    ...(usesExceptions ? { notes: [exceptedNote(name.name, version, [...excepted(version, fixable)].sort())] } : {}),
+    ...(usesExceptions ? { notes: [exceptedNote(name.name, version, broughtGroups(snapshot, { ...name, version }, pkg.version, excepted(version, fixable)))] } : {}),
   });
   const none = (why: string): SecurityFix => ({ ...base, unfixable, to: undefined, problem: why });
   if (malicious) {

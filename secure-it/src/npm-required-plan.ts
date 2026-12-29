@@ -16,7 +16,7 @@ import { registryConstraints } from "@leanish/gate/npm-required-gate";
 import { requiredClosure, requiredPath, requiredVersions, type RequiredTarget, type RequiredNode, type RequiredProof } from "@leanish/gate/npm-required";
 import { takeSnapshot } from "@leanish/gate/take-snapshot";
 import type { Tree } from "@leanish/gate/tree";
-import { baselineEvidence, compatibleLine, reviewedGroups } from "@leanish/gate/young-fixes";
+import { baselineEvidence, compatibleLine, isExceptedNote, reviewedGroups } from "@leanish/gate/young-fixes";
 import { lockfilesOf } from "@leanish/tool-runtime/inventories";
 import { NpmGraph } from "@leanish/tool-runtime/npm-graph";
 
@@ -36,6 +36,7 @@ export async function requiredNpmPlan(base: Tree, plan: ChangePlan, env: GateEnv
   const { proofs, targets } = await collectRequirements(base, plan, locks, registry, config, env.now());
   if (targets.length === 0) return plan;
   assertConsistentTargets(targets);
+  assertProvableTargets(targets, plan);
   const baseline = [...locks.values()].flatMap(lockedPackages);
   const snapshot = await takeSnapshot(baseline.map((pkg) => ({ ...pkg, ecosystem: "npm" as const })), snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)), requiredVersions(proofs));
   for (const target of targets) await assertSafeTarget(target, baseline, snapshot, registry, exceptions, env.now(), locks, config);
@@ -122,6 +123,21 @@ function assertConsistentTargets(targets: ReadonlyArray<PlannedRequirement>): vo
       throw new Error(`${target.name}: conflicting required targets at ${target.path}`);
     }
   }
+}
+
+/**
+ * The gate exempts a young requirement only for a root it proves without exceptions (`verifiedSecurityRoots`). One that
+ * only roots chosen through an exception need fails here, before a `take-early` attempt spends its label on it. A
+ * requirement that is a security move of its own doesn't depend on them.
+ */
+function assertProvableTargets(targets: ReadonlyArray<PlannedRequirement>, { moves, notes = [] }: ChangePlan): void {
+  const throughException = ({ root }: PlannedRequirement) => notes.some((note) => isExceptedNote(note) && note.startsWith(`${root.name}@${root.version} `));
+  const ownFix = (target: PlannedRequirement) => moves.some((move) => isRequirementRoot(move) && move.name === target.name && move.to === target.version);
+  const exempt = targets.filter((target) => target.exempt && !ownFix(target));
+  const proved = new Set(exempt.filter((target) => !throughException(target)).map((target) => `${target.name}@${target.version}`));
+  const unproved = exempt.find((target) => !proved.has(`${target.name}@${target.version}`));
+  if (unproved === undefined) return;
+  throw new Error(`${unproved.reason}; ${unproved.root.name}@${unproved.root.version} was chosen through an exception, so the gate can't justify the young ${unproved.name}@${unproved.version}: it has to be old enough first`);
 }
 
 async function assertSafeTarget(target: PlannedRequirement, baseline: ReadonlyArray<LockedPackage>, snapshot: Snapshot, registry: NpmRegistry, exceptions: Exceptions, now: Date, locks: ReadonlyMap<string, unknown>, config: Config): Promise<void> {

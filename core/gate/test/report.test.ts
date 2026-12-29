@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { markdownSummary, type Report } from "../src/report.ts";
+import { emitReport, markdownSummary, type Report } from "../src/report.ts";
 
 const REPORT: Report = {
   schemaVersion: 2, mode: "compare", tool: { commit: undefined, osvScanner: undefined }, configDigest: "default", baseSha: undefined, headSha: "abc",
@@ -17,4 +17,10 @@ it("shows what the PR names as it is in the summary, so that it can't format it 
   expect(summary).toContain(`**Error:** ${shown}\n`);
   expect(summary).toContain(`**Cooldown not evaluated:** ${shown}\n`);
   expect(summary).not.toContain(name);
+});
+
+it("logs each note and gap on one line, so that the rest of it can't pass for a command", async () => {
+  const lines: string[] = [];
+  await emitReport({ ...REPORT, notes: ["a\n::error::b"], gaps: ["c\r\n  d"] }, { reportPath: undefined, summaryPath: undefined, annotations: true, log: (line) => lines.push(line) });
+  expect(lines).toEqual(["? gap: c d", "· a ::error::b", "supply-chain compare: fail"]);
 });

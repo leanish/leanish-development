@@ -323,6 +323,13 @@ describe("securityCandidates", () => {
       expect(await chosen("1.1")).toEqual({ version: "1.1", line: "1", aged: false, major: false, blockers: [] });
     });
 
+    it("names only what the version brings, not an excepted advisory that was already there", async () => {
+      const inherited = { "lib@1.0.0": ["GHSA-a", "GHSA-old"], "lib@1.0.1": ["GHSA-new", "GHSA-old"] };
+      const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception, { ...exception, id: "GHSA-old" }] }) });
+      const found = await securityCandidates(head, environment(inherited, registry));
+      expect(found.fixes[0]).toMatchObject({ to: { version: "1.0.1" }, notes: [expect.stringMatching(/^lib@1\.0\.1 was chosen with GHSA-new, which/)] });
+    });
+
     it("needs every advisory the version brings covered", async () => {
       const found = await securityCandidates(await excepting(exception), environment({ ...affected, "lib@1.0.1": ["GHSA-new", "GHSA-more"] }, registry));
       expect(found.fixes[0]?.to).toBeUndefined();

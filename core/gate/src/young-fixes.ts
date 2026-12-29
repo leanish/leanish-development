@@ -123,6 +123,13 @@ export function exceptedGroups(snapshot: Snapshot, pkg: Located, targets: Readon
   return new Set(findingsOf([pkg], snapshot).filter((finding) => !targets.includes(finding.advisory) && excuses(finding, snapshot)).map((finding) => finding.advisory));
 }
 
+/** Of `groups` on `pkg`, the ones a move from `from` brings: what `from` already had (`inherits`) isn't its doing. */
+export function broughtGroups(snapshot: Snapshot, pkg: PackageVersion, from: string, groups: ReadonlySet<string>): string[] {
+  const before = baselineEvidence(snapshot, [{ ...pkg, version: from }]);
+  const reviewed = reviewedGroups(snapshot, pkg);
+  return [...groups].filter((group) => !inherits(before, group, reviewed.has(group))).sort();
+}
+
 const EXCEPTED = ", which the repository's exceptions cover: no version without an advisory of its own can be taken for this now";
 
 /** For people: that `version` was chosen although it has `advisories`. Starts with the moved package, as a retry reads it. */

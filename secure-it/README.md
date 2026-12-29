@@ -18,7 +18,7 @@ If there's malware, it goes first: no other fix runs while it remains. secure-it
 ## Why you can trust the pull request
 
 - **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. The tool writes npm dependencies and lockfiles itself, and rejects any edit the agent makes to them.
-- **It's checked before you see it.** The gate must pass, and every fix it publishes must land and clear the advisories it set out to fix. If a batch leaves a fix out, the pull request says so.
+- **It's checked before you see it.** The gate must pass, and every fix it publishes must land and clear the advisories it set out to fix. If a batch leaves a fix out, the pull request says so, except for an npm fix that its peers hold back: look for that one in the run's report.
 - **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green and no version is too new. If CI fails on a fix, the agent gets up to two tries. If it still fails, secure-it closes the pull request.
 
 ## You have the last word

@@ -133,6 +133,14 @@ describe("a warning when a PR makes the gate check less", () => {
     expect(outcome.warnings).toEqual(["The comparison couldn't tell everything this PR makes the gate stop checking: .github/supply-chain-exceptions.json isn't JSON"]);
   });
 
+  it("names a lockfile that base checked by default because its exceptions don't parse", async () => {
+    const base = tree({ ...files(), [TOOLS]: LOCK, ".github/supply-chain-exceptions.json": "{" });
+    const outcome = await compareTrees(base, tree({ ...files(), [CONFIG]: json({ npm: { lockfiles: [TOOLS] } }), [TOOLS]: LOCK }, "head"));
+    expect(outcome.failures).toEqual([]);
+    expect(outcome.warnings).toEqual([stops('npm lockfile "package-lock.json"'),
+      "The comparison couldn't tell everything this PR makes the gate stop checking: .github/supply-chain-exceptions.json isn't JSON"]);
+  });
+
   it("still names the rest when a build can't be read", async () => {
     const config = json({ gradle: { builds: [], ignoreConfigurations: [":a"] } });
     const head = tree({ ...files(), [CONFIG]: config, [TOOLS]: LOCK }, "head");

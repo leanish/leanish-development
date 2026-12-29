@@ -48,7 +48,7 @@ import type { NpmRegistry } from "./npm-registry.ts";
 import type { PackageName, PackageVersion } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 import { versionScheme } from "./versions.ts";
-import { baselineEvidence, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
+import { baselineEvidence, broughtGroups, compatibleLine, fixes, nearestVetoes, unreviewedGroups, type VersionCatalog, type Veto } from "./young-fixes.ts";
 
 /** Bundles read before each new advisory snapshot. */
 const BATCH = 4;
@@ -307,7 +307,7 @@ function unreviewedOf(search: CarrierSearch, version: string, bundle: CompleteBu
   return { own, pairs };
 }
 
-/** What exceptions cover on a carrier version, and the findings themselves. */
+/** What exceptions cover on a carrier version, and the findings among it that the move brings. */
 interface Excepted extends Ignored {
   readonly findings: ReadonlyArray<Finding>;
 }
@@ -330,7 +330,15 @@ function exceptedOf(search: CarrierSearch, version: string, bundle: CompleteBund
   const inBundle = findingsOf([...bundled.values()], snapshot);
   const uncovered = new Set(inBundle.filter((finding) => !excuses(finding, snapshot)).map(pairOf));
   const covered = inBundle.filter((finding) => !carried.has(pairOf(finding)) && !uncovered.has(pairOf(finding)));
-  return { own: new Set(own.map((finding) => finding.advisory)), pairs: new Set(covered.map(pairOf)), findings: [...own, ...covered] };
+  const ownGroups = new Set(own.map((finding) => finding.advisory));
+  const ownBrought = new Set(broughtGroups(snapshot, { ...carrierName(search), version }, search.from, ownGroups));
+  const before = bundlePairs(search.fromBundle, snapshot).pairs;
+  const after = bundlePairs(bundle, snapshot).pairs;
+  const brought = [
+    ...own.filter((finding) => ownBrought.has(finding.advisory)),
+    ...covered.filter((finding) => !inherits(before, pairOf(finding), after.get(pairOf(finding)) === true)),
+  ];
+  return { own: ownGroups, pairs: new Set(covered.map(pairOf)), findings: brought };
 }
 
 /**
