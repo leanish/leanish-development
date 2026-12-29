@@ -50,7 +50,7 @@ describe("security-required npm planning and exact materialization", () => {
       const batch = securityBatch();
       const joint: ChangePlan = { ...plan, notes, packages: ["npm|vite", "npm|bundler"], moves: [plan.moves[0]!, { ...plan.moves[0]!, name: "bundler", locations: ["node_modules/bundler"] }] };
       const { env } = environment({ docs: { vite: needing("^8.5.29"), bundler: needing(bundlerNeeds) }, affected: { ...affected, "bundler@8.3.2": [FIXED] } });
-      return { batch, env, planned: () => requiredNpmPlan(tree({ ...batch.base, ...EXCEPTIONS }), joint, env) };
+      return { batch, joint, env, planned: () => requiredNpmPlan(tree({ ...batch.base, ...EXCEPTIONS }), joint, env) };
     };
 
     it("refuses a young requirement of that fix alone, as the gate does", async () => {
@@ -63,6 +63,32 @@ describe("security-required npm planning and exact materialization", () => {
       const { batch, env, planned } = withBundler("^8.5.28");
       await expect(planned()).rejects.toThrow(refusal);
       expect(await gateFailures(batch.base, batch.head, env)).toEqual([expect.stringContaining("postcss@8.5.29")]);
+    });
+
+    it("refuses a plan without a young requirement that another fix has only while vite stays as in base, as the gate does", async () => {
+      // Base's vite keeps postcss under 8.6; its fix doesn't, so that the aged 8.6.0 is enough for bundler's.
+      const versions = { ...postcss.versions, "8.6.0": metadata };
+      const { env } = environment({ affected: { ...affected, "bundler@8.3.2": [FIXED] }, docs: {
+        vite: { ...vite, versions: { "8.3.2": { ...metadata, dependencies: { postcss: "~8.5.28" } }, "8.3.3": metadata } },
+        bundler: vite, postcss: { time: { ...postcss.time, "8.6.0": OLD }, versions } } });
+      const { batch, joint } = withBundler("^8.5.29");
+      await expect(requiredNpmPlan(tree({ ...batch.base, ...EXCEPTIONS }), joint, env)).rejects.toThrow("the gate requires postcss@8.5.29 at node_modules/postcss");
+      const head = { ...batch.head, "package-lock.json": batch.head["package-lock.json"]!.replaceAll("8.5.29", "8.6.0") };
+      expect(await gateFailures(batch.base, head, env)).toEqual([expect.stringContaining("postcss at node_modules/postcss must land at required version 8.5.29")]);
+    });
+
+    it("refuses a young package that takes the place and version of another through an alias, as the gate does", async () => {
+      const doc = (time: string) => ({ time: { "1.2.3": time }, versions: { "1.2.3": metadata } });
+      const aliased = (version: string, name: string) => {
+        const manifest = { devDependencies: { vite: `^${version}` } };
+        return { "package.json": json(manifest), "package-lock.json": json({ lockfileVersion: 3, packages: {
+          "": manifest, "node_modules/vite": { ...locked("vite", version), dependencies: { lib: `npm:${name}@1.2.3` } }, "node_modules/lib": { name, ...locked(name, "1.2.3") },
+        } }) };
+      };
+      const needing = (name: string) => ({ ...metadata, dependencies: { lib: `npm:${name}@1.2.3` } });
+      const { env } = environment({ affected, docs: { vite: { ...vite, versions: { "8.3.2": needing("old-lib"), "8.3.3": needing("new-lib") } }, "old-lib": doc(OLD), "new-lib": doc(YOUNG) } });
+      await expect(requiredNpmPlan(tree({ ...aliased("8.3.2", "old-lib"), ...EXCEPTIONS }), { ...plan, notes }, env)).rejects.toThrow("the gate can't justify the young new-lib@1.2.3");
+      expect(await gateFailures(aliased("8.3.2", "old-lib"), aliased("8.3.3", "new-lib"), env)).toEqual([expect.stringContaining("new-lib@1.2.3")]);
     });
 
     it("keeps one that another fix needs by itself, as the gate does", async () => {

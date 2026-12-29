@@ -34,9 +34,9 @@ export async function requiredNpmPlan(base: Tree, plan: ChangePlan, env: GateEnv
   const { config, exceptions } = await readSettings(base);
   const registry = new NpmRegistry(env.fetch);
   const { proofs, targets } = await collectRequirements(base, plan, locks, registry, config, env.now());
-  if (targets.length === 0) return plan;
   assertConsistentTargets(targets);
   await assertGateProves(targets, base, plan, locks, registry, config, env.now());
+  if (targets.length === 0) return plan;
   const baseline = [...locks.values()].flatMap(lockedPackages);
   const snapshot = await takeSnapshot(baseline.map((pkg) => ({ ...pkg, ecosystem: "npm" as const })), snapshotOptions(config, env, new ActionsGitHub(env.fetch, env.githubToken)), requiredVersions(proofs));
   for (const target of targets) await assertSafeTarget(target, baseline, snapshot, registry, exceptions, env.now(), locks, config);
@@ -137,13 +137,19 @@ async function assertGateProves(targets: ReadonlyArray<PlannedRequirement>, base
   const verified = roots.filter((root) => !throughException(root));
   if (verified.length === roots.length) return;
   const { targets: proved } = await collectRequirements(base, { ...plan, moves: verified }, locks, registry, config, now);
-  assertConsistentTargets([...targets, ...proved]);
+  const planned = (target: PlannedRequirement) => [
+    ...targets.filter((other) => requirementLocation(other) === requirementLocation(target)),
+    ...plan.moves.filter((move) => move.ecosystem === "npm" && move.locations.includes(requirementLocation(target))).map(({ name, to }) => ({ name, version: to })),
+    ...lockedAt(locks, target),
+  ][0];
   for (const target of proved) {
-    const move = plan.moves.find((other) => other.ecosystem === "npm" && other.locations.includes(requirementLocation(target)));
-    if (move !== undefined && move.to !== target.version) throw new Error(`${target.name}: the gate requires ${target.version} at ${target.path}, not ${move.to}`);
+    const landing = planned(target);
+    if (landing?.name !== target.name || landing.version !== target.version) {
+      throw new Error(`${target.reason}; the gate requires ${target.name}@${target.version} at ${target.path}, because it doesn't count what a fix chosen through an exception changes, and the plan doesn't put it there`);
+    }
   }
   const waits = (target: PlannedRequirement) => target.exempt
-    && lockedVersion(locks, target) !== target.version
+    && !lockedAt(locks, target).some((copy) => copy.name === target.name && copy.version === target.version)
     && !roots.some((root) => root.name === target.name && root.to === target.version)
     && !proved.some((other) => other.exempt && other.name === target.name && other.version === target.version);
   const unproved = targets.find(waits);
@@ -151,10 +157,9 @@ async function assertGateProves(targets: ReadonlyArray<PlannedRequirement>, base
   throw new Error(`${unproved.reason}; ${unproved.root.name}@${unproved.root.version} needs it, but the gate can't justify the young ${unproved.name}@${unproved.version} for a fix chosen through an exception: it has to be old enough first`);
 }
 
-/** What base has where `target` goes. */
-function lockedVersion(locks: ReadonlyMap<string, unknown>, target: PlannedRequirement): unknown {
-  const entry = (locks.get(target.lockfile) as { packages: Record<string, unknown> }).packages[target.path];
-  return isObject(entry) ? entry["version"] : undefined;
+/** The copy that base has where `target` goes, if any. */
+function lockedAt(locks: ReadonlyMap<string, unknown>, target: PlannedRequirement): ReadonlyArray<LockedPackage> {
+  return lockedPackages(locks.get(target.lockfile)).filter((copy) => copy.path === target.path);
 }
 
 async function assertSafeTarget(target: PlannedRequirement, baseline: ReadonlyArray<LockedPackage>, snapshot: Snapshot, registry: NpmRegistry, exceptions: Exceptions, now: Date, locks: ReadonlyMap<string, unknown>, config: Config): Promise<void> {
