@@ -136,6 +136,8 @@ describe("documentIt", () => {
 });
 
 describe("documentIt --external", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   function config(covers: ReadonlyArray<string>, name = "widget-docs", directory = exportWith({ "Home.md": "It retries 5 times.", "Setup.md": "x" })): string {
     const entry = { name, directory, covers };
     return put(join(tempDir(), "agent.yaml"), JSON.stringify({ externalDocs: [entry] }));
@@ -152,7 +154,7 @@ describe("documentIt --external", () => {
     expect(final).toMatchObject({ status: "ok", external: "widget-docs", result: { findings: 1 } });
     const [first, second] = projects.map((path) => `${basename(path)} (main, ${head(path).slice(0, 7)})`);
     expect(stdout).toContain(`# Documentation audit: widget-docs\n`);
-    expect(stdout).toContain(`**Compared with:** ${first}; ${second}\n`);
+    expect(stdout).toContain(`**Compared with the files in:** ${first}; ${second}\n`);
     expect(stdout).toContain("**Not checked:** Setup.md: the agent didn't say whether it checked it\n");
 
     const { stdout: json } = await run([...args, "--json"], answer);
@@ -162,7 +164,16 @@ describe("documentIt --external", () => {
   it("gives the agent no copy of a page that --read-deny covers", async () => {
     const directory = exportWith({ "Home.md": "x", "Private.md": "x" });
     const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory), "--read-deny", join(directory, "Private.md")], { ...AUDIT, audited: ["Home.md"] });
-    expect(stdout).toContain("**Not checked:** Private.md: denied by --read-deny\n");
+    expect(stdout).toContain("**Not checked:** Private.md: in a place the agent may not read\n");
+  });
+
+  it("gives the agent no copy of a page in a place that is denied by default", async () => {
+    const directory = exportWith({ "Home.md": "x", "login/auth.md": "x" });
+    const home = tempDir();
+    symlinkSync(join(directory, "login"), join(home, ".claude-work"));
+    vi.stubEnv("HOME", home);
+    const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory)], { ...AUDIT, audited: ["Home.md"] });
+    expect(stdout).toContain("**Not checked:** login/auth.md: in a place the agent may not read\n");
   });
 
   it.each([

@@ -97,6 +97,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't downgrade to fix a vulnerability,** only to leave malware. If only an older version is safe, move by hand or add an exception.
 - **Malware inside another npm package's tarball** needs a version of that package that is old enough and also fixes its other advisories, the bundled copies' included. If the only one old enough keeps one of them, secure-it finds no move, and the malware moves of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
 - **Leaving malware in a transitive npm copy that needs a new override** fails when the package has no other advisory, because a floor has to name one. The run reports it: add the override by hand.
+- **Put every path of an advisory in one exception.** If two exceptions share them out, one with its GHSA and the other with its CVE, secure-it can plan a fix that the gate then refuses. The run reports it, and nothing is published.
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.
@@ -118,9 +119,9 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 The workflow waits up to 20 minutes for the release commit's CI. If CI takes longer or hasn't started, nothing is published: rerun the failed jobs when it's green.
 
-### document-it's report
+### Reports shown on GitHub
 
-- **GitHub draws text between dollar signs as math,** even escaped, so a finding's location or evidence with two of them can look different there. The text of the report is right.
+- **GitHub draws text between dollar signs as math,** even escaped, so a finding with two of them can look different in the gate's summary, or in document-it's report if you post it there. The text itself is right.
 
 ### The agent's sandbox
 

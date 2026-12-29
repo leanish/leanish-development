@@ -38,7 +38,7 @@ A finding is a package and an advisory together: a CVE and its GHSA count once, 
 | | npm | Gradle and Maven packages | GitHub Actions |
 | --- | --- | --- | --- |
 | **What the gate reads** | The configured `package-lock.json` or `npm-shrinkwrap.json` files: workspaces, transitives and bundled copies | Every external module the build really resolves: runtime, tests, annotation processors, plugins, buildscript, `buildSrc` and included builds | Workflows, composite actions and local reusable workflows |
-| **What else it checks** | Signatures, provenance, and that the publisher of a replaced version hasn't changed | That recorded floors are declared and take effect | That each new or changed use is pinned to a full commit SHA, with a comment naming its full release tag |
+| **What else it checks** | Signatures, provenance, and [publisher continuity](../core/gate/reference.md#release-age-source-and-identity-npm) | That recorded floors are declared and take effect | That each new or changed use is pinned to a full commit SHA, with a comment naming its full release tag |
 | **Where a version's age comes from** | The npm registry | The first configured Maven repository that has it | An immutable GitHub release, unless the owner is trusted |
 | **Not supported** | Yarn and pnpm lockfiles; Git, URL and external file dependencies | Maven builds with a `pom.xml` | `docker://` actions, which are a reported gap |
 
