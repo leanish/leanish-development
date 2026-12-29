@@ -130,7 +130,8 @@ async function runAudit(workingCopies: readonly [WorkingCopy, ...WorkingCopy[]],
     },
   );
   if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
-  return audit;
+  // It may still list what it read as audited, and nothing was compared.
+  return audit.codeFound ? audit : { ...audit, audited: [], notChecked: [...audit.notChecked, ...audit.audited.map((entry) => `${entry}: there was no code to compare it with`)] };
 }
 
 /** Audits pages published outside the repositories against the `projects` they describe. */

@@ -84,7 +84,7 @@ describe("deciding a carrier move", () => {
   /** `repoOnly` adds, per `name@version`, advisories only the project's repository publishes. */
   const context = (repoOnly: Record<string, string[]> = {}) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarball("carrier", version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW, excuses: () => false,
+    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), [
       ...(pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : []).map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined })),
       ...(repoOnly[`${pkg.name}@${pkg.version}`] ?? []).map((id): Advisory => ({ id, ids: [id], source: "repository", malicious: false, summary: undefined, severity: undefined })),
@@ -118,11 +118,6 @@ describe("deciding a carrier move", () => {
     });
   });
 
-  it("leaves an advisory of the carrier's own that only an excepted version fixes, and says so", async () => {
-    const own = { ...context({ "carrier@1.0.0": ["GHSA-own"], "carrier@1.1.0": ["GHSA-brought"] }), excuses: () => true };
-    expect(await decideCarrier({ ...group("5.0.9"), carried: new Map() }, ["GHSA-own"], false, own)).toMatchObject({ to: undefined, unfixable: ["GHSA-own"], problem: "no version of carrier fixes GHSA-own" });
-  });
-
   it("refuses a lockfile whose bundle isn't what the archive ships", async () => {
     const decision = await decideCarrier(group("5.0.8"), [], false, context());
     expect(decision).toMatchObject({ to: undefined, problem: expect.stringContaining("the lockfile records brace@5.0.8") });
@@ -145,7 +140,7 @@ describe("deciding a trusted carrier's move", () => {
   }));
   const context = (config: Config) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarballUrl(TRUSTED, version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config, now: NOW, excuses: () => false,
+    registry, catalog: new NpmCatalog(registry), config, now: NOW,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), (pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : [])
       .map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined }))])), [], NOW),
   });

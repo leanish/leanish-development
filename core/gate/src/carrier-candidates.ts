@@ -10,7 +10,6 @@
  */
 import { type CarriedTarget, chooseCarrier, registryIntegrity } from "./carrier-fixes.ts";
 import { type Config, isTrustedPackage } from "./config.ts";
-import type { Excuses } from "./exceptions.ts";
 import type { Finding } from "./findings.ts";
 import { type NpmLockfile, npmLocation } from "./inventory.ts";
 import { type BundleReader, bundleMismatches } from "./npm-bundles.ts";
@@ -18,7 +17,7 @@ import type { LockedPackage } from "./npm-lock.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import { type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { compatibleLine, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote } from "./young-fixes.ts";
+import { compatibleLine, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote } from "./young-fixes.ts";
 
 /** A bundled package a carrier move replaces. */
 export interface CarriedPackage {
@@ -101,7 +100,6 @@ export interface CarrierContext {
   readonly catalog: VersionCatalog;
   readonly config: Config;
   readonly now: Date;
-  readonly excuses: Excuses;
   readonly scan: (packages: ReadonlyArray<PackageVersion>) => Promise<Snapshot>;
 }
 
@@ -123,8 +121,6 @@ export interface CarrierDecision {
   readonly vetoed?: ReadonlyArray<Veto>;
   /** How many more such versions the search read, when there were more than `vetoed` shows. */
   readonly vetoesLeftOut?: number;
-  /** For people: the advisories the chosen version has, when only the exceptions let it through. */
-  readonly notes?: ReadonlyArray<string>;
 }
 
 /** The carrier move for `group`, fixing `own` (its own failing advisory groups) too. */
@@ -165,7 +161,6 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
     malicious,
     versions,
     trustedPackage: isTrustedPackage(context.config.trustedPackages, pkg),
-    exceptions: { excuses: context.excuses, locations },
   }, {
     bundles: async (version) => context.reader.read(group.name, version, await registryIntegrity(context.registry, group.name, version)),
     scan: context.scan,
@@ -177,17 +172,15 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
   if (choice.kind === "none") return { ...none(`${choice.reason}${vetoNote(choice.vetoed)}`), unfixable };
   if (choice.kind !== "chosen") return { ...unread(choice.reason), unfixable };
   const line = (version: string) => compatibleLine(context.config, pkg, version);
-  // The gate never holds a trusted carrier, whatever its age (`aged` is the gate's view, as in security-candidates.ts); leaving
-  // malware, the choice is past the wait anyway (`leaveMalware`).
-  const aged = choice.aged || isTrustedPackage(context.config.trustedPackages, pkg);
   return {
     from: group.version,
     locations,
     carries: carries((name) => [...new Set(choice.bundle.packages.filter((entry) => entry.name === name).map((entry) => entry.version))].sort()),
     unfixable,
-    to: { version: choice.version, line: choice.line, aged, major: line(choice.version) !== line(group.version), blockers: [] },
+    // The gate never holds a trusted carrier, whatever its age (`aged` is the gate's view, as in security-candidates.ts); leaving
+    // malware, the choice is past the wait anyway (`leaveMalware`).
+    to: { version: choice.version, line: choice.line, aged: choice.aged || isTrustedPackage(context.config.trustedPackages, pkg), major: line(choice.version) !== line(group.version), blockers: [] },
     problem: undefined,
     ...vetoFields(choice),
-    ...(choice.excepted === undefined ? {} : { notes: [exceptedNote(group.name, choice.version, choice.excepted)] }),
   };
 }

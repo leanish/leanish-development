@@ -53,7 +53,7 @@ core/tool-runtime/run.sh secure-it review acme/widget --config ~/.config/leanish
 ```
 
 - **Each branch has its own issues.** A finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts only on its issue's branch.
-- **Each branch uses its own settings and exceptions files.** A fix that needs an exception for an advisory it brings is planned only on the branches that have the exception. On the others, the finding's issue says it's blocked.
+- **Each branch uses its own settings and exceptions files.**
 - **Never run two at once.** They share the checkout in `dirs.state`, and the lock, one per tool and repository, refuses the second. The lock goes by the repository's name as you type it, so always use the same casing.
 - **A renamed branch starts over,** and the old name's open issues [stay as they were](coverage-gaps.md#secure-its-issues).
 

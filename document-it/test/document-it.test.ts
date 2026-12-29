@@ -101,6 +101,14 @@ describe("documentIt", () => {
     expect(final).toMatchObject({ status: "error", error: expect.stringContaining("no code") });
   });
 
+  it("counts nothing as audited without code to compare it with", async () => {
+    const { exitCode, stdout } = await run([checkout()], { ...AUDIT, codeFound: false, findings: [] });
+    expect(exitCode).toBe(0);
+    expect(stdout).toContain("**Audited:** nothing\n");
+    expect(stdout).toContain("**Not checked:** README.md: there was no code to compare it with\n");
+    expect(stdout).toContain("Nothing was checked: there is no code here to compare the documentation with.");
+  });
+
   it("reports a failure when the output can't be written", async () => {
     const closed = new Writable({ write: (_chunk, _encoding, done) => done(new Error("EPIPE")) });
     const agent = new FakeCodingAgentRunner("claude-code", [{ entrypoint: "verify-docs", respond: () => ({ responseText: fenced(AUDIT) }) }]);

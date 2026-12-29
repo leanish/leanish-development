@@ -22,7 +22,6 @@ import { inspectOwnership, type Ours, samePlan } from "@leanish/tool-runtime/own
 import { publicationParent, revertToBase } from "@leanish/tool-runtime/reconcile";
 import { closeAndDelete, ownOpenPullRequests, publishNew, publishUpdate, rewriteText } from "@leanish/tool-runtime/publication";
 import { isTrustedPackage } from "@leanish/gate/config";
-import { isExceptedNote } from "@leanish/gate/young-fixes";
 import { assertNoPlanMarker } from "@leanish/tool-runtime/plan-blocks";
 import { assertNoUndecidedMoves, byPackage } from "@leanish/tool-runtime/undecided-moves";
 
@@ -115,7 +114,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   // A direct-peer set whose checks failed is the same: an error, and its packages' PRs are kept.
   const failedChecks = [...undecided, ...(selection.undecided ?? []).map((set) => set.reason)];
   const undecidedPackages = byPackage([
-    ...found.fixes.filter((fix) => fix.undecided === true).map((fix) => [packageKey(fix), fix.carries === undefined ? "fix" : "carrier move"] as const),
+    ...found.fixes.filter((fix) => fix.undecided === true).map((fix) => [packageKey(fix), fix.carries === undefined ? "publisher identity" : "carrier move"] as const),
     ...(selection.undecided ?? []).flatMap((set) => set.packages.map((key) => [key, "direct-peer set"] as const)),
   ]);
 
@@ -242,10 +241,7 @@ function withNotesOf(published: ChangePlan, recomputed: ChangePlan): ChangePlan 
     return { ...published, floorRemoval: { ...published.floorRemoval, notes: recomputed.floorRemoval.notes } };
   }
   const { notes: _published, ...rest } = published;
-  // What an exception covers is about the exceptions of the PR's own commit, which can lack one that base has now.
-  const covered = (published.notes ?? []).filter(isExceptedNote);
-  const notes = [...(recomputed.notes ?? []).filter((note) => !isExceptedNote(note) || covered.includes(note)), ...covered.filter((note) => recomputed.notes?.includes(note) !== true)];
-  return recomputed.notes === undefined && notes.length === 0 ? rest : { ...rest, notes };
+  return recomputed.notes === undefined ? rest : { ...rest, notes: recomputed.notes };
 }
 
 async function runRemoval(execution: Execution, removal: ComputedRemoval, base: PlanBase, own: ReadonlyArray<GitHubPullRequest>): Promise<Readonly<Record<string, unknown>>> {
