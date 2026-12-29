@@ -502,11 +502,14 @@ describe("an action that only its repository calls malware, inside a local actio
   }
 
   describe.each([{ reviewed: true }, { reviewed: false }])("with a reviewed vulnerability: $reviewed", ({ reviewed }) => {
-    it.each([
+    it.each<{ how: string; base: Record<string, string>; head: Record<string, string> }>([
       { how: "calls it", base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "calls another that calls it", base: { ...INNER, ...OUTER, ...PLAIN }, head: { ...INNER, ...OUTER, ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
       { how: "calls a workflow that calls it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner"), ".github/workflows/new.yml": call("./.github/workflows/ci.yml") } },
       { how: "only wrote its name before calling it", base: { ...INNER, ".github/workflows/ci.yml": written("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action.yaml that an action.yml no longer hides", base: { ".github/actions/inner/action.yml": composite(), ".github/actions/inner/action.yaml": composite(CHECKOUT), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yaml": composite(CHECKOUT), ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action that becomes composite", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
+      { how: "gets it from an action that says it is composite through an alias", base: { ".github/actions/inner/action.yml": composite(CHECKOUT).replace("composite", "node24"), ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ".github/actions/inner/action.yml": `name: &kind composite\n${composite(CHECKOUT).replace("composite", "*kind")}`, ".github/workflows/ci.yml": workflow("./.github/actions/inner") } },
       { how: "only wrote the action before using it", base: { ".github/workflows/ci.yml": written(CHECKOUT) }, head: { ".github/workflows/ci.yml": workflow(CHECKOUT) } },
       { how: "names the action itself, having called it", base: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./.github/actions/inner", CHECKOUT) } },
       { how: "gets a local action for it, having named it", base: { ".github/workflows/ci.yml": workflow(CHECKOUT) }, head: { ...INNER, ".github/workflows/ci.yml": workflow(CHECKOUT, "./.github/actions/inner") } },

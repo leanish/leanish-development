@@ -84,6 +84,11 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
   const docker: string[] = [];
   let nodes = 0;
   const resolve = (node: unknown): unknown => (isAlias(node) ? node.resolve(doc) : node);
+  const textOf = (node: unknown): unknown => {
+    const scalar = resolve(node);
+    return isScalar(scalar) ? scalar.value : undefined;
+  };
+  const isComposite = (runs: unknown): boolean => isMap(runs) && runs.items.some(({ key, value }) => textOf(key) === "using" && String(textOf(value)).toLowerCase() === "composite");
   // `ancestors` only stops cycles: an alias reached again elsewhere is another occurrence. `place` is where GitHub runs
   // a `uses:`: a job (`jobs.<id>`) or a step (`steps[]`, a composite action's too); its `uses:` must be an action.
   // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone.
@@ -108,7 +113,7 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
             record(value.value.trim(), comment?.trim() || undefined, false);
           }
         }
-        walk(pair.value, inside, place === "jobs" ? "runner" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other", spotAt(spot, key));
+        walk(pair.value, inside, place === "jobs" ? "runner" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other", spot === "file" ? sectionOf(key, file, () => isComposite(resolve(pair.value))) : spotAt(spot, key));
       }
     } else if (isSeq(node)) {
       for (const item of node.items) walk(item, inside, place === "steps" ? "runner" : "other", spot === "steps" ? "step" : "data");
@@ -132,8 +137,14 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
 /** Where a node is among those GitHub runs a `uses:` from: `jobs.<id>`, its `steps[]` and an action's `runs.steps[]`. */
 type Spot = "file" | "jobs" | "job" | "runs" | "steps" | "step" | "data";
 
+/** What a key at the top of `file` holds: a workflow has jobs, and only a composite action runs its steps. */
+function sectionOf(key: unknown, file: string, isComposite: () => boolean): Spot {
+  const isAction = /^action\.ya?ml$/.test(posix.basename(file)) && !LOCAL_WORKFLOW.test(file);
+  if (!isAction) return key === "jobs" ? "jobs" : "data";
+  return key === "runs" && isComposite() ? "runs" : "data";
+}
+
 function spotAt(spot: Spot, key: unknown): Spot {
-  if (spot === "file" && (key === "jobs" || key === "runs")) return key;
   if (spot === "jobs") return "job";
   return (spot === "job" || spot === "runs") && key === "steps" ? "steps" : "data";
 }
@@ -163,8 +174,9 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
     for (const file of candidates) {
       const text = seen.has(file) ? undefined : await tree.read(file);
       if (text === undefined && !seen.has(file)) continue;
+      // GitHub runs only the first: with both, `action.yaml` is just read.
+      if (caller !== undefined && !found) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
       found = true;
-      if (caller !== undefined) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
       if (text === undefined) continue;
       seen.add(file);
       files.push(file);
