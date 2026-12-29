@@ -50,7 +50,7 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 
 **It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if someone with write access [gives a reason and labels it `take-early`](../secure-it/reference.md#taking-a-fix-early-take-early).
 
-**Malware goes first,** in one PR, to a version past the wait that has no malware and adds no advisory. Among those, the versions that fix the most of the package's other advisories go first, and then the nearest: newer in the line, then older, then a newer line. An npm package moved for what it bundles is different: it has to fix everything it's moved for. If that repair is blocked, the other fixes wait.
+**Malware goes first,** in one PR, to a version past the wait that has no malware and adds no advisory. It also has to fix the package's other advisories, all the ones that some version fixes. Among those it takes the nearest: newer in the line, then older, then a newer line. If that repair is blocked, the other fixes wait.
 
 ### When the vulnerable package is a transitive
 
