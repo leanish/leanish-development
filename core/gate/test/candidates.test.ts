@@ -227,6 +227,12 @@ describe("securityCandidates", () => {
     expect(moves(none.fixes)).toEqual([["evil@1.0.1", undefined, "no clean version of evil at least 7 days old to leave the malicious 1.0.1 for"]]);
   });
 
+  it("doesn't leave malware for an aged version that keeps an advisory a young one fixes", async () => {
+    const affected = { "evil@1.0.0": ["MAL-2026-1", "GHSA-a"], "evil@1.0.1": ["GHSA-a"] };
+    const found = await securityCandidates(await tree({ evil: "1.0.0" }), environment(affected, { evil: { "1.0.0": OLD, "1.0.1": OLD, "1.0.2": YESTERDAY } }));
+    expect(moves(found.fixes)).toEqual([["evil@1.0.0", undefined, "no clean version of evil at least 7 days old to leave the malicious 1.0.0 for"]]);
+  });
+
   it.each(["MAL-2026-1", "GHSA-a"])("stops when a publish time can't be read (%s)", async (advisory) => {
     const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
     const env = environment({ "g:lib@1.0": [advisory], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });

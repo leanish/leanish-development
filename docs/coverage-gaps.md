@@ -96,7 +96,8 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Choosing versions
 
 - **secure-it doesn't downgrade to fix a vulnerability,** only to leave malware. If only an older version is safe, move by hand or add an exception.
-- **Leaving malware needs a version that also fixes the package's other advisories,** all the ones that some version fixes, even one still too new. If no version old enough does, secure-it finds no move, and the other fixes of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
+- **A publish date that can't be looked up stops secure-it's whole run,** for example when a Maven repository answers HTTP 429. The run fails with the reason, before it updates issues or opens PRs, and the next one tries again. A carrier's date only blocks that carrier.
+- **Leaving malware needs a version that also fixes the package's other advisories,** all the ones that some version fixes, even one still too new. If no version old enough does, secure-it finds no move (it says there's no clean version), and the other fixes of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
 - **Malware inside another npm package's tarball** needs a version of that package that is old enough and also fixes its other advisories, the bundled copies' included. If the only one old enough keeps one of them, secure-it finds no move, and the malware moves of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
 - **Leaving malware in a transitive npm copy that needs a new override** fails when the package has no other advisory, because a floor has to name one. The run reports it: add the override by hand.
 - **secure-it doesn't take a fix that brings another advisory,** even one that an exception covers. The run reports the package without a fix: move it by hand, and the exception lets the gate pass.
