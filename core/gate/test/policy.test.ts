@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NO_EXCEPTIONS, parseExceptions } from "../src/exceptions.ts";
+import { excusesOf, NO_EXCEPTIONS, parseExceptions } from "../src/exceptions.ts";
 import { compareFindings, findingsOf, type Located } from "../src/findings.ts";
 import { comparisonVerdict, scanVerdict } from "../src/policy.ts";
 import { type Advisory, Snapshot } from "../src/snapshot.ts";
@@ -140,6 +140,18 @@ describe("comparison policy", () => {
     expect(verdict([], head, snap, parseExceptions({ vulnerabilities: [expired, { ...valid, paths: [".github/workflows/other.yml"] }] })).failures).toEqual([
       `new: ${name}@1.0.0: GHSA-a: its exception expired on 2026-10-05`,
     ]);
+  });
+
+  it("chooses no version by an advisory with several exceptions in force, since each could cover only some copies", () => {
+    const snap = snapshot({ "lib@1.0.0": [advisory("GHSA-v", ["CVE-2026-9"])] });
+    const [finding] = findingsOf([npm("lib", "1.0.0", ["a/node_modules/lib"])], snap);
+    const entry = { id: "GHSA-v", package: "lib", version: "1.0.0", paths: ["a/node_modules/lib"], reason: "not reachable", expires: "2026-12-31" };
+    const other = { ...entry, id: "CVE-2026-9", paths: ["b/node_modules/lib"] };
+    const excuses = (...vulnerabilities: object[]) => excusesOf(parseExceptions({ vulnerabilities }), "2026-10-07")(finding!, snap);
+    expect(excuses(entry)).toBe(true);
+    expect(excuses(entry, other)).toBe(false);
+    expect(excuses(entry, { ...other, expires: "2026-10-06" })).toBe(true);
+    expect(excuses(entry, { ...other, version: "2.0.0" })).toBe(true);
   });
 
   it("never lets an exception cover malware, even under a GHSA id tagged CWE-506", () => {
