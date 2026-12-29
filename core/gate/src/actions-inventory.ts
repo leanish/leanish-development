@@ -39,6 +39,8 @@ export interface ActionsInventory {
   readonly docker: ReadonlyArray<string>;
   /** Every workflow and action file read, even one without any `uses:`. */
   readonly files: ReadonlyArray<string>;
+  /** For each file that others use as a local action or reusable workflow, those others, also through one another. */
+  readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
 }
@@ -129,8 +131,8 @@ function readsAsAction(value: string): boolean {
 
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
 export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
-  // `missing`: the gap to report when none of `files` exists (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined }> = [
+  // `missing`: the gap to report when none of `files` exists, and `caller`: who uses them (only for files a `uses:` points at).
+  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -140,18 +142,17 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const docker: string[] = [];
   const files: string[] = [];
   const gaps: string[] = [];
+  const direct = new Map<string, Set<string>>();
   while (queue.length > 0) {
-    const { files: candidates, missing } = queue.shift()!;
+    const { files: candidates, missing, caller } = queue.shift()!;
     let found = false;
     for (const file of candidates) {
-      if (seen.has(file)) {
-        found = true;
-        continue;
-      }
-      const text = await tree.read(file);
+      const text = seen.has(file) ? undefined : await tree.read(file);
+      if (text === undefined && !seen.has(file)) continue;
+      found = true;
+      if (caller !== undefined) direct.set(file, (direct.get(file) ?? new Set()).add(caller));
       if (text === undefined) continue;
       seen.add(file);
-      found = true;
       files.push(file);
       const parsed = parseUses(text, file);
       uses.push(...parsed.uses);
@@ -163,14 +164,22 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
         queue.push(
           LOCAL_WORKFLOW.test(path)
-            ? { files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            ? { files: [path], caller: file, missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller: file, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
   }
-  return { uses, docker, files, gaps };
+  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])) };
+}
+
+/** Every file that uses `file`, directly or through others. */
+function reaching(file: string, direct: ReadonlyMap<string, ReadonlySet<string>>): ReadonlySet<string> {
+  const callers = new Set(direct.get(file));
+  // A set visits what's added while it's walked.
+  for (const caller of callers) for (const next of direct.get(caller) ?? []) callers.add(next);
+  return callers;
 }
 
 export type Resolution =

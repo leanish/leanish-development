@@ -120,6 +120,20 @@ describe("gatherWebsite", () => {
     expect(skipped).toEqual([`${SITE}/docs/login: it redirects to ${SITE}/login, outside the site's url`]);
   });
 
+  it("copies every page that redirects give the same address but another query, each at its own link", async () => {
+    const { record, skipped } = await copy({
+      "/docs/": page('Hi <a href="stable">s</a><a href="next">n</a><a href="view">v</a>'),
+      "/docs/stable": redirect("view?version=1"),
+      "/docs/next": redirect("view?version=2"),
+      "/docs/view?version=1": page('One <a href="more">m</a>'),
+      "/docs/view?version=2": page("Two"),
+      "/docs/view": page("Latest"),
+      "/docs/more": page("More"),
+    });
+    expect(record.pages).toEqual(["index", "stable", "next", "view", "more"].map((name) => ({ file: `${name}.txt`, address: `${SITE}/docs/${name === "index" ? "" : name}` })));
+    expect(skipped).toEqual([]);
+  });
+
   it("asks for a page once when a redirect got there first", async () => {
     const { pages, skipped, requests } = await copy({ "/docs/": page('Hi <a href="old">o</a><a href="new">n</a><a href="older">o</a>'), "/docs/old": redirect("new"), "/docs/older": redirect("new"), "/docs/new": page("New") });
     expect(pages).toEqual(["index.txt", "new.txt"]);

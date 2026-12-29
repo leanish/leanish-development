@@ -36,17 +36,18 @@ export async function resolveUses(
 
 /** The pinned, verified actions of an inventory, located in the files that use them. */
 export function actionsLocated(inventory: ActionsInventory, resolutions: ReadonlyMap<string, Resolution>): Located[] {
-  const byVersion = new Map<string, { pkg: PackageVersion; locations: Set<string> }>();
+  const byVersion = new Map<string, { pkg: PackageVersion; locations: Set<string>; callers: Set<string> }>();
   for (const use of inventory.uses) {
     const resolution = resolutions.get(resolutionKey(use));
     if (resolution?.kind !== "pinned") continue;
     const pkg = actionVersion(use, resolution.version);
     const key = versionKey(pkg);
-    const entry = byVersion.get(key) ?? { pkg, locations: new Set() };
+    const entry = byVersion.get(key) ?? { pkg, locations: new Set(), callers: new Set() };
     entry.locations.add(use.file);
+    for (const caller of inventory.callers.get(use.file) ?? []) entry.callers.add(caller);
     byVersion.set(key, entry);
   }
-  return [...byVersion.values()].map(({ pkg, locations }) => ({ ...pkg, locations: [...locations] }));
+  return [...byVersion.values()].map(({ pkg, locations, callers }) => ({ ...pkg, locations: [...locations], callers: [...callers] }));
 }
 
 function actionVersion(use: ActionUse, version: string): PackageVersion {

@@ -297,6 +297,8 @@ describe("lockfile reading", () => {
     expect(sourceProblems(git)).toEqual([
       "fork@1.0.0 (node_modules/fork) doesn't come from an allowed registry as its own tarball: git+ssh://git@github.com/x/fork.git#abc",
     ]);
+    const secret = pkgs({}, { "node_modules/own": { version: "1.0.0", resolved: "https://me:hunter2@npm.acme.dev/own.tgz?signature=hunter2#abc" } });
+    expect(sourceProblems(secret)).toEqual(["own@1.0.0 (node_modules/own) doesn't come from an allowed registry as its own tarball: https://npm.acme.dev/own.tgz#abc"]);
     const internal = pkgs({}, { "node_modules/own": { version: "1.0.0", resolved: "https://npm.acme.dev/own/-/own-1.0.0.tgz" } });
     expect(sourceProblems(internal)).toHaveLength(1);
     expect(sourceProblems(internal, ["https://registry.npmjs.org", "https://npm.acme.dev"])).toEqual([]);
