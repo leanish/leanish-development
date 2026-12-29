@@ -24,7 +24,7 @@ Its branch is `bump-it/<date>-<topic>`, with the date in UTC, and with a suffix 
 
 Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them: bump-it doesn't read the Dockerfile. Docker images don't.
 
-One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware, every reviewed source answered and the PR leaves it at the same version in the same place. When a reviewed source reports it too, as a vulnerability, the package that ships it can't have changed either, and for an action it's always blocked. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
+One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware, every reviewed source answered and the PR leaves it at the same version in the same place. When a reviewed source reports it too, as a vulnerability, the package that ships it can't have changed either, and in Gradle or for an action it's always blocked. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
 
 ### What it won't move
 

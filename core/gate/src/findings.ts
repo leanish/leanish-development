@@ -33,8 +33,9 @@ export interface Finding {
   /** Only the project's repository reports it, and every reviewed source answered; false too when one couldn't. */
   readonly repositoryOnly: boolean;
   /**
-   * Malware by the project's repository alone: every reviewed source answered, and none calls it that. Never for an
-   * action: a workflow can start to run one that was already there, so what didn't change can't be told by its files.
+   * Malware by the project's repository alone: every reviewed source answered, and none calls it that. Only in npm,
+   * whose lockfile says when the code can be another. Gradle's inventory doesn't say which repository a file came from,
+   * and a workflow can start to run an action that was already there.
    */
   readonly repositoryMalware: boolean;
   readonly summary: string | undefined;
@@ -97,7 +98,7 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         malicious: entry.malicious,
         reviewed: entry.reviewed,
         repositoryOnly: !entry.reviewed && !entry.unchecked,
-        repositoryMalware: pkg.ecosystem !== "GitHub Actions" && entry.malicious && !entry.reviewedMalware && !entry.unchecked,
+        repositoryMalware: pkg.ecosystem === "npm" && entry.malicious && !entry.reviewedMalware && !entry.unchecked,
         summary: entry.summary,
         severity: entry.severity,
         locations: pkg.locations,

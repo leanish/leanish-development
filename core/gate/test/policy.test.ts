@@ -249,12 +249,12 @@ describe("inheritance by review status", () => {
       expect(verdict([npm("lib", "1.0.0")], [npm("lib", "2.0.0")], snap, exceptions).failures).toEqual([malware]);
     });
 
-    it("still fails as malware for an action, even in the same file, on a PR and a full scan", () => {
-      const action: Located = { ecosystem: "GitHub Actions", name: "lib", version: "1.0.0", locations: ["action.yaml"] };
-      const actions = new Snapshot(new Map([["GitHub Actions|lib|1.0.0", records()]]), [], new Date(`${TODAY}T12:00:00Z`));
-      expect(verdict([action], [action], actions)).toMatchObject({ failures: [malware], warnings: [] });
-      const excepted = parseExceptions({ vulnerabilities: [{ id: "CVE-2026-1", package: "lib", version: "1.0.0", paths: ["action.yaml"], reason: "build only", expires: "2027-01-01" }] });
-      expect(scanVerdict(findingsOf([action], actions), excepted, actions, TODAY)).toMatchObject({ failures: [malware], warnings: [] });
+    it.each([["GitHub Actions", "action.yaml"], ["Maven", ":runtimeClasspath"]] as const)("still fails as malware in %s, even in the same place, on a PR and a full scan", (ecosystem, location) => {
+      const pkg: Located = { ecosystem, name: "lib", version: "1.0.0", locations: [location] };
+      const found = new Snapshot(new Map([[`${ecosystem}|lib|1.0.0`, records()]]), [], new Date(`${TODAY}T12:00:00Z`));
+      expect(verdict([pkg], [pkg], found)).toMatchObject({ failures: [malware], warnings: [] });
+      const excepted = parseExceptions({ vulnerabilities: [{ id: "CVE-2026-1", package: "lib", version: "1.0.0", paths: [location], reason: "build only", expires: "2027-01-01" }] });
+      expect(scanVerdict(findingsOf([pkg], found), excepted, found, TODAY)).toMatchObject({ failures: [malware], warnings: [] });
     });
 
     it("still fails as malware when a reviewed source says so too, or couldn't be asked", () => {

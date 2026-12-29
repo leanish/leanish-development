@@ -19,8 +19,8 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
 | Known malware, confirmed by a reviewed source | Fails, even if it was already there. No exception allows it | Fails |
-| In npm or Gradle, a vulnerability that only the package's own repository calls malware | Fails if the PR brings it, moves to it, puts it in a new place or changes the package that ships it, warns if nothing about it changed | Fails without an exception, and warns |
-| The same for an action | Fails, even if it was already there. No exception allows it | Fails |
+| In npm, a vulnerability that only the package's own repository calls malware | Fails if the PR brings it, moves to it, puts it in a new place or changes the package that ships it, warns if nothing about it changed | Fails without an exception, and warns |
+| The same in Gradle, or for an action | Fails, even if it was already there. No exception allows it | Fails |
 | Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only for the same version in the same place, even if the package that ships it changed | Warns |
 | A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. Except for a trusted one, it's still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |

@@ -22,6 +22,7 @@ import { inspectOwnership, type Ours, samePlan } from "@leanish/tool-runtime/own
 import { publicationParent, revertToBase } from "@leanish/tool-runtime/reconcile";
 import { closeAndDelete, ownOpenPullRequests, publishNew, publishUpdate, rewriteText } from "@leanish/tool-runtime/publication";
 import { isTrustedPackage } from "@leanish/gate/config";
+import { isExceptedNote } from "@leanish/gate/young-fixes";
 import { assertNoPlanMarker } from "@leanish/tool-runtime/plan-blocks";
 import { assertNoUndecidedMoves, byPackage } from "@leanish/tool-runtime/undecided-moves";
 
@@ -101,7 +102,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   const base = { tree, gradle: await inventories.ofCommit(tree) };
   const scanned = await deps.scan(tree, env, { head: base.gradle });
   const found = await deps.candidates(tree, env, { head: base.gradle }, scanned);
-  // A fix that can't be decided (its publisher identity, a carrier's reads) has no move, so its package is blocked, but
+  // A fix that can't be decided (its publish times, its publisher identity, a carrier's reads) has no move, so its package is blocked, but
   // nothing refused it: it's a check that failed, reported as an error, so the run reads as one that broke, while the
   // other units still go on.
   // Spread last in every result, so no unit's own keys can replace it.
@@ -114,7 +115,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   // A direct-peer set whose checks failed is the same: an error, and its packages' PRs are kept.
   const failedChecks = [...undecided, ...(selection.undecided ?? []).map((set) => set.reason)];
   const undecidedPackages = byPackage([
-    ...found.fixes.filter((fix) => fix.undecided === true).map((fix) => [packageKey(fix), fix.carries === undefined ? "publisher identity" : "carrier move"] as const),
+    ...found.fixes.filter((fix) => fix.undecided === true).map((fix) => [packageKey(fix), fix.carries === undefined ? "fix" : "carrier move"] as const),
     ...(selection.undecided ?? []).flatMap((set) => set.packages.map((key) => [key, "direct-peer set"] as const)),
   ]);
 
@@ -241,7 +242,10 @@ function withNotesOf(published: ChangePlan, recomputed: ChangePlan): ChangePlan 
     return { ...published, floorRemoval: { ...published.floorRemoval, notes: recomputed.floorRemoval.notes } };
   }
   const { notes: _published, ...rest } = published;
-  return recomputed.notes === undefined ? rest : { ...rest, notes: recomputed.notes };
+  // What an exception covers is about the exceptions of the PR's own commit, which can lack one that base has now.
+  const covered = (published.notes ?? []).filter(isExceptedNote);
+  const notes = [...(recomputed.notes ?? []).filter((note) => !isExceptedNote(note) || covered.includes(note)), ...covered.filter((note) => recomputed.notes?.includes(note) !== true)];
+  return recomputed.notes === undefined && notes.length === 0 ? rest : { ...rest, notes };
 }
 
 async function runRemoval(execution: Execution, removal: ComputedRemoval, base: PlanBase, own: ReadonlyArray<GitHubPullRequest>): Promise<Readonly<Record<string, unknown>>> {

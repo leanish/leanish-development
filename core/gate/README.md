@@ -12,7 +12,7 @@ The gate reads what your repository installs: npm lockfiles, every external modu
 Two cases are softer, both only for a version that was already there, in the same place:
 
 - **Only the package's own repository reports a problem,** malware included: it's a warning, because no reviewed source confirms it yet.
-- **In npm and Gradle, reviewed sources report a vulnerability that only that repository calls malware:** it counts as that vulnerability, so an exception can cover it.
+- **In npm, reviewed sources report a vulnerability that only that repository calls malware:** it counts as that vulnerability, so an exception can cover it.
 
 [How each source counts](reference.md#how-each-source-counts).
 
@@ -66,7 +66,7 @@ Three optional files, all in `.github/`:
 | File | What you decide |
 | --- | --- |
 | [`supply-chain.json`](reference.md#configuration-githubsupply-chainjson) | What to read, how long to wait, whom to trust |
-| [`supply-chain-exceptions.json`](reference.md#exceptions-githubsupply-chain-exceptionsjson) | What to accept for now: each exception has a reason and an expiry date. Malware can't have one, except that, in npm and Gradle, a full scan can apply a vulnerability exception when only the package's own repository calls it malware and completed checks of the reviewed sources report it as a vulnerability. A PR that adds the affected version, puts it in a new location or changes the package that ships it still fails |
+| [`supply-chain-exceptions.json`](reference.md#exceptions-githubsupply-chain-exceptionsjson) | What to accept for now: each exception has a reason and an expiry date. Malware can't have one, except that, in npm, a full scan can apply a vulnerability exception when only the package's own repository calls it malware and completed checks of the reviewed sources report it as a vulnerability. A PR that adds the affected version, puts it in a new location or changes the package that ships it still fails |
 | [`dependency-floors.json`](reference.md#floors-githubdependency-floorsjson) | The minimum versions you force, and why |
 
 ## Try it on your machine

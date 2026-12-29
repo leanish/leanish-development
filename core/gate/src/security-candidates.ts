@@ -77,8 +77,8 @@ export interface SecurityFix {
   /** Why there's no `to`. */
   readonly problem: string | undefined;
   /**
-   * Set when there's no `to` because a check failed (`problem` says which): an error kept its unit's publisher identity
-   * from being decided, or a carrier move's reads failed (an archive, the version listing, a publish time). To report
+   * Set when there's no `to` because a check failed (`problem` says which): an error kept its version or its unit's
+   * publisher identity from being decided, or a carrier move's reads failed (an archive, the version listing, a publish time). To report
    * as a failure, not a move the rules refused.
    */
   readonly undecided?: true;
@@ -222,7 +222,9 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
     } else if (!malicious && targets.length === 0) {
       chosen.push(problem(`no failing advisory affects ${pkg.name}@${pkg.version} in the second snapshot (withdrawn or reclassified since the scan)`));
     } else {
-      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses, excusesAge, mavenInUse }, base));
+      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses, excusesAge, mavenInUse }, base).catch((error: unknown): SecurityFix => ({
+        ...problem(`${pkg.name}@${pkg.version}'s fix can't be decided: ${error instanceof Error ? error.message : String(error)}`), undecided: true,
+      })));
     }
   }
   const found: SecurityFix[] = [...await withUnitIdentity([...chosen, ...carried], identity), ...unreviewed.reports];
