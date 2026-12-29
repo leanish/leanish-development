@@ -44,11 +44,11 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 
 ## What secure-it fixes
 
-**It takes the smallest fix:** the lowest version that fixes the advisory without adding another (or, if there's none, one whose added advisories [an exception covers](../core/gate/reference.md#--rule-security)), in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
+**It takes the smallest fix:** the lowest version that fixes the advisory without adding another (or, if there's none, one past the wait whose added advisories [an exception covers](../core/gate/reference.md#--rule-security)), in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
 
-**It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if someone with write access [gives a reason and labels it `take-early`](../secure-it/reference.md#taking-a-fix-early-take-early).
+**It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if someone with write access [gives a reason and labels it `take-early`](../secure-it/reference.md#taking-a-fix-early-take-early). One that only an exception lets through always waits, unless its package is trusted.
 
-**Malware goes first,** in one PR, to a version past the wait that has no malware and adds no advisory (or, if there's none, one whose added advisories an exception covers). Among those, the versions that fix the most of the package's other advisories go first, and then the nearest: newer in the line, then older, then a newer line. An npm package moved for what it bundles is different: it has to fix everything it's moved for. If that repair is blocked, the other fixes wait.
+**Malware goes first,** in one PR, to a version past the wait that has no malware and adds no advisory, even one an exception covers. Among those, the versions that fix the most of the package's other advisories go first, and then the nearest: newer in the line, then older, then a newer line. An npm package moved for what it bundles is different: it has to fix everything it's moved for. If that repair is blocked, the other fixes wait.
 
 ### When the vulnerable package is a transitive
 

@@ -49,8 +49,8 @@ export function planDigest(plan: ChangePlan): string {
 }
 
 /**
- * The section secure-it adds to the agent's description: the moves, and the plan for later runs. The advisories a move
- * brings under an exception go in the footer, which is never cut: a reviewer who sees the fix has to see them too.
+ * The section secure-it adds to the agent's description: the moves, and the plan for later runs. The advisories that
+ * exceptions cover on a move go in the footer, which is never cut: a reviewer who sees the fix has to see them too.
  */
 export function planSection(plan: ChangePlan): string {
   if (plan.kind === "floor-removal" && plan.floorRemoval !== undefined) return removalSection(plan);

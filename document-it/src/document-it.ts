@@ -22,7 +22,6 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
 import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
 import { noOtherRepository } from "./git-environment.ts";
-import type { Page } from "./pages.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
 import { terminal } from "./terminal.ts";
@@ -141,72 +140,37 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   // The pages first: they are what's audited, and no project comes before another.
   const audit = await runAudit([docs.workingCopy, ...projects], input, run);
   const paths = docs.pages.map(({ file }) => file);
-  const pageOf = entryPage(paths);
-  const elsewhere = audit.findings.filter(({ location }) => pageOf(location) === undefined);
-  const complete = {
+  const addresses = new Map(docs.pages.map(({ file, address }) => [file, address]));
+  return {
     ...audit,
-    // The agent's own summary can repeat what's left out.
-    ...(elsewhere.length === 0 ? {} : { summary: `Corrections to these pages: ${audit.findings.length - elsewhere.length}. Left out, about something else: ${elsewhere.length}; the agent's own summary too, since it can be about those.` }),
-    findings: audit.findings.filter((finding) => !elsewhere.includes(finding)),
+    findings: audit.findings.map((finding) => {
+      const address = addresses.get(pageOf(finding.location, paths) ?? "");
+      return address === undefined ? finding : { ...finding, address };
+    }),
     notChecked: [
       ...audit.notChecked,
       ...docs.skipped,
       ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`),
-      ...elsewhere.map(({ location, claim }) => `${location}: not one of these pages, so what the agent says of it is left out: ${claim}`),
     ],
-  };
-  return {
-    ...withAddresses(complete, docs.pages),
     docs: { name: docs.name, ...docs.origin },
     projects: projects.map(({ branch, headSha }, i) => ({ name: names[i]!, branch, commit: headSha })),
   };
 }
 
 /**
- * The audit with each page that has an address named by it instead of by its path, in the texts that are about a page: the
- * locations and the lists. Elsewhere, the same path can be a project's file.
+ * The page a location, or an entry of the agent's lists, starts with, as the skill asks for. Whole: `../Setup.md` and
+ * `Setup.md.old` are other files.
  */
-function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
-  const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
-  if (addresses.size === 0) return audit;
-  // Also those without an address: one path can start with another.
-  const files = pages.map(({ file }) => file);
-  const pageOf = entryPage(files);
-  const page = new RegExp(pagePattern(files));
-  const located = (text: string): string => (pageOf(text) === undefined ? text : text.replace(page, (written: string, path: string, line = "", heading = "") => {
-    const address = addresses.get(path);
-    if (address === undefined) return written;
-    // Apart: appended, a heading would read as the address of a section, and the site's can be another.
-    return [address, ...(line === "" ? [] : [`(line ${line} of the export)`]), ...(heading === "" ? [] : [heading])].join(" ");
-  }));
-  return {
-    ...audit,
-    audited: audit.audited.map(located),
-    notChecked: audit.notChecked.map(located),
-    leftOut: audit.leftOut.map(located),
-    findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location) })),
-  };
-}
-
-/**
- * Matches the path of any of `pages`, the line after it (`:12`) and the heading (`#port`), its three groups. Nothing
- * says where a heading ends, and it can name another page, so it takes the rest of the line. Without one, the path has to be a whole word, quotes and punctuation around it aside: a name that only starts or ends
- * like a page's, such as a project's file or `Setup.md—old.md`, is another file's.
- */
-function pagePattern(pages: ReadonlyArray<string>): string {
-  const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|");
-  return `(?<![^\\s"'\`*(<[])(${paths})(?::(\\d+(?:[:-]\\d+)*))?(?:(#[^\\n]*)|(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
-}
-
-/** Reads which of `pages` a location, or an entry of the agent's lists, is about: it starts with its path, maybe as a list item or quoted. */
-function entryPage(pages: ReadonlyArray<string>): (entry: string) => string | undefined {
-  const start = new RegExp(`^\\s*?(?:(?:[-+*•]|\\d+[.)])\\s+)??(?:\\[[ xX]\\]\\s+)??["'\`*(<[]*?${pagePattern(pages)}`);
-  return (entry) => start.exec(entry)?.[1];
+function pageOf(entry: string, pages: ReadonlyArray<string>): string | undefined {
+  // A list's marker, and quotes or emphasis.
+  const text = entry.replace(/^(?:[-*] +)?["'`*]*/, "");
+  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
+  return longestFirst.find((page) => text.startsWith(page) && /^(?::\d+(?:[-:]\d+)*)?(?:#|["'`*,;:.!?]*(?:$|\s))/.test(text.slice(page.length)));
 }
 
 /** The pages without an entry of their own. */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map(entryPage(pages)));
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => pageOf(entry, pages)));
   return pages.filter((page) => !mentioned.has(page));
 }
 

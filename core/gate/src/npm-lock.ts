@@ -129,22 +129,8 @@ export function sourceProblems(packages: ReadonlyArray<LockedPackage>, registrie
     .filter((pkg) => !pkg.bundled && !fromRegistry(pkg, registries))
     .map(
       (pkg) =>
-        `${pkg.name}@${pkg.version} (${pkg.path}) doesn't come from an allowed registry as its own tarball: ${pkg.resolved === undefined ? "no resolved URL" : withoutSecrets(pkg.resolved)}`,
+        `${pkg.name}@${pkg.version} (${pkg.path}) doesn't come from an allowed registry as its own tarball${pkg.resolved === undefined ? ": no resolved URL" : ""}`,
     );
-}
-
-/**
- * A URL without its credentials and query, where a signature goes: the report is easier to reach than the lockfile. It's
- * shown normalized, which can be an allowed one, so it says when the lockfile writes it another way.
- */
-function withoutSecrets(text: string): string {
-  const url = URL.parse(text);
-  if (url === null) return "a URL that can't be read";
-  const rewritten = url.href !== text;
-  url.username = "";
-  url.password = "";
-  url.search = "";
-  return rewritten ? `${url.href} (as npm would read it: the lockfile writes this URL in another form)` : url.href;
 }
 
 /**

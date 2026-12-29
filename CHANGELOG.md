@@ -10,12 +10,10 @@
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
 - When no version can be taken as a fix without adding an advisory, secure-it can take one whose added advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
-  finds without them. When a review is about to
-  mark that PR ready and an exception in its files has expired, the gate judges it again, and a rejected one stays a
-  draft. If the version is also
-  too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
-  `take-early`, and a label added earlier isn't spent. In npm, when anything the plan takes is too new, that fix has to
-  be the only npm move planned, and not of a package moved for what it bundles: [the others wait](secure-it/reference.md#what-a-run-does).
+  finds without them, and they don't help it leave malware. The version also has to be past the release-age wait, unless
+  its package is trusted: a newer one [waits](core/gate/reference.md#--rule-security), and `take-early` doesn't apply to
+  it. Until then, the fix can be a partial one that needs no exception. When a review is about to mark that PR ready and an exception in its files has expired, the gate judges it again,
+  and a rejected one stays a draft.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
@@ -56,8 +54,8 @@
 - When the coding agent's CLI exits with a nonzero status, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
-  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login, it's
-  the `cause` of the error thrown.
+  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login,
+  the error thrown is about the login, and the `CodingAgentExitError` is its `cause`.
 
 ### Fixed
 
@@ -86,6 +84,8 @@
   still fails in both cases.
 - When a request for a publish date that secure-it needs to choose a fix fails, that package waits and the run reports the error. It used to stop
   the whole run, issues included. If the package is malware, the other fixes wait with it, as always when it can't move.
+- When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
+  or a signature. The message still names the package and its place in the lockfile, where the URL is.
 - The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
   how the summary looked, or hide part of it. One that starts like a list item can still show as a list.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that

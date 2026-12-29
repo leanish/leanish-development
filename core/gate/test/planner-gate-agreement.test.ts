@@ -33,28 +33,24 @@ interface Case {
   readonly clean: Age | undefined;
   /** The `vulnerabilities` exception for the flawed version's advisory, or the used one's. */
   readonly exception: "none" | "valid" | "expired" | "one of its paths" | "another version" | "the used version";
-  readonly releaseAge: boolean;
   readonly trusted: boolean;
 }
 
 interface Expected {
   readonly version: string;
   readonly aged: boolean;
-  readonly needsAgeException: boolean;
 }
 
 /** What reference.md promises for `it`: "What secure-it picks", and the wait of a version picked through an exception. */
 function promised(it: Case): Expected | undefined {
   if (it.problem !== "vulnerability") {
-    // "The nearest clean version that is old enough, trusted or not", then the same choice accepting excepted versions.
-    if (it.clean === "old") return { version: CLEAN, aged: true, needsAgeException: false };
-    return it.exception === "valid" && it.flawed === "old" ? { version: FLAWED, aged: true, needsAgeException: false } : undefined;
+    // "The nearest clean version that is old enough, trusted or not". Exceptions don't count.
+    return it.clean === "old" ? { version: CLEAN, aged: true } : undefined;
   }
   // The young-fix rule takes the only clean fix however young; trusted packages skip the wait.
-  if (it.clean !== undefined) return { version: CLEAN, aged: it.trusted || it.clean === "old", needsAgeException: false };
-  if (it.exception !== "valid") return undefined;
-  const aged = it.trusted || it.flawed === "old";
-  return { version: FLAWED, aged, needsAgeException: !aged && !it.releaseAge };
+  if (it.clean !== undefined) return { version: CLEAN, aged: it.trusted || it.clean === "old" };
+  // Only once the gate wouldn't hold it.
+  return it.exception === "valid" && (it.trusted || it.flawed === "old") ? { version: FLAWED, aged: true } : undefined;
 }
 
 interface Ecosystem {
@@ -166,11 +162,10 @@ function treeAt(ecosystem: Ecosystem, it: Case, version: string, id: string): Tr
     "another version": [{ ...covered, version: written("1.0.9") }],
     "the used version": [{ ...covered, id: VULNERABILITY, version: written(USED) }],
   }[it.exception];
-  const releaseAge = it.releaseAge ? [{ package: ecosystem.package, version: written(FLAWED), advisory: VULNERABILITY, reason: "exploited", expires: "2026-10-07" }] : [];
   const files: Record<string, string> = {
     ...ecosystem.files(version),
     ".github/supply-chain.json": JSON.stringify(it.trusted ? { trustedPackages: ecosystem.trust } : {}),
-    ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities, releaseAge }),
+    ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities }),
   };
   return { id, read: async (file) => files[file], list: async (directory) => Object.keys(files).filter((file) => directory === "." || file.startsWith(`${directory}/`)) };
 }
@@ -180,11 +175,10 @@ for (const problem of ["vulnerability", "malware", "malware and a vulnerability"
   for (const flawed of ["old", "young"] as const)
     for (const clean of [undefined, "old", "young"] as const)
       for (const exception of ["none", "valid", "expired", "one of its paths", "another version", "the used version"] as const)
-        for (const releaseAge of [false, true])
-          for (const trusted of [false, true]) cases.push({ problem, flawed, clean, exception, releaseAge, trusted });
+        for (const trusted of [false, true]) cases.push({ problem, flawed, clean, exception, trusted });
 
 describe.each([["npm", npm], ["Maven", maven], ["GitHub Actions", actions]] as const)("the plan and the gate for %s", (_name, ecosystem) => {
-  it.each(cases)("$problem; flawed fix $flawed, clean one $clean; exception $exception, release-age $releaseAge, trusted $trusted", async (it) => {
+  it.each(cases)("$problem; flawed fix $flawed, clean one $clean; exception $exception, trusted $trusted", async (it) => {
     const env = environment(ecosystem, it);
     const base = treeAt(ecosystem, it, USED, "base");
     const gate = async (version: string) => {
@@ -204,10 +198,9 @@ describe.each([["npm", npm], ["Maven", maven], ["GitHub Actions", actions]] as c
       if (it.exception !== "valid") expect((await gate(FLAWED)).passes).toBe(false);
       return;
     }
-    expect({ version: to?.version, aged: to?.aged, needsAgeException: to?.needsAgeException ?? false }).toEqual({ ...expected, version: ecosystem.written(expected.version) });
+    expect({ version: to?.version, aged: to?.aged }).toEqual({ ...expected, version: ecosystem.written(expected.version) });
     const judged = await gate(expected.version);
-    if (expected.needsAgeException) expect(judged.failures).toEqual([expect.stringContaining("days ago, under 7), and it isn't the security fix the version rule would take")]);
-    else expect(judged.failures).toEqual([]);
-    if (judged.passes) expect(judged.held).toBe(!expected.aged);
+    expect(judged.failures).toEqual([]);
+    expect(judged.held).toBe(!expected.aged);
   });
 });

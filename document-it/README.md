@@ -82,7 +82,7 @@ All three fields are required. `covers` lists your local checkouts of the projec
 
 ### What the commands export
 
-- **A wiki:** its latest pages, with your own Git access.
+- **A wiki:** its latest pages, with your own Git access. Submodules are left out.
 - **A website:** the page at that address and those it links to at or under it, up to 500. After 5 minutes it starts no more, and "Not checked" says how many links were left. It keeps up to 5,000 links to follow. A narrower address costs less and leaves out what you don't need, such as a blog, old versions or translations.
   - Only public pages over HTTPS. It sends no credentials or cookies, not even those that a link has in its address, and doesn't connect to private addresses. A redirect inside the site keeps what comes after its `?`.
   - It exports the text, not the image files. When a page has several main sections, it takes the first without the `hidden` attribute. It doesn't apply styles, so other text that the page hides can be in the export. A link it can't read, such as a PDF, goes to "Not checked".
@@ -114,7 +114,7 @@ Any script can export the pages: put them in a directory as text files, such as 
 | `source` | Where the pages come from, for the report |
 | `readAt` | When they were read: a date, or a date and time with `Z` or an offset |
 | `commit` | Their Git commit. Optional |
-| `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows instead where it says which page it's about. Evidence keeps the `file` |
+| `pages` | Every page: its `file`, inside the directory, and optionally its https `address`, which the report shows beside a finding whose location starts with that whole path |
 | `skipped` | What the script couldn't export, and why; `[]` if nothing. It goes to "Not checked" |
 
 An unknown field, a path outside the directory or a listed file that's missing stops the audit before it starts, and so does an export that's replaced while its pages are being read. A file that isn't listed goes to "Not checked", except the `.DS_Store` files that macOS leaves, which exporting again deletes.
