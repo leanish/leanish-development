@@ -8,6 +8,7 @@ import { type GateEnvironment, readSettings } from "@leanish/gate/gate";
 import { type GradleInventory, gradleLocation, pinnedAmong, strictPinNote, strictPins } from "@leanish/gate/gradle";
 import { gradleSourceIndex } from "@leanish/gate/gradle-sources";
 import type { Tree } from "@leanish/gate/tree";
+import { isExceptedNote } from "@leanish/gate/young-fixes";
 import { type GradleInventories, lockfilesOf } from "@leanish/tool-runtime/inventories";
 import { type RepositoryOverrides, repositoryOverrides } from "@leanish/tool-runtime/npm-overrides";
 
@@ -106,7 +107,7 @@ export async function withRequiredYoung(execution: Execution, units: ReadonlyArr
   if (aged === undefined) return unchanged;
   let plan: ChangePlan;
   try {
-    plan = await planUnit(execution, aged, base);
+    plan = await computePlan(execution, aged, base);
   } catch (error) {
     const failure = asError(error);
     // Only npm roots can require a young companion; without them the held grouping doesn't depend on this plan.
@@ -160,6 +161,29 @@ async function overridesOf(tree: Tree, lockfiles: ReadonlyMap<string, unknown>):
 }
 
 export async function planUnit(execution: Execution, unit: SecurityUnit, base: PlanBase): Promise<ChangePlan> {
+  const plan = await computePlan(execution, unit, base);
+  assertGateCanProve(unit, plan);
+  return plan;
+}
+
+/**
+ * The gate proves young npm versions from the fixes it verifies without exceptions, and reads the rest as in base
+ * (`gatherRequiredProofs`). So a fix chosen through an exception never justifies a young requirement, and beside other
+ * fixes it can change what they're required to bring. Such a plan fails here, before a `take-early` attempt spends its
+ * label on it, rather than guess what the gate will find; some the gate would take wait too.
+ */
+function assertGateCanProve(unit: SecurityUnit, plan: ChangePlan): void {
+  const fixes = unit.work.filter((fix) => fix.ecosystem === "npm" && fix.to !== undefined);
+  const excepted = fixes.find((fix) => (fix.notes ?? []).some(isExceptedNote));
+  if (excepted === undefined) return;
+  const required = (plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => `${target.name}@${target.version}`);
+  const others = fixes.some((fix) => (fix.targets.length > 0 || fix.carries !== undefined) && !(fix.notes ?? []).some(isExceptedNote));
+  const young = [...new Set([...required, ...others ? fixes.filter((fix) => !fix.to!.aged).map((fix) => `${fix.name}@${fix.to!.version}`) : []])].sort();
+  if (young.length === 0) return;
+  throw new Error(`${excepted.name}@${excepted.to!.version} was chosen through an exception, so the gate may not justify what this plan takes that is still too new: ${young.join(", ")}. It waits until they're old enough`);
+}
+
+async function computePlan(execution: Execution, unit: SecurityUnit, base: PlanBase): Promise<ChangePlan> {
   const actions = new ActionsGitHub(execution.env.fetch, execution.env.githubToken);
   const sources = base.gradle === undefined ? undefined : await gradleSourceIndex(base.tree);
   const lockfiles = await lockfilesOf(base.tree);
