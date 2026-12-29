@@ -159,8 +159,8 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
     const address = addresses.get(path);
     if (address === undefined) return written;
     // Appended, a line or a second heading would make another address.
-    const place = line === "" ? address : `${address} (line ${line} of the export)`;
-    return heading !== "" && place.includes("#") ? `${place} ${heading}` : `${place}${heading}`;
+    if (line === "" && !address.includes("#")) return `${address}${heading}`;
+    return [address, ...(line === "" ? [] : [`(line ${line} of the export)`]), ...(heading === "" ? [] : [heading])].join(" ");
   });
   // One that names no page as its own stays as written: with an address, it would read as that page's.
   const pageOf = entryPage(pages.map(({ file }) => file));
@@ -177,14 +177,12 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
 
 /**
  * Matches the path of any of `pages`, the line after it (`:12`) and the heading (`#port`), its three groups. Nothing
- * says where a heading ends, so it takes all up to the closing quote or the end of the line: it can name another page.
- * Without one, the path has to be a whole word, quotes and punctuation around it aside: a name that only starts or ends
+ * says where a heading ends, and it can name another page, so it takes the rest of the line. Without one, the path has to be a whole word, quotes and punctuation around it aside: a name that only starts or ends
  * like a page's, such as a project's file or `Setup.md—old.md`, is another file's.
  */
 function pagePattern(pages: ReadonlyArray<string>): string {
   const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`)).join("|");
-  const heading = ["`", "\""].map((quote) => `(?<=${quote}(?:${paths}))#[^\\n${quote}]*`).join("|");
-  return `(?<![^\\s"'\`*(<[])(${paths})(?::(\\d+(?:[:-]\\d+)*))?(?:(${heading}|#[^\\n]*)|(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
+  return `(?<![^\\s"'\`*(<[])(${paths})(?::(\\d+(?:[:-]\\d+)*))?(?:(#[^\\n]*)|(?=["'\`*)>\\],;:.!?…]*(?:$|\\s)))`;
 }
 
 /** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
