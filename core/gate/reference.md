@@ -378,7 +378,7 @@ It picks a version for everything with a reviewed finding or malware, excepted o
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
-- **No choice** always says why: no version fixes, a publish time is unknown (a lookup that fails [stops the run](../../docs/coverage-gaps.md#choosing-versions)), the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
+- **No choice** always says why: no version fixes, a publish time is unknown (a lookup that fails [stops the run, a carrier's aside](../../docs/coverage-gaps.md#choosing-versions)), the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
 - **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails. So does a security fix that a failed check left undecided, such as a publisher identity that couldn't be read: it has `undecided` and its `problem`, and the other fixes are still there.
 
 *Example, October 2026, on sqs-codec:* Guava 33.7.2-jre for 33.5.0-jre and 33.7.1-jre, and snappy-java 1.1.10.10 for 1.1.10.8.
