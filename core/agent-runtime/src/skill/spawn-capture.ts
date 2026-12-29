@@ -28,6 +28,8 @@ export interface SpawnCaptureOptions {
    * thrown. Exact-string matching via `Redactor` — no heuristics.
    */
   readonly secrets?: ReadonlyArray<SecretEntry>;
+  /** Applied to stderr too, before any of it is cut: a cut could split a credential that this then wouldn't recognise. */
+  readonly scrubStderr?: (text: string) => string;
   /**
    * Also drop every credential-shaped variable (see `withoutAmbientCredentials`) from the
    * inherited base, so the CLI holds only the credentials passed in `env` deliberately.
@@ -122,6 +124,10 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
+  const cleaned = (stderr: string): string => {
+    const redacted = redactor.redact(stderr);
+    return options.scrubStderr?.(redacted) ?? redacted;
+  };
   const env = {
     ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
     ...options.env,
@@ -223,7 +229,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
-          const redacted = redactor.redact(stderr);
+          const redacted = cleaned(stderr);
           const reason = tail(redacted.trim().split("\n").at(-1)!.trim());
           const message = `${options.label}: '${options.bin}' exited with code ${code}${reason === "" ? "" : `: ${reason}`}; stderr tail: ${tail(redacted)}`;
           reject(code === null ? new Error(message) : new CodingAgentExitError(message, reason));
@@ -231,7 +237,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
         }
         resolve({
           responseText: redactor.redact(stdout),
-          ...(stderr.length > 0 ? { stderrTail: redactor.redact(tail(stderr)) } : {}),
+          ...(stderr.length > 0 ? { stderrTail: tail(cleaned(stderr)) } : {}),
         });
       });
     });

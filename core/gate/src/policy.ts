@@ -7,7 +7,8 @@
  * repository could otherwise turn every PR and the default branch red, with
  * no exception possible when it's tagged as malware. For the same reason, when
  * reviewed sources report a vulnerability that only the repository calls
- * malware, what didn't change is judged as that vulnerability, with a warning.
+ * malware, what didn't change is judged as that vulnerability, with a warning,
+ * except for an action (`Finding.repositoryMalware`).
  * It needs every reviewed source's answer: a finding one couldn't be asked
  * about fails as any other.
  */

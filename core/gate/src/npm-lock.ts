@@ -133,14 +133,18 @@ export function sourceProblems(packages: ReadonlyArray<LockedPackage>, registrie
     );
 }
 
-/** A URL without its credentials and query, where a signature goes: the report is easier to reach than the lockfile. */
+/**
+ * A URL without its credentials and query, where a signature goes: the report is easier to reach than the lockfile. It's
+ * shown normalized, which can be an allowed one, so it says when the lockfile writes it another way.
+ */
 function withoutSecrets(text: string): string {
   const url = URL.parse(text);
   if (url === null) return "a URL that can't be read";
+  const rewritten = url.href !== text;
   url.username = "";
   url.password = "";
   url.search = "";
-  return url.href;
+  return rewritten ? `${url.href} (as npm would read it: the lockfile writes this URL in another form)` : url.href;
 }
 
 /**

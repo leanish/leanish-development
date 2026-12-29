@@ -96,13 +96,13 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that and it isn't an action | Warns, malware included |
 | Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
 
-**When reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. For a copy bundled in another package, that means its own version and place, even if the package that brings it changed. A version the PR adds or moves to still fails as malware.
+**In npm and Gradle, when reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. For a copy bundled in another package, that means its own version and place, even if the package that brings it changed. A version the PR adds or moves to still fails as malware. An action always does: a workflow can start to run one that was already in a file, so its files don't say whether anything changed.
 
 Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 
@@ -150,7 +150,7 @@ The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.gi
 - **Changed** means anything but the same file, action, ref and comment as in base, and no more copies than base had. Dropping a comment, or copying an unpinned ref into another step, is a change.
 - **Its age** is the publish time of its immutable GitHub release, because a tag's own date is whatever its author wrote. Without one it has no trusted age and fails, except for trusted owners.
 - **An advisory** on `owner/repo` covers every action there; one on `owner/repo/path`, only that path. Each path is its own package, with the repository's tags and releases.
-- **A young version** can pass by the young-fix rule. Its candidates are the repository's releases, up to 2,000; past that, the rule can't be checked.
+- **A young version** can pass by the young-fix rule. Its candidates are the repository's releases; from 2,000 on, the rule can't be checked.
 
 ## Floors: `.github/dependency-floors.json`
 
@@ -321,7 +321,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted,** apart from what [only the package's own repository calls malware](#how-each-source-counts) and a reviewed source reports as a vulnerability, once every check of the reviewed sources could finish. Even that fails in a PR that adds it or puts it in a new place. A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
+**Malware can't be excepted,** apart from what [only the package's own repository calls malware](#how-each-source-counts) and a reviewed source reports as a vulnerability, in npm or Gradle, once every check of the reviewed sources could finish. Even that fails in a PR that adds it or puts it in a new place. A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 

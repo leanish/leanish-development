@@ -299,7 +299,8 @@ describe("lockfile reading", () => {
     ]);
     for (const [resolved, shown] of [
       ["https://me:hunter2@npm.acme.dev/own.tgz?signature=hunter2#abc", "https://npm.acme.dev/own.tgz#abc"],
-      ["https://git@me:hunter2@npm.acme.dev/own.tgz", "https://npm.acme.dev/own.tgz"],
+      ["https://git@me:hunter2@npm.acme.dev/own.tgz", "https://npm.acme.dev/own.tgz (as npm would read it: the lockfile writes this URL in another form)"],
+      ["https://registry.npmjs.org/x/../own/-/own-1.0.0.tgz", "https://registry.npmjs.org/own/-/own-1.0.0.tgz (as npm would read it: the lockfile writes this URL in another form)"],
       ["https://me:hunter2@npm.acme.dev:port/own.tgz", "a URL that can't be read"],
     ]) expect(sourceProblems(pkgs({}, { "node_modules/own": { version: "1.0.0", resolved } }))).toEqual([`own@1.0.0 (node_modules/own) doesn't come from an allowed registry as its own tarball: ${shown}`]);
     const internal = pkgs({}, { "node_modules/own": { version: "1.0.0", resolved: "https://npm.acme.dev/own/-/own-1.0.0.tgz" } });

@@ -35,7 +35,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 - **An action behind a symbolic link isn't read.** GitHub does run it, so a PR can hide a remote `uses:` there, without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links.
 - **Moving an unpinned `uses:`** from another key into a step of the same workflow doesn't change the count, so it's a gap, not a failure.
-- **A second use of an action** that only its repository tags as malware, at the same version, only warns when that file already had it and no file starts to use it, directly or through a local action. It could run with other permissions, or where a condition or a trigger kept it from running. If a reviewed source reports a vulnerability in it and a local action uses it, it fails while the repository calls a local action that the gate can't find or that is a symbolic link: that call could run it.
+- **A new use of an action** that only its repository reports, as malware too, only warns when it's the same version in a file that already had it, or when a workflow starts to call a local action that already used it. It could run with other permissions. In a file that didn't have that version, malware fails.
 - **An action without an immutable release** can't be newly used, unless you [trust its owner](../core/gate/reference.md#configuration-githubsupply-chainjson). This repository trusts `leanish`, `actions` and `aws-actions`.
 
 ### Gradle

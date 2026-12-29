@@ -30,7 +30,7 @@ Each review recomputes the update if the base moved, and marks the pull request 
 
 ## Run it
 
-> **There's no dry run.** `run` and `review` open, change and close real pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-dry-run-candidate-preview).
+> **There's no dry run.** `run` and `review` open, change and close real pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-look-candidate-preview).
 
 ```bash
 core/tool-runtime/run.sh bump-it run acme/widget      # weekly: update

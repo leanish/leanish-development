@@ -264,6 +264,7 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
           captureCapBytes: this.#captureCapBytes,
           label: "ClaudeCodeRunner",
           scrubAmbientCredentials: true,
+          scrubStderr: scrubProxyCredentials,
           onStdoutLine: (line) => collector.accept(line),
           ...(invocation.secrets !== undefined ? { secrets: invocation.secrets } : {}),
         }));
@@ -272,9 +273,9 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
         // failed process's message (its stderr tail) doesn't carry.
         // Scrubbed before it's cut short: a cut could split a credential the scrub would no longer recognise.
         const reported = scrubProxyCredentials(collector.answer?.text ?? "").slice(-2000);
-        const failure = scrubProxyCredentials((err as Error).message);
+        const failure = (err as Error).message;
         const message = reported === "" ? failure : `ClaudeCodeRunner: the CLI reported: ${reported}; ${failure}`;
-        if (err instanceof CodingAgentExitError) throw new CodingAgentExitError(message, reported === "" ? scrubProxyCredentials(err.reason) : reported);
+        if (err instanceof CodingAgentExitError) throw new CodingAgentExitError(message, reported === "" ? err.reason : reported);
         throw new Error(message);
       }
       const answer = collector.answer;
@@ -285,7 +286,7 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
       const model = collector.model;
       return {
         responseText: scrubProxyCredentials(answer.text),
-        ...(stderrTail !== undefined ? { stderrTail: scrubProxyCredentials(stderrTail) } : {}),
+        ...(stderrTail !== undefined ? { stderrTail } : {}),
         ...(model !== undefined && model !== invocation.model ? { model } : {}),
       };
     } catch (err) {

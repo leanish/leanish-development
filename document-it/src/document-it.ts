@@ -158,8 +158,7 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   const located = (text: string): string => text.replace(page, (written: string, path: string, line = "", heading = "") => {
     const address = addresses.get(path);
     if (address === undefined) return written;
-    // Appended, a line or a second heading would make another address.
-    if (line === "" && !address.includes("#")) return `${address}${heading}`;
+    // Apart: appended, a heading would read as the address of a section, and the site's can be another.
     return [address, ...(line === "" ? [] : [`(line ${line} of the export)`]), ...(heading === "" ? [] : [heading])].join(" ");
   });
   // One that names no page as its own stays as written: with an address, it would read as that page's.
@@ -228,7 +227,11 @@ function write(stream: NodeJS.WritableStream, text: string): Promise<void> {
   return new Promise((done, reject) => {
     // Without a listener, a reader that closes early (`document-it | head`) would crash the process.
     stream.once("error", reject);
-    stream.write(text, (err) => (err ? reject(err) : done()));
+    stream.write(text, (err) => {
+      if (err) return reject(err);
+      stream.removeListener("error", reject);
+      done();
+    });
   });
 }
 
