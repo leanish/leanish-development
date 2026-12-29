@@ -3918,51 +3918,6 @@ describe("the cooldown hold", () => {
     expect((h.context.issues as FakeIssues).calls).toEqual([]);
   });
 
-  describe("a green draft when an exception in its tree has expired", () => {
-    const entry = { id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2026-10-06" };
-    const reviewed = async (exceptions: object, failures: string[], deps: Partial<SecureItDeps> = {}) => {
-      vi.mocked(runCompare).mockReset().mockResolvedValue({ headFindings: [], failures, warnings: [], notes: [], gaps: [], osvScannerVersion: "2.6.0", configText: undefined, group: (id: string) => id, cooldown: { evaluated: true, releaseAgeDays: 7, held: [] } });
-      const h = harness({ prs: [await vitePr()], files: { "package-lock.json": LOCK, ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) } });
-      await track(h);
-      h.github.checks = GREEN;
-      const result = await secureIt({ ...h.deps, ...deps }).review(h.context) as { reviewed: Array<{ outcome: string; detail?: string }> };
-      expect(h.github.prs.get(7)?.isDraft).toBe(result.reviewed[0]!.outcome !== "marked-ready");
-      return result.reviewed[0]!;
-    };
-    const REJECTED = "new: vite@8.3.3: GHSA-new: its exception expired on 2026-10-06";
-
-    it("stays a draft while the gate rejects it now, saying why", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [REJECTED])).toMatchObject({ outcome: "gate-rejects", detail: `the gate now rejects the PR: ${REJECTED}` });
-      const [base, head] = vi.mocked(runCompare).mock.calls[0]!;
-      expect([base.id, head.id]).toEqual([BASE_SHA, HEAD_SHA]);
-    });
-
-    it("doesn't blame the exception when the gate rejects it for something else", async () => {
-      const other = "new: lib@1.0.0: GHSA-other";
-      expect(await reviewed({ vulnerabilities: [{ ...entry, id: "GHSA-unused", package: "unused" }] }, [other])).toEqual(expect.objectContaining({ outcome: "gate-rejects", detail: `the gate now rejects the PR: ${other}` }));
-    });
-
-    it("becomes ready when the gate still accepts it: it didn't rely on that exception", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [])).toMatchObject({ outcome: "marked-ready" });
-      expect(runCompare).toHaveBeenCalledOnce();
-    });
-
-    it("isn't judged again while every exception is valid, through its last day", async () => {
-      expect(await reviewed({ vulnerabilities: [{ ...entry, expires: "2026-10-07" }] }, [REJECTED])).toMatchObject({ outcome: "marked-ready" });
-      expect(runCompare).not.toHaveBeenCalled();
-    });
-
-    it("goes by the day it judges on, not the one the review started on", async () => {
-      const gate: SecureItDeps["gate"] = async (context) => ({ ...await harness().deps.gate(context), now: () => new Date("2026-10-08T00:01:00Z") });
-      expect(await reviewed({ vulnerabilities: [{ ...entry, expires: "2026-10-07" }] }, [REJECTED], { gate })).toMatchObject({ outcome: "gate-rejects" });
-    });
-
-    it("stays a draft when its plan may not execute now, since judging it can run its versions", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [], { disposition: async () => ({ kind: "defer", reason: "not now" }) })).toMatchObject({ outcome: "held", detail: "not now" });
-      expect(runCompare).not.toHaveBeenCalled();
-    });
-  });
-
   it("leaves version PRs without Tracks to the owner, without migration or execution", async () => {
     for (const cooldown of [[], [{ ...HELD, signals: [] }]]) for (const isDraft of [false, true]) {
       const plan = await heldPlan(YOUNG_VITE());

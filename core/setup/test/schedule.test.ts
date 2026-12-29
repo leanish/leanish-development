@@ -78,7 +78,7 @@ describe("local task specifications", () => {
       expect(value.data?.unattended).toContain("session");
     }
     expect(value.data?.prompt).toContain("Never run another shell command to inspect output");
-    expect(value.data?.prompt).toContain("all ok only when nothing failed, gaps is 0, attentionOmitted is 0 and no PR under \"attention\" is gate-rejects");
+    expect(value.data?.prompt).toContain("all ok only when nothing failed, gaps is 0 and attentionOmitted is 0");
     const launcher = join(home, ".local/share/leanish/releases/v0.7.0/core/setup/run.sh");
     expect(value.data?.commandRule).toEqual(agent === "claude-code"
       ? { file: "~/.claude/settings.json (permissions.allow)", entry: `Bash(${value.data?.command})`,

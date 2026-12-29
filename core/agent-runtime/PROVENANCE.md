@@ -62,7 +62,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | spaces and blank lines accepted before the frontmatter, when it has a field a skill's frontmatter has |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
-| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles; a failing exit rejects with a `CodingAgentExitError` that says stderr's last line first; proxy credentials scrubbed from stderr |
+| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles; a nonzero exit rejects with a `CodingAgentExitError` that says stderr's last line first; proxy credentials scrubbed from stderr |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | Comments no longer mention the seat-mode installer |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
 | `src/skill/tail.ts` | `core/runtime/src/skill/tail.ts` | copied | — |

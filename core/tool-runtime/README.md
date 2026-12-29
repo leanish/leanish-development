@@ -26,7 +26,7 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 1. **Someone else pushed, or the state isn't the tool's:** leave it alone.
 2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from becoming ready: the next cases still apply.
 3. **The base moved:** recompute the plan on the new base.
-4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready, unless the tool's own last check rejects it (secure-it has the gate judge again when an exception has expired). **There are no checks:** report it. **The only failure is the gate's cooldown holding a version:** keep the draft and wait.
+4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only failure is the gate's cooldown holding a version:** keep the draft and wait.
 5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only reported, and their pull requests stay open. When the attempts run out, the tool closes the pull request and says why.
 
 Waiting and marking ready use no model. A problem with one pull request doesn't stop the rest.

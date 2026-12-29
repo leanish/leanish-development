@@ -95,7 +95,7 @@ On each review, a tool looks at its own open PRs:
 | --- | --- |
 | Someone pushed, or edited the hidden state in the description | Leaves the PR alone. Editing the prose is fine |
 | The base moved | Recomputes the plan and updates the PR |
-| Every check that has reported is green | Marks the draft ready, and says if a required one hasn't reported yet. If an exception in a secure-it PR has expired, the gate judges it again first, and the draft stays when it's rejected |
+| Every check that has reported is green | Marks the draft ready, and says if a required one hasn't reported yet. |
 | Only the cooldown holds it | Waits |
 | CI failed on a major, or on a secure-it fix | The agent adapts it, at most twice. If it still fails, the tool closes the PR, and a later run starts over |
 | CI failed on bump-it's routine PR, or on a floor removal | Reports it, without adapting it, and leaves the PR open |

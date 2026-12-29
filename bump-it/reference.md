@@ -79,7 +79,7 @@ Before publishing, bump-it removes [the exceptions the PR leaves unused](../core
 - Gradle declares exactly what was planned, and the rest, strict pins included, matches [the reference](../docs/security-model.md#secure-it-and-bump-it). A configuration the gate ignores may fail to resolve, but only the way the reference does;
 - floors are unchanged, checked as in [secure-it](../secure-it/reference.md#what-a-run-does) (step 6), except the value of a raised override;
 - action pins are correct, and the wrapper is byte for byte the generated one;
-- `compare` passes, and its cooldown holds nothing. It runs last, so a report of local problems means it hasn't run.
+- `compare` passes, and its cooldown holds nothing. It runs after the checks above, and only when they pass.
 
 ### Its open PRs
 
