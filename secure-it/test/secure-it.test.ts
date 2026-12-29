@@ -2852,6 +2852,18 @@ describe("the cooldown hold", () => {
       expect(h.github.prs.size).toBe(excepted ? 0 : 1);
     });
 
+    it.each([
+      ["with a companion that fixes nothing", { targets: [], locations: ["node_modules/left-pad"] }, {}],
+      ["with another excepted fix", { notes: [exceptedNote("left-pad", "1.0.1", ["GHSA-new"])] }, {}],
+      ["when it moves for what it bundles", undefined, { carries: [{ name: "postcss", from: ["8.5.28"], to: ["8.5.29"], locations: ["node_modules/vite/node_modules/postcss"], advisories: ["GHSA-postcss"] }] }],
+    ])("doesn't take it early %s", async (_, other, change) => {
+      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED, ...change }, ...other === undefined ? [] : [{ ...leftPad(), ...other }]] });
+      const npmPeers = { resolve: async () => ({ additions: [], blocked: [], sets: other === undefined ? [] : [["vite", "left-pad"]] }) };
+      const result = await secureIt({ ...h.deps, candidates: async (...args) => ({ ...await h.deps.candidates(...args), npmPeers }), verify: holdingVerify }).run(h.context);
+      expect(result).toMatchObject({ outcome: "failed", detail: refusal("vite@8.3.3") });
+      expect(attempts(h)).toEqual([]);
+    });
+
     it("still takes it early alone", async () => {
       const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED }] });
       const tool = secureIt({ ...h.deps, verify: holdingVerify });

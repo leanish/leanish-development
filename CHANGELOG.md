@@ -14,7 +14,8 @@
   mark that PR ready and an exception in its files has expired, the gate judges it again, and a rejected one stays a
   draft. If the version is also
   too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
-  `take-early`, and a label added earlier isn't spent.
+  `take-early`, and a label added earlier isn't spent. In npm, only a fix that is alone in its PR can be taken early this
+  way, and not one of a package moved for what it bundles: [the others wait](secure-it/reference.md#what-a-run-does).
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the

@@ -167,18 +167,19 @@ export async function planUnit(execution: Execution, unit: SecurityUnit, base: P
 }
 
 /**
- * The gate proves young npm versions from the fixes it verifies without exceptions, and reads the rest as in base
- * (`gatherRequiredProofs`). So a fix chosen through an exception never justifies a young requirement, and beside other
- * fixes it can change what they're required to bring. Such a plan fails here, before a `take-early` attempt spends its
- * label on it, rather than guess what the gate will find; some the gate would take wait too.
+ * The gate proves young npm versions from the moves it verifies without exceptions, and reads the rest as in base
+ * (`gatherRequiredProofs`). So a fix chosen through an exception never justifies a young requirement, and beside any
+ * other move, a companion included, it can change what that one is required to bring. A carrier can be verified for its
+ * own advisories while the exception is for its bundle. With anything young, such a plan fails here, before a
+ * `take-early` attempt spends its label on it, rather than guess what the gate will find; some the gate would take wait too.
  */
 function assertGateCanProve(unit: SecurityUnit, plan: ChangePlan): void {
   const fixes = unit.work.filter((fix) => fix.ecosystem === "npm" && fix.to !== undefined);
   const excepted = fixes.find((fix) => (fix.notes ?? []).some(isExceptedNote));
   if (excepted === undefined) return;
   const required = (plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => `${target.name}@${target.version}`);
-  const others = fixes.some((fix) => (fix.targets.length > 0 || fix.carries !== undefined) && !(fix.notes ?? []).some(isExceptedNote));
-  const young = [...new Set([...required, ...others ? fixes.filter((fix) => !fix.to!.aged).map((fix) => `${fix.name}@${fix.to!.version}`) : []])].sort();
+  const alone = plan.moves.filter((move) => move.ecosystem === "npm").length === 1 && excepted.carries === undefined;
+  const young = [...new Set([...required, ...alone ? [] : fixes.filter((fix) => !fix.to!.aged).map((fix) => `${fix.name}@${fix.to!.version}`)])].sort();
   if (young.length === 0) return;
   throw new Error(`${excepted.name}@${excepted.to!.version} was chosen through an exception, so the gate may not justify what this plan takes that is still too new: ${young.join(", ")}. It waits until they're old enough`);
 }
