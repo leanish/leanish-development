@@ -19,9 +19,11 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
 | Known malware, when a reviewed source reports it too, as malware or as a vulnerability | Fails, even if it was already there. No exception allows it | Fails |
-| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only for the same version in the same place, even if the package that ships it changed | Warns, or fails [when a lookup failed](../core/gate/reference.md#how-each-source-counts) |
+| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only for the same version in the same place, even if the package that ships it changed | Warns |
 | A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. Except for a trusted one, it's still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
+
+The row on findings only a repository reports needs an answer from the reviewed sources. Without one, [they count as reviewed](../core/gate/reference.md#how-each-source-counts).
 
 A finding is a package and an advisory together: a CVE and its GHSA count once, and another vulnerable copy of the same package isn't a new finding.
 

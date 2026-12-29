@@ -443,15 +443,9 @@ async function chooseMove(
     return { ...fixTargets(usable.filter((version) => !tooNew.has(version) && !undated.has(version)), true), waits };
   };
   const clean = malicious ? await leaveMalware() : fixTargets(moves, false);
-  let fallback: Awaited<ReturnType<typeof withExceptions>>;
-  try {
-    fallback = clean.found || malicious ? undefined : await withExceptions();
-  } catch (error) {
-    // Only this search asks for these dates: without exceptions there'd be no fix, and the run would go on.
-    return { ...base, unfixable: [], to: undefined, problem: `${pkg.name}@${pkg.version}'s fix can't be decided: ${error instanceof Error ? error.message : String(error)}`, undecided: true };
-  }
+  const fallback = clean.found || malicious ? undefined : await withExceptions();
   const usesExceptions = fallback?.found === true;
-  const { fixable, fixing, undated } = fallback?.found === true ? fallback : clean;
+  const { fixable, fixing, undated } = usesExceptions ? fallback : clean;
   const accepted = (version: string) => (usesExceptions && !passes(version, fixable) ? [...excepted(version, fixable)].sort() : []);
   const waits = fallback?.waits ?? "";
   const unfixable = targets.filter((target) => !fixable.includes(target));

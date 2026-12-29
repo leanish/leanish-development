@@ -237,7 +237,7 @@ describe("securityCandidates", () => {
     { name: "malware", advisory: "MAL-2026-1", excepted: false },
     { name: "an ordinary fix", advisory: "GHSA-a", excepted: false },
     { name: "a fix only an exception allows", advisory: "GHSA-a", excepted: true },
-  ])("stops when a publish time can't be read, unless only the search through exceptions needs it: $name", async ({ advisory, excepted }) => {
+  ])("stops when a publish time can't be read: $name", async ({ advisory, excepted }) => {
     const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
     const env = environment({ "g:lib@1.0": [advisory], "g:lib@1.1": excepted ? ["GHSA-new"] : [], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });
     const maven = fakeFetch({
@@ -249,10 +249,7 @@ describe("securityCandidates", () => {
     const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [{ id: ":runtimeClasspath", kind: "project", resolved: [{ group: "g", name: "lib", version: "1.0" }], unresolved: [], declared: [], error: undefined }] }] };
     const exceptions = { vulnerabilities: [{ id: "GHSA-new", package: "g:lib", version: "1.1", paths: [":runtimeClasspath"], reason: "not reachable", expires: "2026-12-31" }] };
     const candidates = securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "", ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) }), { ...env, fetch }, { head: gradle });
-    if (!excepted) return expect(candidates).rejects.toThrow(/POM lookup .* failed with HTTP 429/);
-    const { fixes } = await candidates;
-    expect(fixes.find((fix) => fix.name === "g:lib")).toMatchObject({ to: undefined, undecided: true, problem: expect.stringMatching(/^g:lib@1\.0's fix can't be decided: POM lookup .* failed with HTTP 429/) });
-    expect(fixes.find((fix) => fix.name === "other")?.to?.version).toBe("1.0.1");
+    await expect(candidates).rejects.toThrow(/POM lookup .* failed with HTTP 429/);
   });
 
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {

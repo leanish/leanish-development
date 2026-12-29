@@ -102,7 +102,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   const base = { tree, gradle: await inventories.ofCommit(tree) };
   const scanned = await deps.scan(tree, env, { head: base.gradle });
   const found = await deps.candidates(tree, env, { head: base.gradle }, scanned);
-  // A fix that can't be decided (its publish times, its publisher identity, a carrier's reads) has no move, so its package is blocked, but
+  // A fix that can't be decided (its publisher identity, a carrier's reads) has no move, so its package is blocked, but
   // nothing refused it: it's a check that failed, reported as an error, so the run reads as one that broke, while the
   // other units still go on.
   // Spread last in every result, so no unit's own keys can replace it.
