@@ -82,9 +82,6 @@
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
-- When a request for a publish date that secure-it needs to choose a fix fails, that package waits and the run reports the error
-  in its result's `errors`, like other failed checks, so the command can exit 0. It used to stop the whole run, issues
-  included. If the package is malware, the other fixes wait with it, as always when it can't move.
 - When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
   or a signature. The message still names the package and its place in the lockfile, where the URL is.
 - The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change

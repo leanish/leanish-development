@@ -214,9 +214,7 @@ export async function securityCandidates(head: Tree, env: GateEnvironment, gradl
     } else if (!malicious && targets.length === 0) {
       chosen.push(problem(`no failing advisory affects ${pkg.name}@${pkg.version} in the second snapshot (withdrawn or reclassified since the scan)`));
     } else {
-      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses }, base).catch((error: unknown): SecurityFix => ({
-        ...problem(`${pkg.name}@${pkg.version}'s fix can't be decided: ${error instanceof Error ? error.message : String(error)}`), undecided: true,
-      })));
+      chosen.push(await chooseMove(pkg, targets, malicious, moves, { snapshot, catalog: catalogs[pkg.ecosystem], config, now, excuses }, base));
     }
   }
   const found: SecurityFix[] = [...await withUnitIdentity([...chosen, ...carried], identity), ...unreviewed.reports];
@@ -445,9 +443,15 @@ async function chooseMove(
     return { ...fixTargets(usable.filter((version) => !tooNew.has(version) && !undated.has(version)), true), waits };
   };
   const clean = malicious ? await leaveMalware() : fixTargets(moves, false);
-  const fallback = clean.found || malicious ? undefined : await withExceptions();
+  let fallback: Awaited<ReturnType<typeof withExceptions>>;
+  try {
+    fallback = clean.found || malicious ? undefined : await withExceptions();
+  } catch (error) {
+    // Only this search asks for these dates: without exceptions there'd be no fix, and the run would go on.
+    return { ...base, unfixable: [], to: undefined, problem: `${pkg.name}@${pkg.version}'s fix can't be decided: ${error instanceof Error ? error.message : String(error)}`, undecided: true };
+  }
   const usesExceptions = fallback?.found === true;
-  const { fixable, fixing, undated } = usesExceptions ? fallback : clean;
+  const { fixable, fixing, undated } = fallback?.found === true ? fallback : clean;
   const accepted = (version: string) => (usesExceptions && !passes(version, fixable) ? [...excepted(version, fixable)].sort() : []);
   const waits = fallback?.waits ?? "";
   const unfixable = targets.filter((target) => !fixable.includes(target));

@@ -1,13 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { oneLine, terminal } from "../src/terminal.ts";
 
 const SOURCES = new URL("../src/", import.meta.url);
 
 describe("terminal", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it("shows control characters instead of sending them, but for tabs and line breaks", () => {
     const stream = new PassThrough();
     terminal(stream).write("a\tb\nc\r\u001b[2J\u007f\u009b\0é\u202E\u2066\u200F\u061C\u2028\n");
@@ -19,6 +21,16 @@ describe("terminal", () => {
     const value = { name: "a\u001b\u007f\u009b\r\nb" };
     terminal(stream).write(JSON.stringify(value));
     expect(JSON.parse(String(stream.read()))).toEqual(value);
+  });
+
+  it.each([
+    ["true", "\\u003a:error\\u003a:x\n \t\\u003a:add-mask\\u003a:y\nstd\\u003a:string ##\\u005bgroup]z\n"],
+    ["", "::error::x\n \t::add-mask::y\nstd::string ##[group]z\n"],
+  ])("starts no GitHub Actions command in a step's output, and changes nothing elsewhere (GITHUB_ACTIONS=%j)", (actions, shown) => {
+    vi.stubEnv("GITHUB_ACTIONS", actions);
+    const stream = new PassThrough();
+    terminal(stream).write("::error::x\n \t::add-mask::y\nstd::string ##[group]z\n");
+    expect(String(stream.read())).toBe(shown);
   });
 
   it("otherwise is the stream it wraps", async () => {
