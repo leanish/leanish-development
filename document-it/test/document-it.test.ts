@@ -104,6 +104,8 @@ describe("documentIt", () => {
   it("counts nothing as audited without code to compare it with", async () => {
     const { exitCode, stdout } = await run([checkout()], { ...AUDIT, codeFound: false, findings: [] });
     expect(exitCode).toBe(0);
+    expect(stdout).not.toContain("Checked README.md");
+    expect(stdout).toContain("**Summary:** Nothing was checked: there is no code to compare the documentation with.\n");
     expect(stdout).toContain("**Audited:** nothing\n");
     expect(stdout).toContain("**Not checked:** README.md: there was no code to compare it with\n");
     expect(stdout).toContain("Nothing was checked: there is no code here to compare the documentation with.");
