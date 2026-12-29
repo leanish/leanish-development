@@ -27,7 +27,7 @@
   own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
   action, a use in a file that didn't have that version fails, and so does a workflow that starts to use it, also through
-  a local action. So does a new call to a local action that the gate can't find, if a local action it reads uses that version and a reviewed source reports it. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
+  a local action. When a local action uses that version and a workflow calls another local action that the gate can't find, it still fails as before, even if nothing changed. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm

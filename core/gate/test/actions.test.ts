@@ -529,33 +529,28 @@ describe("an action that only its repository calls malware, inside a local actio
   });
 
   // In a commit, a link's text is the path it leads to.
-  const LINK = { "tools/linked/action.yml": "../../.github/actions/inner/action.yml" };
+  const linked = (to: string) => ({ "tools/linked/action.yml": to });
+  const CALLS_LINKED = { ".github/workflows/ci.yml": workflow("./tools/linked") };
+  const CALLS_LOST = { ".github/actions/outer/action.yml": composite("./.github/actions/Inner") };
   describe.each<{ how: string; base: Record<string, string>; head: Record<string, string> }>([
-    ...["./.github/actions/Inner", "./.github\\actions\\inner", "./checkout/.github/actions/inner", "./tools/linked"].map((path) => (
-      { how: `calls ${path}, which only the runner may find`, base: { ...INNER, ...LINK, ...PLAIN }, head: { ...INNER, ...LINK, ".github/workflows/ci.yml": workflow(path) } }
+    ...["./.github/actions/Inner", "./.github\\actions\\inner", "./checkout/.github/actions/inner"].map((path) => (
+      { how: `calls ${path}, which only the runner may find`, base: { ...INNER, ...PLAIN }, head: { ...INNER, ".github/workflows/ci.yml": workflow(path) } }
     )),
-    { how: "calls another that calls one that isn't found", base: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ...PLAIN }, head: { ...INNER, ".github/actions/outer/action.yml": composite("./.github/actions/Inner"), ".github/workflows/ci.yml": workflow("./.github/actions/outer") } },
-    { how: "calls one that isn't found, having called another", base: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup", "./.github/actions/Inner") } },
+    { how: "calls it through a link", base: { ...INNER, ...linked("../../.github/actions/inner/action.yml"), ...PLAIN }, head: { ...INNER, ...linked("../../.github/actions/inner/action.yml"), ...CALLS_LINKED } },
+    { how: "keeps calling a link, which now leads to it", base: { ...INNER, ...linked("../plain/action.yml"), ...CALLS_LINKED }, head: { ...INNER, ...linked("../../.github/actions/inner/action.yml"), ...CALLS_LINKED } },
+    { how: "calls another that calls one that isn't found, having called one too", base: { ...INNER, ...CALLS_LOST, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ...CALLS_LOST, ".github/workflows/ci.yml": workflow("./tools/setup", "./.github/actions/outer") } },
+    { how: "calls one that isn't found, as before", base: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") }, head: { ...INNER, ".github/workflows/ci.yml": workflow("./tools/setup") } },
   ])("when a workflow $how", ({ base, head }) => {
     it("fails with a reviewed vulnerability", async () => {
       expect(await failures(base, head, true)).toEqual([expect.stringContaining("known-malicious")]);
     });
-    it("only warns on the repository's word alone", async () => {
-      expect(await failures(base, head, false)).toEqual([]);
-    });
   });
 
-  it("reads many local actions that call one that isn't found in linear time", async () => {
-    const many = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`.github/actions/a${i}/action.yml`, composite("./checkout/action")]));
-    const started = performance.now();
-    expect((await readActionsInventory(tree(many))).possibleCallers?.size).toBe(2_000);
-    // Joining each call to each action took about 14 seconds.
-    expect(performance.now() - started).toBeLessThan(3_000);
-  });
-
-  it("only warns when a workflow keeps calling a local action that isn't found", async () => {
-    const base = { ...INNER, ".github/workflows/ci.yml": workflow("./checkout/action") };
-    expect(await failures(base, { ...base, ".github/workflows/other.yml": workflow() }, true)).toEqual([]);
+  it("only warns about a call that isn't found on the repository's word alone, or when no local action uses the version", async () => {
+    const lost = { ".github/workflows/other.yml": workflow("./tools/setup") };
+    expect(await failures({ ...INNER, ...PLAIN }, { ...INNER, ...PLAIN, ...lost }, false)).toEqual([]);
+    const direct = { ".github/workflows/ci.yml": workflow(CHECKOUT) };
+    expect(await failures(direct, { ...direct, ...lost }, true)).toEqual([]);
   });
 
   it("names who runs a local action, itself included when it's a cycle, and leaves the locations as they were", async () => {

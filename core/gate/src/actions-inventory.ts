@@ -44,11 +44,10 @@ export interface ActionsInventory {
   /** For each file that others run as a local action or reusable workflow, those others, also through one another. */
   readonly callers: ReadonlyMap<string, ReadonlySet<string>>;
   /**
-   * What may run any of the action files: each use of a local action that isn't found, as `<value> (<file>)`, and the
-   * files that run it. The runner may find one of those read here: a disk that ignores case, `\` on Windows, a link,
-   * or a second checkout in a folder.
+   * GitHub runs a local action that isn't found, so `callers` may lack some of an action file's. The runner may find one
+   * of those read here: a disk that ignores case, `\` on Windows, a link, or a second checkout in a folder.
    */
-  readonly possibleCallers?: ReadonlySet<string>;
+  readonly unknownCallers?: true;
   /** Local actions a workflow uses that have no `action.yml`, and local reusable workflows that don't exist. */
   readonly gaps: ReadonlyArray<string>;
 }
@@ -168,7 +167,7 @@ function readsAsAction(value: string): boolean {
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
 export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
   // `missing`: the gap to report when none of `files` exists, and `caller`: who runs them (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined; action?: string }> = [
+  const queue: Array<{ files: string[]; missing: string | undefined; caller?: string | undefined; action?: true }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -179,7 +178,7 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const files: string[] = [];
   const gaps: string[] = [];
   const direct = new Map<string, Set<string>>();
-  const notFound = new Map<string, string>();
+  let unknownCallers = false;
   const withoutRuns = new Set<string>();
   while (queue.length > 0) {
     const { files: candidates, missing, caller, action } = queue.shift()!;
@@ -208,17 +207,14 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
         queue.push(
           LOCAL_WORKFLOW.test(path)
             ? { files: [path], caller, missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, action: local, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], caller, action: true, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
     if (!found && missing !== undefined) gaps.push(missing);
-    if (caller !== undefined && action !== undefined && (ran === undefined || withoutRuns.has(ran))) notFound.set(`${action} (${caller})`, caller);
+    if (caller !== undefined && action === true && (ran === undefined || withoutRuns.has(ran))) unknownCallers = true;
   }
-  const callers = new Map([...direct.keys()].map((file) => [file, reaching(file, direct)]));
-  const possibleCallers = new Set([...notFound].flatMap(([use, caller]) => [use, caller]));
-  for (const caller of new Set(notFound.values())) for (const file of callers.get(caller) ?? []) possibleCallers.add(file);
-  return { uses, docker, files, gaps, callers, possibleCallers };
+  return { uses, docker, files, gaps, callers: new Map([...direct.keys()].map((file) => [file, reaching(file, direct)])), ...(unknownCallers ? { unknownCallers } : {}) };
 }
 
 /** Every file that runs `file`, directly or through others. */

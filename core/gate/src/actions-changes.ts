@@ -50,9 +50,8 @@ export function actionsLocated(inventory: ActionsInventory, resolutions: Readonl
     }
     byVersion.set(key, entry);
   }
-  const possible = [...inventory.possibleCallers ?? []];
   return [...byVersion.values()].map(({ pkg, locations, runBy, inAction }) => ({
-    ...pkg, locations: [...locations], runBy: [...runBy], ...(inAction && possible.length > 0 ? { mayBeRunBy: possible } : {}),
+    ...pkg, locations: [...locations], runBy: [...runBy], ...(inAction && inventory.unknownCallers === true ? { unknownCallers: true } : {}),
   }));
 }
 

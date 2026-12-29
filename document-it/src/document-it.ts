@@ -169,10 +169,13 @@ function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
   };
 }
 
-/** Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a project's file or `Setup.md@old`. */
+/**
+ * Matches the path of any of `pages`, the longest that fits, but not one that only starts or ends like it, such as a
+ * project's file or `Setup.md—old.md`. So only `#`, or punctuation and then a space or the end, can follow it.
+ */
 function pagePattern(pages: ReadonlyArray<string>): string {
   const paths = pages.toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  return `(?<![\\w./-])(?:${paths.join("|")})(?=$|[\\s,:;#!?"'\`*)>\\]|…–—]|\\.(?:$|[\\s"'\`*)>\\]]))`;
+  return `(?<![\\w./-])(?:${paths.join("|")})(?=#|["'\`*)>\\],;:.!?…]*(?:$|\\s))`;
 }
 
 /** Reads which of `pages` an entry of the agent's lists is about: it starts with its path, maybe as a list item or quoted. */
