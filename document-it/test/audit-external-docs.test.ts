@@ -55,7 +55,7 @@ it("names the pages by their addresses, except in what it quotes or proposes", a
     audited: ["https://widget.example/, except News"],
     leftOut: ["https://widget.example/guide/: for developers"],
     notChecked: ["https://widget.example/old: HTTP 404", "https://widget.example/guide/setup: the agent didn't say whether it checked it"],
-    findings: [{ ...finding, location: "https://widget.example/guide/setup#port", evidence: "widget/index.txt says 1, and https://widget.example/guide/ 2" }],
+    findings: [{ ...finding, location: "https://widget.example/guide/setup #port", evidence: "widget/index.txt says 1, and https://widget.example/guide/ 2" }],
   });
 });
 
@@ -69,7 +69,7 @@ it("doesn't take a page for another whose name it starts with", async () => {
 it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "[guide.txt]", "**guide.txt**", "- guide.txt, Checked.", "* `guide.txt`: all", "1. guide.txt", "- [x] guide.txt", "guide.txt — all of it", "guide.txt#port", "guide.txt"])("takes %s for the page's own entry, and doesn't list it as not checked too", async (entry) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
   const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: [entry] });
-  expect(result.audited).toEqual([entry.replace("guide.txt", "https://widget.example/guide")]);
+  expect(result.audited).toEqual([entry.replace("guide.txt", "https://widget.example/guide").replace("#port", " #port")]);
   expect(result.notChecked).toEqual([]);
 });
 
@@ -87,8 +87,8 @@ it.each([
   ["setup.txt#port\nguide.txt", "https://widget.example/?lang=en#install #port\nhttps://widget.example/guide"],
   ["setup.txt#Migrating guide.txt", "https://widget.example/?lang=en#install #Migrating guide.txt"],
   ["guide.txt:12#port", "https://widget.example/guide (line 12 of the export) #port"],
-  ["`guide.txt#Getting started`", "`https://widget.example/guide#Getting started`"],
-  ["guide.txt#version-1.2, except News", "https://widget.example/guide#version-1.2, except News"],
+  ["`guide.txt#Getting started`", "`https://widget.example/guide #Getting started`"],
+  ["guide.txt#version-1.2, except News", "https://widget.example/guide #version-1.2, except News"],
   ["setup.txt:3", "https://widget.example/?lang=en#install (line 3 of the export)"],
 ])("keeps the page's address whole in %s", async (written, shown) => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }, { file: "setup.txt", address: "https://widget.example/?lang=en#install" }];

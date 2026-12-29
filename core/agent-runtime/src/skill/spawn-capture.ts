@@ -7,6 +7,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { CodingAgentExitError } from "../errors.ts";
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
+import { scrubProxyCredentials } from "./proxy-credentials.ts";
 import type { SkillInvocationResult } from "./runner.ts";
 import { tail } from "./tail.ts";
 
@@ -122,6 +123,8 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
+  // Before the reason and the tail are cut: a cut could split a credential that wouldn't be recognised then.
+  const cleaned = (stderr: string): string => scrubProxyCredentials(redactor.redact(stderr));
   const env = {
     ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
     ...options.env,
@@ -223,7 +226,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
         if (code !== 0) {
-          const redacted = redactor.redact(stderr);
+          const redacted = cleaned(stderr);
           const reason = tail(redacted.trim().split("\n").at(-1)!.trim());
           const message = `${options.label}: '${options.bin}' exited with code ${code}${reason === "" ? "" : `: ${reason}`}; stderr tail: ${tail(redacted)}`;
           reject(code === null ? new Error(message) : new CodingAgentExitError(message, reason));
@@ -231,7 +234,7 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
         }
         resolve({
           responseText: redactor.redact(stdout),
-          ...(stderr.length > 0 ? { stderrTail: redactor.redact(tail(stderr)) } : {}),
+          ...(stderr.length > 0 ? { stderrTail: tail(cleaned(stderr)) } : {}),
         });
       });
     });

@@ -16,7 +16,7 @@ const NOW = new Date("2026-10-27T12:00:00Z");
 const OLD = new Date(NOW.getTime() - 30 * DAY_MS);
 const YESTERDAY = new Date(NOW.getTime() - DAY_MS);
 const tree: Tree = { id: "worktree", read: async () => undefined, list: async () => [] };
-const inventory: Inventory = { tree: "worktree", npm: [], gradle: undefined, actions: { uses: [], docker: [], files: [], gaps: [], callers: new Map() } };
+const inventory: Inventory = { tree: "worktree", npm: [], gradle: undefined, actions: { uses: [], docker: [], files: [], gaps: [] } };
 const catalog: VersionCatalog = {
   versions: async () => ["1.0.0", "1.0.1"],
   published: async (pkg) => (pkg.version === "1.0.1" ? YESTERDAY : OLD),

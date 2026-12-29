@@ -23,11 +23,10 @@
 
 ### Changed
 
-- The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
-  own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
-  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
-  action, a use in a file that didn't have that version fails, and so does a workflow that starts to use it, also through
-  a local action. When a local action uses that version and a workflow calls another local action that the gate can't find, it still fails as before, even if nothing changed. [A second use](docs/coverage-gaps.md#github-actions) where it was already in use only warns.
+- In npm and Gradle, the gate no longer blocks code that didn't change when reviewed sources report a vulnerability and
+  only the package's own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with
+  a warning. A PR that adds such a version, or moves to it, still fails, and so does malware that a reviewed source
+  reports. For GitHub Actions nothing changes: it always fails.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm
@@ -70,7 +69,7 @@
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
   lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
-  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that

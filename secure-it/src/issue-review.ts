@@ -163,7 +163,7 @@ export async function earlyDecisions(open: ReadonlyArray<GitHubPullRequest>, ear
  * non-trusted): no grant covers one, so it waits, said on its issue, and a later review tries again. A tracked PR only as
  * the decision its issue tracks: another one waits for the next run, which updates it through that decision's issue.
  */
-export async function reviewExecution(client: ReviewIssues, pr: GitHubPullRequest, previous: ChangePlan, plan: ChangePlan, young: ReadonlyArray<PackageVersion>): Promise<{ readonly kind: "proceed" } | Left> {
+export async function reviewExecution(client: ReviewIssues, pr: GitHubPullRequest, previous: ChangePlan, plan: ChangePlan, young: ReadonlyArray<PackageVersion & Pick<YoungVersion, "needsAgeException">>): Promise<{ readonly kind: "proceed" } | Left> {
   const number = trackedIssueOf(pr.body);
   const scope = number === undefined ? undefined : await scopeOf(client, pr, previous, number);
   const granted = scope?.kind === "early" ? await stillYoung(client, scope.grant) : [];
@@ -197,9 +197,11 @@ export async function reviewExecution(client: ReviewIssues, pr: GitHubPullReques
   if (standing.kind === "gone") return leave(client, scope.number, `left:${pr.number}:${standing.key}`, pr, standing.why);
   const covered = new Set(standing.grant.young.map(versionKey));
   const beyond = young.filter((entry) => !covered.has(versionKey(entry))).map(label);
-  return beyond.length === 0
-    ? { kind: "proceed" }
-    : leave(client, scope.number, `beyond:${pr.number}:${beyond.join(",")}`, pr, `on the new base it takes young versions its \`take-early\` label didn't cover: ${beyond.join(", ")}`);
+  if (beyond.length > 0) return leave(client, scope.number, `beyond:${pr.number}:${beyond.join(",")}`, pr, `on the new base it takes young versions its \`take-early\` label didn't cover: ${beyond.join(", ")}`);
+  // Not left to the owner: a later review goes on with it once the exception is back, or the version is old enough.
+  const unexcused = young.filter((entry) => entry.needsAgeException === true).map(label);
+  if (unexcused.length > 0) return { kind: "leave", reason: `on the new base the gate would reject ${unexcused.join(", ")} without a \`releaseAge\` exception` };
+  return { kind: "proceed" };
 }
 
 /** Ends the early attempt of a PR review closed: the attempt is over, its label returned. */

@@ -17,10 +17,6 @@ import type { Ecosystem } from "./versions.ts";
 export interface Located extends PackageVersion {
   /** Where this version is installed or resolved: lockfile paths, Gradle configuration ids, workflow files. */
   readonly locations: ReadonlyArray<string>;
-  /** For an action, the files that run it: those of `locations` where it isn't just written, and those that run them. */
-  readonly runBy?: ReadonlyArray<string>;
-  /** For an action that a local one uses, `runBy` may lack some (`ActionsInventory.unknownCallers`). */
-  readonly unknownCallers?: true;
 }
 
 export interface Finding {
@@ -36,14 +32,14 @@ export interface Finding {
   readonly reviewed: boolean;
   /** Only the project's repository reports it, and every reviewed source answered; false too when one couldn't. */
   readonly repositoryOnly: boolean;
-  /** Malware by the project's repository alone: every reviewed source answered, and none calls it that. */
+  /**
+   * Malware by the project's repository alone: every reviewed source answered, and none calls it that. Never for an
+   * action: a workflow can start to run one that was already there, so what didn't change can't be told by its files.
+   */
   readonly repositoryMalware: boolean;
   readonly summary: string | undefined;
   readonly severity: string | undefined;
   readonly locations: ReadonlyArray<string>;
-  /** As in `Located`: they only decide whether it's `unchanged`, since an exception names locations. */
-  readonly runBy?: ReadonlyArray<string>;
-  readonly unknownCallers?: true;
 }
 
 /** `npm|lib|GHSA-…`: what makes two findings the same finding. */
@@ -101,12 +97,10 @@ export function findingsOf(packages: ReadonlyArray<Located>, snapshot: Snapshot)
         malicious: entry.malicious,
         reviewed: entry.reviewed,
         repositoryOnly: !entry.reviewed && !entry.unchecked,
-        repositoryMalware: entry.malicious && !entry.reviewedMalware && !entry.unchecked,
+        repositoryMalware: pkg.ecosystem !== "GitHub Actions" && entry.malicious && !entry.reviewedMalware && !entry.unchecked,
         summary: entry.summary,
         severity: entry.severity,
         locations: pkg.locations,
-        ...(pkg.runBy === undefined ? {} : { runBy: pkg.runBy }),
-        ...(pkg.unknownCallers === undefined ? {} : { unknownCallers: pkg.unknownCallers }),
       });
     }
   }
@@ -118,7 +112,7 @@ export interface Comparison {
   readonly added: ReadonlyArray<Finding>;
   /** In head, inherited from base's findings with its key (`inherits`): warnings. */
   readonly inherited: ReadonlyArray<Finding>;
-  /** The `inherited` findings on a version base has at every location they're at, and run by every file that runs them: what the change left as it was. A reviewed one with `unknownCallers` never is. */
+  /** The `inherited` findings on a version base has at every location they're at: what the change left as it was. */
   readonly unchanged: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
@@ -130,22 +124,13 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
   const headKeys = new Set(head.map(findingKey));
   const inherited = (finding: Finding) => inherits(baseline, findingKey(finding), finding.reviewed);
   const versioned = (finding: Finding) => `${findingKey(finding)}|${finding.version}`;
-  const onBase = new Map<string, { locations: Set<string>; runBy: Set<string> }>();
-  for (const finding of base) {
-    const before = onBase.get(versioned(finding));
-    onBase.set(versioned(finding), { locations: new Set([...before?.locations ?? [], ...finding.locations]), runBy: new Set([...before?.runBy ?? [], ...finding.runBy ?? []]) });
-  }
-  const asBefore = (finding: Finding): boolean => {
-    const before = onBase.get(versioned(finding));
-    // Without a reviewed source, a call that may have nothing to do with the action can't fail on its repository's word alone.
-    if (finding.reviewed && finding.unknownCallers === true) return false;
-    return before !== undefined && finding.locations.every((location) => before.locations.has(location)) && (finding.runBy ?? []).every((file) => before.runBy.has(file));
-  };
+  const onBase = new Map<string, Set<string>>();
+  for (const finding of base) onBase.set(versioned(finding), new Set([...onBase.get(versioned(finding)) ?? [], ...finding.locations]));
   const kept = head.filter(inherited);
   return {
     added: head.filter((finding) => !inherited(finding)),
     inherited: kept,
-    unchanged: new Set(kept.filter(asBefore)),
+    unchanged: new Set(kept.filter((finding) => finding.locations.every((location) => onBase.get(versioned(finding))?.has(location) === true))),
     fixed: base.filter((finding) => !headKeys.has(findingKey(finding))),
   };
 }

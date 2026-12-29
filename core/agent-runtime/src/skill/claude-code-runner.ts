@@ -22,6 +22,7 @@ import {
   shellIsolationEnv,
   writeMountGitDirs,
 } from "./runner-isolation.ts";
+import { scrubProxyCredentials } from "./proxy-credentials.ts";
 import { spawnCapture } from "./spawn-capture.ts";
 import { stageSkills } from "./stage-skills.ts";
 import type {
@@ -30,6 +31,8 @@ import type {
   SkillInvocationResult,
 } from "./runner.ts";
 import { resolveWorkingCopyMount } from "./wc-mount.ts";
+
+export { scrubProxyCredentials };
 
 /**
  * Coding-agent runner that drives the `claude` (Claude Code) CLI via
@@ -272,9 +275,9 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
         // failed process's message (its stderr tail) doesn't carry.
         // Scrubbed before it's cut short: a cut could split a credential the scrub would no longer recognise.
         const reported = scrubProxyCredentials(collector.answer?.text ?? "").slice(-2000);
-        const failure = scrubProxyCredentials((err as Error).message);
+        const failure = (err as Error).message;
         const message = reported === "" ? failure : `ClaudeCodeRunner: the CLI reported: ${reported}; ${failure}`;
-        if (err instanceof CodingAgentExitError) throw new CodingAgentExitError(message, reported === "" ? scrubProxyCredentials(err.reason) : reported);
+        if (err instanceof CodingAgentExitError) throw new CodingAgentExitError(message, reported === "" ? err.reason : reported);
         throw new Error(message);
       }
       const answer = collector.answer;
@@ -285,7 +288,7 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
       const model = collector.model;
       return {
         responseText: scrubProxyCredentials(answer.text),
-        ...(stderrTail !== undefined ? { stderrTail: scrubProxyCredentials(stderrTail) } : {}),
+        ...(stderrTail !== undefined ? { stderrTail } : {}),
         ...(model !== undefined && model !== invocation.model ? { model } : {}),
       };
     } catch (err) {
@@ -342,15 +345,6 @@ const PROXY_SHIM = `if [[ -n "\${HTTPS_PROXY:-}" ]]; then
   unset _p _cred _h _port _o _s
 fi
 `;
-
-/** The sandbox proxy's per-command credentials, wherever they show up (JVM banners, URLs). */
-export function scrubProxyCredentials(text: string): string {
-  return text
-    .replace(/(proxy(?:User|Password)=)[^\s"\\]+/g, "$1<redacted>")
-    // Splitting at the first colon after the user's first character matches what `[^…]+:[^…]+` did, without the two
-    // parts trading characters (polynomial backtracking on a run of colons).
-    .replace(/(\/\/)[^\s/@"\\][^\s/@"\\:]*:[^\s/@"\\]+@/g, "$1<redacted>@");
-}
 
 function claudeCodeUsage(invocation: SkillInvocation, durationMs: number, spawned: boolean, collector: ClaudeStreamCollector): SkillUsage {
   const base = {

@@ -6,7 +6,7 @@ This page is the manual way, for who prefers to configure and operate the tools.
 
 **What you're setting up.** Each tool runs on your machine and opens draft PRs; people merge them. It has two commands: `run` plans changes, and `review` goes back to its open PRs. secure-it also opens issues to track its findings.
 
-> **There's no dry run.** Either command can push, and open, change or close a PR. Start with the [read-only preview](#first-dry-run-candidate-preview).
+> **There's no dry run.** Either command can push, and open, change or close a PR. Start with the [read-only preview](#first-look-candidate-preview).
 
 **Before you start,** adopt [the CI gate](../core/gate/README.md#adopting-the-gate), with its scans of the default branch on every push and daily, which report new advisories between tool runs. Then read the [security model](security-model.md) and the [coverage gaps](coverage-gaps.md).
 
@@ -102,7 +102,7 @@ chmod 600 "$HOME/.config/leanish/secure-it/agent.yaml" "$HOME/.config/leanish/bu
 
 **4. Authorize the keychain** in your own session before scheduling: the tools read each item with `security find-generic-password -s <service> -w`.
 
-## First dry run: candidate preview
+## First look: candidate preview
 
 The preview shows which versions the rules would pick. It reads a commit, asks the registries and advisories, and writes JSON. It doesn't call a model, run repository code, push or open a PR.
 

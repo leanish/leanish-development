@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { CodingAgentExitError } from "../src/errors.ts";
 import { ClaudeCodeRunner, scrubProxyCredentials } from "../src/skill/claude-code-runner.ts";
 import { claudeSettings, DENIED_TOOLS, RESTRICTED_TOOLS, restrictedClaudeSettings } from "../src/skill/claude-code-settings.ts";
 import { SkillLoader } from "../src/skill/skill-loader.ts";
@@ -356,6 +357,17 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
       reason: "You've hit your limit · resets 5pm",
       message: expect.stringMatching(/^ClaudeCodeRunner: the CLI reported: You've hit your limit · resets 5pm; .*exited with code 1/s),
     });
+  });
+
+  it("keeps a proxy credential out of the reason and the message, wherever they're cut", async () => {
+    const at = (before: number, after: number) => ["a".repeat(before), "http://srt.abc:s3cret@localhost:1", "b".repeat(after)].join(" ");
+    // The reason ends inside the credential in the first, and the stderr tail starts inside it in the second.
+    for (const stderr of [at(480, 10), at(10, 4075)]) {
+      const failed = await makeStub([init()], { exitCode: 1, stderr });
+      const error = await new ClaudeCodeRunner({ confinement: "sandbox", bin: failed.bin }).run(call()).catch((err: Error) => err) as CodingAgentExitError;
+      expect(error.name).toBe("CodingAgentExitError");
+      expect(`${error.reason} ${error.message}`).not.toMatch(/srt\.abc|s3cret/);
+    }
   });
 
   it("keeps the sandbox proxy's credentials out of the answer and of failures", async () => {

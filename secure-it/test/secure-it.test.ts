@@ -3747,6 +3747,13 @@ describe("the cooldown hold", () => {
     const previous = planOf(tracked.body)!;
     const covered = { ecosystem: "npm" as const, name: "vite", version: "8.3.3" };
     expect(await reviewExecution(client, tracked, previous, previous, [covered])).toEqual({ kind: "proceed" });
+    // Its release-age exception is gone from the base: it waits, and nothing tells the owner it's theirs now.
+    const comments = () => [...(h.context.issues as FakeIssues).comments.values()].flat().length;
+    const before = comments();
+    expect(await reviewExecution(client, tracked, previous, previous, [{ ...covered, needsAgeException: true }])).toEqual({
+      kind: "leave", reason: "on the new base the gate would reject vite@8.3.3 without a `releaseAge` exception",
+    });
+    expect(comments()).toBe(before);
     // The same moves can still bring in a young version the label didn't cover.
     expect(await reviewExecution(client, tracked, previous, previous, [covered, extra])).toEqual({
       kind: "leave", reason: `on the new base it takes young versions its \`take-early\` label didn't cover: ${extra.name}@${extra.version}`,

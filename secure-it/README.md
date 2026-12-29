@@ -33,7 +33,7 @@ An exception in the gate doesn't stop secure-it. Closing the issue does, unless 
 
 ## Run it
 
-> **There's no dry run.** `run` and `review` open, change and close real issues and pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-dry-run-candidate-preview).
+> **There's no dry run.** `run` and `review` open, change and close real issues and pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-look-candidate-preview).
 
 ```bash
 core/tool-runtime/run.sh secure-it run acme/widget      # daily: find and fix

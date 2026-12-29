@@ -19,9 +19,10 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
 | Known malware, confirmed by a reviewed source | Fails, even if it was already there. No exception allows it | Fails |
-| A vulnerability that only the package's own repository calls malware | Fails if the PR brings it or moves to it, warns if the version didn't change | Fails without an exception, and warns |
-| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only where the version didn't change | Warns |
-| A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. A proven fix is still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
+| In npm or Gradle, a vulnerability that only the package's own repository calls malware | Fails if the PR brings it, moves to it or puts it in a new place, warns if nothing about it changed | Fails without an exception, and warns |
+| The same for an action | Fails, even if it was already there. No exception allows it | Fails |
+| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only for the same version in the same place | Warns |
+| A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. Except for a trusted one, it's still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
 
 A finding is a package and an advisory together: a CVE and its GHSA count once, and another vulnerable copy of the same package isn't a new finding.
@@ -112,7 +113,7 @@ In a major, the agent may change code, tests and scripts. In secure-it's other f
 - **Build code can mislead the gate.** A Gradle build runs its own code while the gate inventories it, so review changes to builds and workflows, especially from forks.
 - **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
 - **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, partial tags such as `v1.1`. The tools report what they skip.
-- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with more than 2,000 releases gets no update from bump-it and no fix from secure-it.
+- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with 2,000 releases or more gets no update from bump-it and no fix from secure-it.
 - **The local tools need a Mac with Apple silicon** and [these programs](adopting-tools.md#prerequisites). There is a read-only preview, but no dry run.
 
 The full list is in [coverage gaps](coverage-gaps.md).
