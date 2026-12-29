@@ -69,7 +69,7 @@
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
   lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
-  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt as failed, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that

@@ -7,6 +7,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { CodingAgentExitError } from "../errors.ts";
 import { NOOP_REDACTOR, Redactor, type SecretEntry } from "../logger/redactor.ts";
+import { scrubProxyCredentials } from "./proxy-credentials.ts";
 import type { SkillInvocationResult } from "./runner.ts";
 import { tail } from "./tail.ts";
 
@@ -28,8 +29,6 @@ export interface SpawnCaptureOptions {
    * thrown. Exact-string matching via `Redactor` — no heuristics.
    */
   readonly secrets?: ReadonlyArray<SecretEntry>;
-  /** Applied to stderr too, before any of it is cut: a cut could split a credential that this then wouldn't recognise. */
-  readonly scrubStderr?: (text: string) => string;
   /**
    * Also drop every credential-shaped variable (see `withoutAmbientCredentials`) from the
    * inherited base, so the CLI holds only the credentials passed in `env` deliberately.
@@ -124,10 +123,8 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     options.secrets !== undefined && options.secrets.length > 0
       ? new Redactor(options.secrets)
       : NOOP_REDACTOR;
-  const cleaned = (stderr: string): string => {
-    const redacted = redactor.redact(stderr);
-    return options.scrubStderr?.(redacted) ?? redacted;
-  };
+  // Before the reason and the tail are cut: a cut could split a credential that wouldn't be recognised then.
+  const cleaned = (stderr: string): string => scrubProxyCredentials(redactor.redact(stderr));
   const env = {
     ...(options.scrubAmbientCredentials === true ? withoutAmbientCredentials(scrubbedProcessEnv()) : scrubbedProcessEnv()),
     ...options.env,

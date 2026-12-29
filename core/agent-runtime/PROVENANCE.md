@@ -55,13 +55,14 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/fake-runner.ts` | `core/runtime/src/skill/fake-runner.ts` | copied | — |
 | `src/skill/input-render.ts` | `core/runtime/src/skill/input-render.ts` | copied | — |
 | `src/skill/output-parse.ts` | `core/runtime/src/skill/output-parse.ts` | copied | — |
+| `src/skill/proxy-credentials.ts` | — | new | — |
 | `src/skill/run-skill.ts` | `core/runtime/src/skill/run-skill.ts` | copied | the agent descriptor, `needs` and the target-credentials resolver are replaced by `SkillContext` (the tool's entrypoints and support skills) and `SkillCall` (coding agent, model, effort, access and the credential env, all from the tool's config); the credentials may instead be a resolver, called once per call where the source resolved them (after the call's checks and finding its runner, before its usage is started), whose failure is logged by the error's class only and is the call's, with nothing started or recorded, and whose `null` means no credentials |
 | `src/skill/runner-isolation.ts` | `core/runtime/src/skill/codex-runner.ts`, `core/runtime/src/skill/codex-permissions.ts` | derived | what both runners check and set up, with errors naming the runner that failed |
 | `src/skill/runner.ts` | `core/runtime/src/skill/runner.ts` | copied | `Access` from `types/access.ts` instead of the agent descriptor |
 | `src/skill/schema-subset.ts` | `core/runtime/src/skill/schema-subset.ts` at `17883e3` | copied | — |
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | spaces and blank lines accepted before the frontmatter, when it has a field a skill's frontmatter has |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
-| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles; a failing exit rejects with a `CodingAgentExitError` that says stderr's last line first |
+| `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles; a failing exit rejects with a `CodingAgentExitError` that says stderr's last line first; proxy credentials scrubbed from stderr |
 | `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
 | `src/skill/tail.ts` | `core/runtime/src/skill/tail.ts` | copied | — |

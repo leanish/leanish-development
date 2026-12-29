@@ -22,6 +22,7 @@ import {
   shellIsolationEnv,
   writeMountGitDirs,
 } from "./runner-isolation.ts";
+import { scrubProxyCredentials } from "./proxy-credentials.ts";
 import { spawnCapture } from "./spawn-capture.ts";
 import { stageSkills } from "./stage-skills.ts";
 import type {
@@ -30,6 +31,8 @@ import type {
   SkillInvocationResult,
 } from "./runner.ts";
 import { resolveWorkingCopyMount } from "./wc-mount.ts";
+
+export { scrubProxyCredentials };
 
 /**
  * Coding-agent runner that drives the `claude` (Claude Code) CLI via
@@ -264,7 +267,6 @@ export class ClaudeCodeRunner implements CodingAgentRunner {
           captureCapBytes: this.#captureCapBytes,
           label: "ClaudeCodeRunner",
           scrubAmbientCredentials: true,
-          scrubStderr: scrubProxyCredentials,
           onStdoutLine: (line) => collector.accept(line),
           ...(invocation.secrets !== undefined ? { secrets: invocation.secrets } : {}),
         }));
@@ -343,15 +345,6 @@ const PROXY_SHIM = `if [[ -n "\${HTTPS_PROXY:-}" ]]; then
   unset _p _cred _h _port _o _s
 fi
 `;
-
-/** The sandbox proxy's per-command credentials, wherever they show up (JVM banners, URLs). */
-export function scrubProxyCredentials(text: string): string {
-  return text
-    .replace(/(proxy(?:User|Password)=)[^\s"\\]+/g, "$1<redacted>")
-    // Splitting at the first colon after the user's first character matches what `[^…]+:[^…]+` did, without the two
-    // parts trading characters (polynomial backtracking on a run of colons).
-    .replace(/(\/\/)[^\s/@"\\][^\s/@"\\:]*:[^\s/@"\\]+@/g, "$1<redacted>@");
-}
 
 function claudeCodeUsage(invocation: SkillInvocation, durationMs: number, spawned: boolean, collector: ClaudeStreamCollector): SkillUsage {
   const base = {
