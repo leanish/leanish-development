@@ -103,8 +103,22 @@ it("leaves another file's name whole wherever it's written", async () => {
   const pages = [{ file: "guide.txt", address: "https://widget.example/guide" }];
   const text = "See caféguide.txt, old—guide.txt, @guide.txt and guide.txté.";
   const finding = { type: "wrong", impact: "breaks", location: "caféguide.txt:3", claim: "c", correction: "d", evidence: text, confidence: 1 };
-  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: ["guide.txt"], summary: text, findings: [finding] });
-  expect(result).toMatchObject({ summary: text, findings: [finding] });
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages }, { audited: ["guide.txt"], summary: text, findings: [{ ...finding, location: "guide.txt:3" }] });
+  expect(result).toMatchObject({ summary: text, findings: [{ ...finding, location: "https://widget.example/guide (line 3 of the export)" }] });
+});
+
+it("leaves out a correction to a file that isn't one of the pages, and says so", async () => {
+  const finding = { type: "wrong", impact: "breaks", location: "Setup.md:3", claim: "The port is 80.", correction: "d", evidence: "e", confidence: 1 };
+  const { result } = await audit(docsWith({ "Setup.md": "x" }), {
+    summary: "Change app/README.md to 8080.", audited: ["Setup.md"], findings: [finding, { ...finding, location: "app/README.md:3" }, { ...finding, location: "caféSetup.md" }],
+  });
+  expect(result.findings).toEqual([finding]);
+  expect(result.summary).toBe("Corrections to these pages: 1. Left out, about something else: 2; the agent's own summary too, since it can be about those.");
+  expect(markdownReport("widget-docs", result)).not.toContain("8080");
+  expect(result.notChecked).toEqual([
+    "app/README.md:3: not one of these pages, so what the agent says of it is left out: The port is 80.",
+    "caféSetup.md: not one of these pages, so what the agent says of it is left out: The port is 80.",
+  ]);
 });
 
 it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt:old.txt", "guide.txt:12.txt", "guide.txt)old.txt", "guide.txt~: checked", "guide.txt.~1", "The rest of guide.txt", "docs/guide.txt"])("leaves %s as written, and lists the page as not checked", async (entry) => {

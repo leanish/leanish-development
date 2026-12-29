@@ -8,7 +8,8 @@
  * no exception possible when it's tagged as malware. For the same reason, when
  * reviewed sources report a vulnerability that only the repository calls
  * malware, what didn't change is judged as that vulnerability, with a warning,
- * except for an action (`Finding.repositoryMalware`).
+ * except for an action (`Finding.repositoryMalware`) and for a copy whose code
+ * can be another at the same version (`Comparison.replaced`).
  * It needs every reviewed source's answer: a finding one couldn't be asked
  * about fails as any other.
  */
@@ -37,7 +38,7 @@ export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions
     const problem = `inherited: ${unexcusedProblem(finding, exceptions, snapshot, today)!}`;
     if (!comparison.unchanged.has(finding)) failures.push(problem);
     else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
-    else if (finding.repositoryMalware) warnings.push(`inherited: ${repositoryMalware(finding)}`);
+    else if (finding.repositoryMalware && !comparison.replaced.has(finding)) warnings.push(`inherited: ${repositoryMalware(finding)}`);
     else failures.push(finding.reviewed ? problem : unchecked(problem));
   }
   const notes = comparison.fixed.map((finding) => `fixed: ${describe(finding)}`);

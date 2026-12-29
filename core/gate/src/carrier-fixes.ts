@@ -156,7 +156,9 @@ async function fixTargets(search: CarrierSearch, services: CarrierServices, stat
     return state.chosen(version, line(version), true);
   }
   if (first !== undefined) return state.chosen(first, line(first), false);
-  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ships a bundle without ${describe(search.carried)}${search.own.length === 0 ? "" : ` and fixes ${search.own.join(", ")}`}`, vetoed: state.vetoes() };
+  const own = search.own.join(", ");
+  const wanted = search.carried.length === 0 ? `fixes ${own} without adding an advisory` : `ships a bundle without ${describe(search.carried)}${own === "" ? "" : ` and fixes ${own}`}`;
+  return { kind: "none", reason: `no ${search.carrier} version above ${search.from} ${wanted}`, vetoed: state.vetoes() };
 }
 
 async function leaveMalware(search: CarrierSearch, services: CarrierServices, state: SearchState): Promise<CarrierChoice> {

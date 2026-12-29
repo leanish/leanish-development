@@ -15,11 +15,11 @@ import type { ExcusesAge } from "./release-age.ts";
 import type { Finding } from "./findings.ts";
 import { type NpmLockfile, npmLocation } from "./inventory.ts";
 import { type BundleReader, bundleMismatches } from "./npm-bundles.ts";
-import type { LockedPackage } from "./npm-lock.ts";
+import { changedPackages, type LockedPackage, replacedArtifacts } from "./npm-lock.ts";
 import type { NpmRegistry } from "./npm-registry.ts";
 import { type PackageVersion, versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
-import { candidateVersions, compatibleLine, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote, youngFixProblem } from "./young-fixes.ts";
+import { candidateVersions, compatibleLine, exceptedGroups, exceptedNote, fixes, movesFrom, type VersionCatalog, type Veto, vetoFields, vetoNote, youngFixProblem } from "./young-fixes.ts";
 
 /** A bundled package a carrier move replaces. */
 export interface CarriedPackage {
@@ -62,6 +62,20 @@ export function carrierOf(lockfile: NpmLockfile, path: string): LockedPackage {
     if (!parent.bundled) return parent;
     current = parent.path;
   }
+}
+
+/**
+ * The locations in `head` whose code can differ from base's even at the same name and version: another archive, or one
+ * bundled in a package whose own archive is another. A bundled copy's entry says nothing about its bytes.
+ */
+export function replacedLocations(base: ReadonlyArray<NpmLockfile>, head: ReadonlyArray<NpmLockfile>): Set<string> {
+  return new Set(head.flatMap((lockfile) => {
+    const before = base.find((candidate) => candidate.path === lockfile.path)?.packages ?? [];
+    const changed = new Set([...changedPackages(before, lockfile.packages), ...replacedArtifacts(before, lockfile.packages)].map((copy) => copy.path));
+    return lockfile.packages
+      .filter((copy) => changed.has(copy.path) || (copy.bundled && changed.has(carrierOf(lockfile, copy.path).path)))
+      .map((copy) => npmLocation(lockfile.path, copy.path));
+  }));
 }
 
 /**
@@ -152,7 +166,13 @@ export async function decideCarrier(group: CarrierGroup, own: ReadonlyArray<stri
   const versions = movesFrom(pkg, group.version, listed, malicious ? "any" : "above");
   // An own advisory no version fixes is left, as for any fix: it can't hold back the bundled one.
   const ownSnapshot = own.length === 0 ? undefined : await context.scan([pkg, ...versions.map((version) => ({ ...pkg, version }))]);
-  const fixable = ownSnapshot === undefined ? [] : own.filter((advisory) => versions.some((version) => fixes(ownSnapshot, pkg, group.version, [ownSnapshot.group(advisory)], version)));
+  const fixableWith = (excuses: Excuses) => (ownSnapshot === undefined ? [] : own.filter((advisory) => {
+    const target = [ownSnapshot.group(advisory)];
+    return versions.some((version) => fixes(ownSnapshot, pkg, group.version, target, version, exceptedGroups(ownSnapshot, { ...pkg, version, locations }, target, excuses)));
+  }));
+  const clean = fixableWith(() => false);
+  // With nothing else to move it for, the exceptions are what's left. Otherwise they'd give up a clean fix of the bundle for this.
+  const fixable = clean.length === 0 && carriedTargets.length === 0 && !malicious ? fixableWith(context.excuses) : clean;
   const unfixable = own.filter((advisory) => !fixable.includes(advisory));
   // Nothing to fix, bundled or its own (only unreviewed bundled advisories, an own one no version fixes): no move.
   if (!malicious && carriedTargets.length === 0 && fixable.length === 0) {

@@ -110,7 +110,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | npm | A direct dependency | Its range and lock |
    | npm | A transitive one that every parent's range allows, unless the row below applies | The lock, at exactly the target |
    | npm | A transitive one that a plain override in the root `package.json` keeps from the target | That override, raised, and its floor entry |
-   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough or trusted, adds no advisory, keeps its publisher and needs no override itself. Never for malware or a bundled parent | That parent too. Among several, the one that admits the most copies, then the lowest |
+   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough or trusted, adds no advisory of its own and no malware, keeps its publisher and needs no override itself. Never for malware or a bundled parent | That parent too. Among several, the one that admits the most copies, then the lowest |
    | npm | Otherwise | A lasting override and a floor entry. The PR says why no parent could move |
    | npm | A copy its parent bundles | The carrier, to the version [the gate's carrier rule](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm) picks. One that would need an override is reported instead |
    | Gradle | A dependency the repository's sources declare | Its version |
@@ -156,7 +156,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
-   | `secure-it/<date>-security-young-<ecosystem>-<package>` | The routine's fixes to a young version, one branch per group that moves together |
+   | `secure-it/<date>-security-young-<ecosystem>-<package>` | The routine's fixes to a young version, one branch per group that moves together. A major keeps its own branch |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |
@@ -210,7 +210,7 @@ When a PR brings young versions, its description opens with a warning that the c
 - each version, when it was published, until when it's held, and why it came early;
 - for npm, its provenance, publisher changes and new install scripts, for information;
 - that passing every check doesn't rule out malware;
-- how a person can take it earlier: every other check green, the reason written on the PR, then an admin merge;
+- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can;
 - granted versions the gate doesn't hold, because it sees them elsewhere in base. If only those are young, the `cooldown` check can be green, and merging early is still a person's call.
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.
@@ -219,7 +219,7 @@ When a PR brings young versions, its description opens with a warning that the c
 
 ## Isolation
 
-Tokens, sandboxes, trust boundaries and npm's release-age exclusions are in the [security model](../docs/security-model.md#secure-it-and-bump-it). The exclusions apply to first edits, rebases and CI adaptations, and need npm 11.17.0 or later ([prerequisites](../docs/adopting-tools.md#prerequisites)).
+Tokens, sandboxes, trust boundaries and npm's release-age exclusions are in the [security model](../docs/security-model.md#secure-it-and-bump-it). The exclusions apply to first edits, rebases, CI adaptations and the proof for removing a floor, and need npm 11.17.0 or later ([prerequisites](../docs/adopting-tools.md#prerequisites)).
 
 ## Setup
 

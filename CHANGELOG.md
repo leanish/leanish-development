@@ -14,8 +14,8 @@
   mark that PR ready and an exception in its files has expired, the gate judges it again, and a rejected one stays a
   draft. If the version is also
   too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
-  `take-early`, and a label added earlier isn't spent. In npm, that fix has to be the only npm
-  move planned, and not of a package moved for what it bundles: [the others wait](secure-it/reference.md#what-a-run-does).
+  `take-early`, and a label added earlier isn't spent. In npm, when anything the plan takes is too new, that fix has to
+  be the only npm move planned, and not of a package moved for what it bundles: [the others wait](secure-it/reference.md#what-a-run-does).
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
@@ -25,8 +25,8 @@
 
 - In npm and Gradle, the gate no longer blocks code that didn't change when reviewed sources report a vulnerability and
   only the package's own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with
-  a warning. A PR that adds such a version, or moves to it, still fails, and so does malware that a reviewed source
-  reports. For GitHub Actions nothing changes: it always fails.
+  a warning. A PR that adds such a version, moves to it, or changes the package that ships it bundled still fails, and so
+  does malware that a reviewed source reports. For GitHub Actions nothing changes: it always fails.
 - Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
   add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
   individually fixable advisories. The exception is an npm

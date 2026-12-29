@@ -25,7 +25,7 @@ function snapshot(affecting: Record<string, Advisory[]>): Snapshot {
 }
 
 function verdict(base: Located[], head: Located[], snap: Snapshot, exceptions = NO_EXCEPTIONS) {
-  return comparisonVerdict(compareFindings(findingsOf(base, snap), findingsOf(head, snap)), exceptions, snap, TODAY);
+  return comparisonVerdict(compareFindings(findingsOf(base, snap), findingsOf(head, snap), new Set()), exceptions, snap, TODAY);
 }
 
 describe("comparison policy", () => {
@@ -176,7 +176,7 @@ describe("inheritance by review status", () => {
     { base: "repository", head: "osv", inherited: false },
   ] as const)("a $head finding over a $base one on base is inherited: $inherited", ({ base, head, inherited }) => {
     const snap = snapshot({ "lib@1.0.0": [sourced("GHSA-x", base)], "lib@2.0.0": [sourced("GHSA-x", head)] });
-    const comparison = compareFindings(findingsOf([npm("lib", "1.0.0")], snap), findingsOf([npm("lib", "2.0.0")], snap));
+    const comparison = compareFindings(findingsOf([npm("lib", "1.0.0")], snap), findingsOf([npm("lib", "2.0.0")], snap), new Set());
     expect(comparison.inherited.map((finding) => finding.version)).toEqual(inherited ? ["2.0.0"] : []);
     expect(comparison.added.map((finding) => finding.version)).toEqual(inherited ? [] : ["2.0.0"]);
     // The key stays the same: base's finding isn't fixed either way.
@@ -230,6 +230,13 @@ describe("inheritance by review status", () => {
 
     it("warns on a PR that leaves the version as it was", () => {
       expect(verdict([npm("lib", "1.0.0")], [npm("lib", "1.0.0")], snap)).toMatchObject({ failures: [], warnings: [warning] });
+    });
+
+    it("still fails as malware when the copy's code can be another at the same version", () => {
+      const findings = findingsOf([npm("lib", "1.0.0")], snap);
+      const compared = (replaced: string[]) => comparisonVerdict(compareFindings(findings, findings, new Set(replaced)), exceptions, snap, TODAY);
+      expect(compared(["node_modules/lib"])).toMatchObject({ failures: [malware], warnings: [] });
+      expect(compared(["node_modules/other"])).toMatchObject({ failures: [], warnings: [warning] });
     });
 
     it("fails a full scan as the vulnerability it is, and an exception covers it", () => {

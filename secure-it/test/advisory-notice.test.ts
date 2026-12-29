@@ -175,7 +175,7 @@ describe("the advisory notice on a held PR", () => {
     expect(warning).toContain("> | Maven `g:a` | `2.0.0` | — | 2026-10-25 23:01 | the issue's `take-early` grant covers it as taken (a later rebase may have dropped it); the gate's comparison doesn't hold it | — |");
     expect(warning).toContain("check doesn't hold these versions, so it can be green");
     expect(warning).not.toContain("stays red");
-    expect(warning).not.toContain("admin merge");
+    expect(warning).not.toContain("allowed to bypass");
     expect(warning).toContain("This PR remains under a `take-early` grant covering versions published less than the release-age wait ago.");
   });
 
@@ -190,7 +190,7 @@ describe("the advisory notice on a held PR", () => {
     expect(warning).toContain(`> | Maven \`${PKG}\``);
     expect(warning).toContain("> | Maven `g:a` | `2.0.0` | — | 2026-10-30 00:00 |");
     expect(warning).toContain("stays red until 2026-10-25 23:01 UTC for the versions it holds (not the rows its grant covers).");
-    expect(warning).toContain("admin merge");
+    expect(warning).toContain("only someone allowed to bypass it can");
   });
 
   it("gives a plan the same digest whatever order its keys were written in, as the PR signature reads it", () => {

@@ -261,7 +261,7 @@ function heldEnding(until: string, granted: boolean): string[] {
   return [
     `> The supply-chain gate's \`cooldown\` check stays red until ${until} UTC${rows}. secure-it keeps a PR taken early a draft until every version its issue's \`take-early\` grant covers is past the wait (the issue lists them; that can be after the gate's date); then it closes it, and its next run opens a freshly verified PR (held again only if something in it is still young).`,
     ">",
-    "> To take it earlier, a person decides: every other check green, the reason written in a PR comment, then an admin merge past the red `cooldown` check (where no ruleset enforces it, a merge with the same written reason).",
+    "> To take it earlier, a person decides: every other check green, the reason written in a PR comment, then merging it past the red `cooldown` check. Where that check is required, only someone allowed to bypass it can.",
   ];
 }
 

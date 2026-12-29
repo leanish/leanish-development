@@ -92,6 +92,7 @@ describe("gatherWiki", () => {
   it.each([
     ["Git's settings", () => exported("https://user:s3cret@127.0.0.1:1/acme/widget.wiki.git")],
     ["the address", () => writeExport("https://user:s3cret@github.com/leanish/widget/wiki", join(tempDir(), "wiki"), gatherWiki)],
+    ["the address's query", () => writeExport("https://github.com/leanish/widget/wiki?token=s3cret", join(tempDir(), "wiki"), gatherWiki)],
   ])("keeps the credentials in %s out of the error", async (_, failing) => {
     const message = await failing().then(() => "", (err: Error) => err.message);
     expect(message).toContain("https://");

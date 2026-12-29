@@ -20,11 +20,11 @@ It inventories the base branch, with Gradle builds in the sandbox; an incomplete
 | **Routine**, one | Every minor and patch of a direct dependency, the refresh of npm transitives, and the Gradle wrapper within its major |
 | **Major**, one per package | That package's move, everywhere it's declared, and the companions its peers need |
 
-Its branch is `bump-it/<date>-<topic>`, with a suffix such as `-2` if the repository already has one with that name.
+Its branch is `bump-it/<date>-<topic>`, with the date in UTC, and with a suffix such as `-2` if the repository already has one with that name.
 
-Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them. Docker images don't.
+Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them: bump-it doesn't read the Dockerfile. Docker images don't.
 
-One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware and the PR leaves it as it was (for an action, only if no reviewed source reports it either). `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
+One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository calls it malware, every reviewed source answered and the PR leaves it as it was (for an action, only if no reviewed source reports it either). `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
 
 ### What it won't move
 
@@ -116,7 +116,7 @@ Review reads each PR's own CI. The daily scan of the default branch is still the
 
 ## Setup and isolation
 
-The config is `~/.config/leanish/bump-it/agent.yaml`, which must name each repository; the default Keychain services are `leanish-bump-it-write` and `leanish-bump-it-read`. [Adopting the tools](../docs/adopting-tools.md) goes from the prerequisites to the schedules, and the [config reference](../docs/tool-configuration.md) covers every field. Nothing merges itself.
+The config is `~/.config/leanish/bump-it/agent.yaml`, which must name each repository; the default Keychain services are `leanish-bump-it-write` and `leanish-bump-it-read`. An installation made with setup has the owner in both: `~/.config/leanish/installations/<owner>/bump-it/agent.yaml` and `leanish-bump-it-<owner>-write`, for example. [Adopting the tools](../docs/adopting-tools.md) goes from the prerequisites to the schedules, and the [config reference](../docs/tool-configuration.md) covers every field. Nothing merges itself.
 
 **npm 11.17.0 or later is required** whenever the run needs an age exclusion ([prerequisites](../docs/adopting-tools.md#prerequisites)). With an older one, that PR fails before any npm file is edited.
 

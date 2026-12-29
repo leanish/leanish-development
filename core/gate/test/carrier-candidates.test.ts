@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type CarrierGroup, decideCarrier, splitBundled } from "../src/carrier-candidates.ts";
+import { type CarrierGroup, decideCarrier, replacedLocations, splitBundled } from "../src/carrier-candidates.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
 import { type Config, parseConfig } from "../src/config.ts";
 import type { Finding } from "../src/findings.ts";
@@ -69,6 +69,30 @@ describe("splitting bundled findings off to their carriers", () => {
   });
 });
 
+describe("the copies whose code can be another at the same version", () => {
+  const app = (carrier: object, nested = "1.0.0") => lockfile("infra/package-lock.json", {
+    "node_modules/carrier": { version: "1.0.0", resolved: tarball("carrier", "1.0.0"), integrity: "sha512-A", ...carrier },
+    "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
+    "node_modules/carrier/node_modules/brace/node_modules/nested": { version: nested, inBundle: true },
+    "node_modules/lib": { version: "1.0.0", resolved: tarball("lib", "1.0.0"), integrity: "sha512-B" },
+  });
+  const carrier = "infra/node_modules/carrier";
+  const whole = [carrier, `${carrier}/node_modules/brace`, `${carrier}/node_modules/brace/node_modules/nested`];
+
+  it.each([
+    ["another version", { version: "1.1.0", resolved: tarball("carrier", "1.1.0"), integrity: "sha512-C" }],
+    ["other bytes", { integrity: "sha512-C" }],
+    ["another source", { resolved: "https://npm.acme.dev/carrier.tgz" }],
+  ])("are a package with %s and everything it ships", (_, changed) => {
+    expect([...replacedLocations([app({})], [app(changed)])]).toEqual(whole);
+  });
+
+  it("are none when the archives are the same, and all when base has no such lockfile", () => {
+    expect([...replacedLocations([app({})], [app({})])]).toEqual([]);
+    expect([...replacedLocations([], [app({})])]).toEqual([...whole, "infra/node_modules/lib"]);
+  });
+});
+
 describe("deciding a carrier move", () => {
   const releases: Record<string, { published: string; bundles: string[] }> = {
     "1.0.0": { published: OLD, bundles: ["brace@5.0.9"] },
@@ -115,6 +139,18 @@ describe("deciding a carrier move", () => {
     expect(decision).toMatchObject({
       to: undefined,
       problem: "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace; advisories no reviewed source corroborates ruled out 1.1.0 (GHSA-brace-repo)",
+    });
+  });
+
+  it("fixes the carrier's own advisory with a version the exceptions cover, when there's nothing else to move it for", async () => {
+    const own = context({ "carrier@1.0.0": ["GHSA-own"], "carrier@1.1.0": ["GHSA-brought"] });
+    const excepted = { ...own, excuses: (finding: Finding) => finding.advisory === "GHSA-brought" };
+    const alone = { ...group("5.0.9"), carried: new Map() };
+    expect(await decideCarrier(alone, ["GHSA-own"], false, own)).toMatchObject({ to: undefined, unfixable: ["GHSA-own"], problem: "no version of carrier fixes GHSA-own" });
+    expect(await decideCarrier(alone, ["GHSA-own"], false, excepted)).toMatchObject({ to: { version: "1.1.0" }, unfixable: [], notes: [expect.stringContaining("GHSA-brought")] });
+    const bundling = context({ "carrier@1.0.0": ["GHSA-own"], "carrier@1.1.0": ["GHSA-brought"], "brace@5.0.12": ["GHSA-uncovered"] });
+    expect(await decideCarrier(alone, ["GHSA-own"], false, { ...bundling, excuses: excepted.excuses })).toMatchObject({
+      to: undefined, problem: expect.stringMatching(/^no carrier version above 1\.0\.0 fixes GHSA-own without adding an advisory/),
     });
   });
 

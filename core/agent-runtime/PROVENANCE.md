@@ -63,7 +63,7 @@ Lambda), and the target-credentials resolver (the tools pass the agent's read-on
 | `src/skill/skill-loader.ts` | `core/runtime/src/skill/skill-loader.ts` | copied | spaces and blank lines accepted before the frontmatter, when it has a field a skill's frontmatter has |
 | `src/skill/skill.ts` | `core/runtime/src/skill/skill.ts` | copied | — |
 | `src/skill/spawn-capture.ts` | `core/runtime/src/skill/spawn-capture.ts` | copied | an optional per-line stdout callback, decoded across chunks, each line bounded; optional stdin text; `runInGroup` replaces `forwardTerminationSignals`, listening from before the spawn until the run settles; a failing exit rejects with a `CodingAgentExitError` that says stderr's last line first; proxy credentials scrubbed from stderr |
-| `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | — |
+| `src/skill/stage-skills.ts` | `core/runtime/src/skill/stage-skills.ts` | copied | Comments no longer mention the seat-mode installer |
 | `src/skill/synthesize-fixture.ts` | `core/runtime/src/skill/synthesize-fixture.ts` at `17883e3` | copied | — |
 | `src/skill/tail.ts` | `core/runtime/src/skill/tail.ts` | copied | — |
 | `src/skill/validate-compat.ts` | `core/runtime/src/skill/validate-compat.ts` at `17883e3` | adapted | the coding agent, entrypoints and support skills come as arguments instead of the agent descriptor, still apart (an entrypoint loads with its schemas required, a support skill only loads); the issues, in the same categories, come as a `SkillCompatibilityError` instead of a `DescriptorValidationError` |

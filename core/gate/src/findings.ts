@@ -114,11 +114,14 @@ export interface Comparison {
   readonly inherited: ReadonlyArray<Finding>;
   /** The `inherited` findings on a version base has at every location they're at: what the change left as it was. */
   readonly unchanged: ReadonlySet<Finding>;
+  /** Those with a copy whose code can be another, though its version is the same (`replacedLocations`). */
+  readonly replaced: ReadonlySet<Finding>;
   /** In base, with a key head no longer has. */
   readonly fixed: ReadonlyArray<Finding>;
 }
 
-export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArray<Finding>): Comparison {
+/** `replaced`: the npm locations in head whose archive isn't base's (`replacedLocations`). */
+export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArray<Finding>, replaced: ReadonlySet<string>): Comparison {
   // Every base finding with a key counts together: one reviewed among them is enough, in any order.
   const baseline = evidenceOf(base.map((finding) => [findingKey(finding), finding.reviewed]));
   const headKeys = new Set(head.map(findingKey));
@@ -131,6 +134,7 @@ export function compareFindings(base: ReadonlyArray<Finding>, head: ReadonlyArra
     added: head.filter((finding) => !inherited(finding)),
     inherited: kept,
     unchanged: new Set(kept.filter((finding) => finding.locations.every((location) => onBase.get(versioned(finding))?.has(location) === true))),
+    replaced: new Set(kept.filter((finding) => finding.ecosystem === "npm" && finding.locations.some((location) => replaced.has(location)))),
     fixed: base.filter((finding) => !headKeys.has(findingKey(finding))),
   };
 }
