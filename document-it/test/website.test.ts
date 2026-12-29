@@ -113,6 +113,13 @@ describe("gatherWebsite", () => {
     expect(record.pages).toEqual([{ file: "index.txt", address: `${SITE}/docs/index.html` }]);
   });
 
+  it("keeps a redirect's query, which can be what ends it, but not in the page's address", async () => {
+    const { record, skipped, requests } = await copy({ "/docs/": redirect("?lang=en"), "/docs/?lang=en": page('Hi <a href="login">l</a>'), "/docs/login": redirect("/login?token=secret") });
+    expect(record.pages).toEqual([{ file: "index.txt", address: `${SITE}/docs/` }]);
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/?lang=en", "/docs/login"]);
+    expect(skipped).toEqual([`${SITE}/docs/login: it redirects to ${SITE}/login, outside the site's url`]);
+  });
+
   it("asks for a page once when a redirect got there first", async () => {
     const { pages, skipped, requests } = await copy({ "/docs/": page('Hi <a href="old">o</a><a href="new">n</a><a href="older">o</a>'), "/docs/old": redirect("new"), "/docs/older": redirect("new"), "/docs/new": page("New") });
     expect(pages).toEqual(["index.txt", "new.txt"]);

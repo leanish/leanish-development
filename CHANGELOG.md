@@ -10,10 +10,12 @@
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
 - When no version can be taken as a fix without adding an advisory, secure-it can take one whose added advisories
   unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
-  finds without them. If an exception in the PR's
-  files expires while it's a draft, the gate judges the PR again, and a rejected one isn't marked ready. If the version is also
+  finds without them. When a review is about to
+  mark that PR ready and an exception in its files has expired, the gate judges it again, and a rejected one stays a
+  draft. If the version is also
   too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
-  `take-early`, and a label added earlier isn't spent.
+  `take-early`, and a label added earlier isn't spent. In npm, that fix has to be the only npm
+  move planned, and not of a package moved for what it bundles: [the others wait](secure-it/reference.md#what-a-run-does).
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
@@ -26,9 +28,10 @@
   that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports. For an
   action, a new use fails in a workflow file that didn't have that version, and
   [only warns in one that did](docs/coverage-gaps.md#github-actions).
-- Leaving malware comes before fixing the package's other advisories: in an ordinary move, secure-it takes an old enough
-  version that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
-  individually fixable advisories. An npm package moved for what it bundles still has to fix everything it's moved for,
+- Leaving malware comes before fixing the package's other advisories: among the old enough versions without malware that
+  add no advisory, secure-it takes one that fixes the most of them, even if none fixes all. It used to propose nothing when no version fixed all the
+  individually fixable advisories. The exception is an npm
+  package moved for what it bundles: it still has to fix everything it's moved for,
   whether the malware is in it or in its bundle.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the

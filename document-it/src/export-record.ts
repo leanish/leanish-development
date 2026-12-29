@@ -81,8 +81,8 @@ function skippedPage(value: unknown, where: string): SkippedPage {
 function address(value: unknown, where: string): string {
   const url = URL.parse(string(value, where));
   if (url?.protocol !== "https:" || url.username !== "" || url.password !== "") throw new Error(`${where} must be an https address without credentials`);
-  // What URL leaves as is, and Markdown could take as a link of its own.
-  return url.origin + url.href.slice(url.origin.length).replace(/[()[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // Not valid in a path, though URL leaves them as they are, and Markdown could take them as a link of their own.
+  return url.origin + url.href.slice(url.origin.length).replace(/[[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 function date(value: unknown, where: string): string {

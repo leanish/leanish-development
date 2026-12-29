@@ -112,5 +112,5 @@ function withoutControls(text: string): string {
 
 /** The characters that show text in another order than it's written, by their codes: they can make a path or an address pass for another. */
 function reordersShown(text: string): string {
-  return text.replace(/[\u202A-\u202E\u2066-\u2069]/g, (character) => `[U+${character.charCodeAt(0).toString(16).toUpperCase()}]`);
+  return text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (character) => `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
 }

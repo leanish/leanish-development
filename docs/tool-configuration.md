@@ -96,7 +96,7 @@ The gate judges a PR by the policy that the PR itself has. The tools read it fro
 | `basis`, `source`, `asOf` | What the prices assume, the provider's page, and the date you checked it (`YYYY-MM-DD`) |
 | `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, one request above it leaves the whole call without a cost estimate |
 
-Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a warning.
+Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a gap beside it.
 
 **The built-in table** has OpenAI's models: GPT-6.2 Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol, Astra and Luna, and GPT-5.6 Sol, Terra and Luna, checked on 2026-10-08 against [OpenAI's prices](https://developers.openai.com/api/docs/pricing). It assumes the Standard tier without a regional premium, cache writes at 1.25 times the input, and long context above 272,000 input tokens per request. For Claude, Fast, Flex or any other price, use your own table.
 

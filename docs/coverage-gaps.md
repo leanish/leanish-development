@@ -54,8 +54,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
-- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
-- **`take-early` can miss that a carrier needs a `releaseAge` exception:** when two locked versions of it move to the same young version, and only one needed a vulnerability exception for what the new bundle brings. The attempt can then end refused; the fix still goes ahead after the wait.
+- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it: for example, an npm fix chosen through an exception that stops bundling a young dependency and requires a young version of it from the registry. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
 
 ### secure-it's issues
 
@@ -138,7 +137,7 @@ For versions that a PR adds or changes:
 
 ## Automated test coverage
 
-[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts) the publisher's choice of checks, with mocked commands. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: the real runs of each release candidate cover that.
+[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts), with mocked commands, the publisher's choice of checks. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: real runs of a release candidate cover that when the gate changes.
 
 ## Gradle wrapper updates
 

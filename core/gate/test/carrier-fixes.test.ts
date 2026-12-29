@@ -122,6 +122,12 @@ describe("choosing a carrier version under exceptions", () => {
     expect(await chooseCarrier(search(["2.12.0"], excepting("cdk@2.12.0 GHSA-cdk-new")), services)).toMatchObject({ version: "2.12.0", excepted: ["cdk@2.12.0 GHSA-cdk-new"] });
   });
 
+  it("names only what the version brings, not an excepted advisory that its bundle already had", async () => {
+    const { services } = setup({ "2.12.0": { days: 30, bundle: withGlob } });
+    const covering = excepting("cdk@2.12.0 GHSA-cdk-new", "glob@1.0.0 GHSA-glob");
+    expect(await chooseCarrier(search(["2.12.0"], { ...covering, fromBundle: bundle("brace@5.0.9", "glob@1.0.0") }), services)).toMatchObject({ version: "2.12.0", excepted: ["cdk@2.12.0 GHSA-cdk-new"] });
+  });
+
   it("still refuses a kept target, malware, and an advisory another bundled copy has uncovered", async () => {
     for (const [held, ...covered] of [
       [bundle("brace@4.0.0"), "brace@4.0.0 GHSA-brace"],

@@ -122,9 +122,9 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
     try {
       const { statusCode = 0, headers } = response;
       if (statusCode >= 300 && statusCode < 400 && headers.location !== undefined) {
-        const target = address(headers.location, current);
+        const target = destination(headers.location, current);
         if (target === undefined) throw new Error("it redirects to an address that can't be read");
-        if (!options.inScope(target)) throw new Error(`it redirects to ${target.href}, outside the site's url`);
+        if (!options.inScope(target)) throw new Error(`it redirects to ${withoutQuery(target).href}, outside the site's url`);
         if (AMBIGUOUS_PATH.test(target.pathname)) throw new Error(AMBIGUOUS);
         current = target;
         continue;
@@ -132,7 +132,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
       if (statusCode !== 200) throw new Error(`HTTP ${statusCode}`);
       const { essence, params } = new MIMEType(headers["content-type"] ?? "application/octet-stream");
       if (!["text/html", "application/xhtml+xml"].includes(essence)) throw new Error(`not an HTML page (${essence})`);
-      return { url: current, html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
+      return { url: withoutQuery(current), html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
     } finally {
       response.destroy();
     }
@@ -196,13 +196,24 @@ export function lookupPublic(hostname: string, options: LookupOptions, callback:
   });
 }
 
-/** Where `href` leads from `from`, without what doesn't change the page, nor credentials: a request would send them. */
+/** Where `href` leads from `from`, without what rarely changes the page. */
 function address(href: string, from: URL): URL | undefined {
+  const url = destination(href, from);
+  return url === undefined ? undefined : withoutQuery(url);
+}
+
+/** Where `href` leads from `from`, without credentials: a request would send them. A redirect can need its query. */
+function destination(href: string, from: URL): URL | undefined {
   if (!URL.canParse(href, from.href)) return undefined;
   const url = withoutCredentials(new URL(href, from.href));
   url.hash = "";
-  url.search = "";
   return url;
+}
+
+function withoutQuery(url: URL): URL {
+  const clean = new URL(url);
+  clean.search = "";
+  return clean;
 }
 
 function withoutCredentials(url: URL): URL {

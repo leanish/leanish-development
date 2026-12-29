@@ -94,9 +94,9 @@ it("escapes strikethrough, which only GitHub's Markdown acts on", () => {
 });
 
 it("shows by their codes the characters that reorder text", () => {
-  const report = markdownReport("widget", audit({ findings: [{ ...finding("a\u202Edm.md", 1), claim: "b\u2066c" }] }));
+  const report = markdownReport("widget", audit({ findings: [{ ...finding("a\u202Edm.md", 1), claim: "b\u2066c\u200Fd\u200Ee\u061Cf" }] }));
   expect(report).toContain("## 1. a\\[U+202E]dm.md\n");
-  expect(report).toContain("```text\nb[U+2066]c\n```");
+  expect(report).toContain("```text\nb[U+2066]c[U+200F]d[U+200E]e[U+061C]f\n```");
 });
 
 // Any viewer may link a bare address, to itself: the parser doesn't, so every link it finds is one that the text made.

@@ -15,6 +15,7 @@ import { versionKey } from "@leanish/gate/package-version";
 import type { HeldVersion } from "@leanish/gate/release-age";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { gradleResolutionProblems, type GradleInventory } from "@leanish/gate/gradle";
+import { exceptedNote } from "@leanish/gate/young-fixes";
 import type { AdvisoryEvidence } from "@leanish/gate/advisory-evidence";
 import { securityCandidates, type SecurityFix } from "@leanish/gate/security-candidates";
 import type { NpmPeerPlanner } from "@leanish/gate/npm-peers";
@@ -2819,6 +2820,56 @@ describe("the cooldown hold", () => {
     expect(result).toMatchObject({ units: [{ topic: "security", packages: ["npm|left-pad"], outcome: "already-open" }, { topic: "security-young-npm|vite", packages: ["npm|vite"], outcome: "published" }] });
     const young = [...(h.context.issues as FakeIssues).issues.values()].map((issue) => recordOf(issue.body, SEAL)!).find((record) => record.grant !== undefined)!;
     expect(young.grant!.young).toEqual([{ ecosystem: "npm", name: "postcss", version: "8.5.29" }]);
+  });
+
+  describe("when a fix was chosen through an exception", () => {
+    const EXCEPTED = { notes: [exceptedNote("vite", "8.3.3", ["GHSA-new"])] };
+    const refusal = (young: string) => `vite@8.3.3 was chosen through an exception, so the gate may not justify what this plan takes that is still too new: ${young}. It waits until they're old enough`;
+    const attempts = (h: Harness) => [...(h.context.issues as FakeIssues).issues.values()].flatMap((issue) => recordOf(issue.body, SEAL)?.attempts ?? []);
+
+    it("doesn't take a young dependency for it, while the other fixes go out", async () => {
+      const h = harness({ fixes: [vite(EXCEPTED), leftPad()] });
+      const requiredNpm: SecureItDeps["requiredNpm"] = async (_base, plan) => plan.packages.includes("npm|vite")
+        ? { ...plan, requiredNpm: [requirement("postcss", "8.5.29", "vite", "8.3.3")] }
+        : plan;
+      const result = await secureIt({ ...h.deps, requiredNpm, verify: requiredVerify }).run(h.context);
+      expect(result).toMatchObject({ units: [{ packages: ["npm|left-pad"], outcome: "published" }, { outcome: "failed", detail: refusal("postcss@8.5.29") }] });
+      expect(attempts(h)).toEqual([]);
+    });
+
+    it.each([true, false])("beside another fix, spends the label only without the exception (excepted: %s)", async (excepted) => {
+      const h = harness();
+      const npmPeers = { resolve: async () => ({ additions: [], blocked: [], sets: [["vite", "left-pad"]] }) };
+      let notes = {};
+      const candidates: SecureItDeps["candidates"] = async (...args) => ({ ...await h.deps.candidates(...args), npmPeers, fixes: [
+        { ...YOUNG_VITE(), ...notes }, { ...leftPad(), to: { version: "1.0.1", line: "1", aged: false, major: false, blockers: [] } }] });
+      const tool = secureIt({ ...h.deps, candidates, verify: holdingVerify });
+      await grantWaiting(tool, h);
+      if (excepted) notes = EXCEPTED;
+      const result = await tool.run(h.context);
+      expect(result).toMatchObject(excepted ? { outcome: "failed", detail: refusal("left-pad@1.0.1, vite@8.3.3") } : { outcome: "published" });
+      expect(attempts(h)).toHaveLength(excepted ? 0 : 1);
+      expect(h.github.prs.size).toBe(excepted ? 0 : 1);
+    });
+
+    it.each([
+      ["with a companion that fixes nothing", { targets: [], locations: ["node_modules/left-pad"] }, {}],
+      ["with another excepted fix", { notes: [exceptedNote("left-pad", "1.0.1", ["GHSA-new"])] }, {}],
+      ["when it moves for what it bundles", undefined, { carries: [{ name: "postcss", from: ["8.5.28"], to: ["8.5.29"], locations: ["node_modules/vite/node_modules/postcss"], advisories: ["GHSA-postcss"] }] }],
+    ])("doesn't take it early %s", async (_, other, change) => {
+      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED, ...change }, ...other === undefined ? [] : [{ ...leftPad(), ...other }]] });
+      const npmPeers = { resolve: async () => ({ additions: [], blocked: [], sets: other === undefined ? [] : [["vite", "left-pad"]] }) };
+      const result = await secureIt({ ...h.deps, candidates: async (...args) => ({ ...await h.deps.candidates(...args), npmPeers }), verify: holdingVerify }).run(h.context);
+      expect(result).toMatchObject({ outcome: "failed", detail: refusal("vite@8.3.3") });
+      expect(attempts(h)).toEqual([]);
+    });
+
+    it("still takes it early alone", async () => {
+      const h = harness({ fixes: [{ ...YOUNG_VITE(), ...EXCEPTED }] });
+      const tool = secureIt({ ...h.deps, verify: holdingVerify });
+      await grantWaiting(tool, h);
+      expect(await tool.run(h.context)).toMatchObject({ outcome: "published" });
+    });
   });
 
   it("holds an aged fix with the aged fix it requires when that one requires a young dependency", async () => {

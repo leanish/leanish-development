@@ -52,8 +52,10 @@ export async function emitReport(report: Report, sinks: ReportSinks): Promise<vo
   for (const failure of report.failures) sinks.log(sinks.annotations ? `::error::${escape(failure)}` : `✗ ${failure}`);
   if (report.error !== undefined) sinks.log(sinks.annotations ? `::error::${escape(report.error)}` : `✗ ${report.error}`);
   for (const warning of report.warnings) sinks.log(sinks.annotations ? `::warning::${escape(warning)}` : `! ${warning}`);
-  for (const gap of report.gaps) sinks.log(`? gap: ${gap}`);
-  for (const note of report.notes) sinks.log(`· ${note}`);
+  // On one line: Actions could read the rest as a command or an entry of its own.
+  const oneLine = (text: string) => text.replace(/\s+/g, " ");
+  for (const gap of report.gaps) sinks.log(`? gap: ${oneLine(gap)}`);
+  for (const note of report.notes) sinks.log(`· ${oneLine(note)}`);
   sinks.log(`supply-chain ${report.mode}: ${report.verdict}${report.completed ? "" : " (didn't complete)"}`);
   if (sinks.reportPath !== undefined) await writeFile(sinks.reportPath, `${JSON.stringify(report, null, 2)}\n`);
   if (sinks.summaryPath !== undefined) await appendFile(sinks.summaryPath, markdownSummary(report));
