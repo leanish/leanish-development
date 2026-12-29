@@ -44,7 +44,7 @@ Every finding on the base branch (the default one, unless [`repos[].branch`](../
 
 A PR may carry out only part of its decision, when verification refused a package. The PR says what it left out, and the issue stays open for the rest.
 
-**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When [the rule](../core/gate/reference.md#--rule-security) finds no fix without adding advisories, secure-it can take a version whose added advisories are covered by valid exceptions. It lists those advisories in the plan's footer, after any cooldown warning and before the agent's description. If the footer cannot fit, secure-it does not publish the PR. To keep secure-it off a finding, close its issue.
+**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. Leaving malware is different, except for a package moved for what it bundles: it takes the version that fixes the most of them, and the ones it leaves stay tracked. When [the rule](../core/gate/reference.md#--rule-security) finds no fix without adding advisories, secure-it can take a version whose added advisories are covered by valid exceptions. It lists those advisories in the plan's footer, after any cooldown warning and before the agent's description. If the footer cannot fit, secure-it does not publish the PR. To keep secure-it off a finding, close its issue.
 
 **The issue keeps a hidden record,** signed by default, so an edited one reads as none. The visible text isn't signed. With `records: trusted-editors`, secure-it trusts whoever edited it last ([limits](../docs/coverage-gaps.md#limits)). Labels match in any casing, as on GitHub.
 
@@ -53,7 +53,7 @@ A PR may carry out only part of its decision, when verification refused a packag
 When a person closes an issue, its findings are dismissed and the run never reopens it. A new issue opens only when:
 
 - a dismissed finding comes back after a complete assessment recorded it gone;
-- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes them all.
+- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes the ones its plan names, dismissed ones included.
 
 **Only a person's closing dismisses.** If a bot closed it, or a PR or commit that referenced it (`Fixes #12`), nobody decided anything: a finding still there opens a new issue, without the old one's grant or attempts. To dismiss after such a closing, reopen the issue and close it by hand, or close by hand the new one that replaced it. Automation with a person's token closes as that person, so it does dismiss ([limits](../docs/coverage-gaps.md#limits)).
 

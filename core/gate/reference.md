@@ -64,7 +64,7 @@ A finding is **ecosystem + package + advisory**. The advisory is its whole alias
 | An advisory published today on a dependency both sides have | Inherited: a warning on the PR, a failure on `main` |
 | A new package or version brings an advisory base didn't have | **Fails**, unless an exception covers it |
 | Base's finding came only from the project's own repository, and head's comes from a reviewed source | **Fails**: a reviewed finding is inherited only from a reviewed one |
-| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (malware only by its own repository's word [warns on unchanged code](#how-each-source-counts)) |
+| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (what only its own repository reports [warns on unchanged code](#how-each-source-counts)) |
 
 Malware means an OSV `MAL-*` id or alias, or a GitHub advisory tagged CWE-506. A bundled package is the one the lockfile records; the carrier's archive is compared with the lockfile only for bundle proofs and secure-it's bundled moves.
 
@@ -96,15 +96,15 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that and it isn't an action | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails | Warns, malware included |
 | Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
 
-**In npm and Gradle, when reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. A copy bundled in another package also needs that package to be the same: another archive can ship other code under the same version. A version the PR adds or moves to still fails as malware. An action always does: a workflow can start to run one that was already in a file, so its files don't say whether anything changed.
+Malware counts from any source: when a reviewed source reports a vulnerability and only the package's own repository calls it malware, it's reviewed malware, and it fails.
 
-Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
+Why unreviewed findings only warn on unchanged code: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 
 - **Inherited** has one meaning everywhere: a reviewed advisory counts as already there only if a reviewed source reported it there too; an unreviewed one, from either. The comparison looks for it in any base finding with the same key, the fix rules in the version replaced, bundle comparisons in any copy of the name in the old bundle, and required npm versions and bump-it's npm targets in any base copy.
 - **A version with only unreviewed advisories gets no fix.** The run reports it, and it waits until a reviewed source lists it ([coverage gaps](../../docs/coverage-gaps.md)). Malware is the exception: it starts a fix even when only its own repository reports it.
@@ -321,7 +321,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted,** apart from what [only the package's own repository calls malware](#how-each-source-counts) and a reviewed source reports as a vulnerability, in npm or Gradle, once every check of the reviewed sources could finish. Even that fails in a PR that adds it, puts it in a new place or changes the package that ships it. A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
+**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 

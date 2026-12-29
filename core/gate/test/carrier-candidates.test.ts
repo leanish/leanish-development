@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type CarrierGroup, decideCarrier, replacedLocations, splitBundled } from "../src/carrier-candidates.ts";
+import { type CarrierGroup, decideCarrier, splitBundled } from "../src/carrier-candidates.ts";
 import { NpmCatalog } from "../src/catalogs.ts";
 import { type Config, parseConfig } from "../src/config.ts";
 import type { Finding } from "../src/findings.ts";
@@ -33,7 +33,7 @@ function lockfile(path: string, entries: Record<string, object>): NpmLockfile {
 }
 
 function finding(name: string, version: string, advisory: string, locations: string[], extra: Partial<Finding> = {}): Finding {
-  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, repositoryOnly: false, repositoryMalware: false, summary: undefined, severity: "HIGH", locations, ...extra };
+  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, repositoryOnly: false, summary: undefined, severity: "HIGH", locations, ...extra };
 }
 
 describe("splitting bundled findings off to their carriers", () => {
@@ -66,30 +66,6 @@ describe("splitting bundled findings off to their carriers", () => {
   it("leaves Gradle and Actions findings alone", () => {
     const maven = { ...finding("org:lib", "1.0", "GHSA-x", [":runtimeClasspath"]), ecosystem: "Maven" as const };
     expect(splitBundled([maven], [app])).toEqual({ rest: [maven], carriers: [] });
-  });
-});
-
-describe("the copies whose code can be another at the same version", () => {
-  const app = (carrier: object, nested = "1.0.0") => lockfile("infra/package-lock.json", {
-    "node_modules/carrier": { version: "1.0.0", resolved: tarball("carrier", "1.0.0"), integrity: "sha512-A", ...carrier },
-    "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
-    "node_modules/carrier/node_modules/brace/node_modules/nested": { version: nested, inBundle: true },
-    "node_modules/lib": { version: "1.0.0", resolved: tarball("lib", "1.0.0"), integrity: "sha512-B" },
-  });
-  const carrier = "infra/node_modules/carrier";
-  const whole = [carrier, `${carrier}/node_modules/brace`, `${carrier}/node_modules/brace/node_modules/nested`];
-
-  it.each([
-    ["another version", { version: "1.1.0", resolved: tarball("carrier", "1.1.0"), integrity: "sha512-C" }],
-    ["other bytes", { integrity: "sha512-C" }],
-    ["another source", { resolved: "https://npm.acme.dev/carrier.tgz" }],
-  ])("are a package with %s and everything it ships", (_, changed) => {
-    expect([...replacedLocations([app({})], [app(changed)])]).toEqual(whole);
-  });
-
-  it("are none when the archives are the same, and all when base has no such lockfile", () => {
-    expect([...replacedLocations([app({})], [app({})])]).toEqual([]);
-    expect([...replacedLocations([], [app({})])]).toEqual([...whole, "infra/node_modules/lib"]);
   });
 });
 

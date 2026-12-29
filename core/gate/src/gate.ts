@@ -10,7 +10,6 @@
  */
 import { posix } from "node:path";
 
-import { replacedLocations } from "./carrier-candidates.ts";
 import { type Config, DEFAULT_CONFIG, parseConfig } from "./config.ts";
 import { type Exceptions, NO_EXCEPTIONS, parseExceptions } from "./exceptions.ts";
 import { compareFindings, findingsOf, type Finding, type Located } from "./findings.ts";
@@ -279,7 +278,7 @@ export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, g
   const snapshot = youngVersions.snapshot;
   problems.push(...youngVersions.problems);
   const headFindings = findingsOf(headLocated, snapshot);
-  const comparison = compareFindings(findingsOf(baseLocated, snapshot), headFindings, replacedLocations(baseInventory.npm, headInventory.npm));
+  const comparison = compareFindings(findingsOf(baseLocated, snapshot), headFindings);
   const verdict = comparisonVerdict(comparison, exceptions, snapshot, today);
   const floorCheck = await checkFloors(floors, headInventory, head);
   return {

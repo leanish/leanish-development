@@ -233,6 +233,21 @@ describe("securityCandidates", () => {
     expect(found.fixes[0]).toMatchObject({ malicious: true, unfixable: ["GHSA-c"], to: { version: "1.0.2", aged: true } });
   });
 
+  it.each(["MAL-2026-1", "GHSA-a"])("leaves a fix undecided when a publish time can't be read, and still fixes the rest (%s)", async (advisory) => {
+    const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
+    const env = environment({ "g:lib@1.0": [advisory], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });
+    const maven = fakeFetch({
+      "https://repo1.maven.org/maven2/g/lib/maven-metadata.xml": { text: "<metadata><versioning><versions><version>1.0</version><version>1.1</version></versions></versioning></metadata>" },
+      [pom("1.0")]: { text: "<project/>", headers: { "last-modified": new Date(OLD).toUTCString() } },
+      [pom("1.1")]: { status: 429 },
+    });
+    const fetch: GateEnvironment["fetch"] = (url, init) => (String(url).startsWith("https://repo1.maven.org/") ? maven : env.fetch)(url, init);
+    const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [{ id: ":runtimeClasspath", kind: "project", resolved: [{ group: "g", name: "lib", version: "1.0" }], unresolved: [], declared: [], error: undefined }] }] };
+    const { fixes } = await securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "" }), { ...env, fetch }, { head: gradle });
+    expect(fixes.find((fix) => fix.name === "g:lib")).toMatchObject({ to: undefined, undecided: true, problem: expect.stringMatching(/^g:lib@1\.0's fix can't be decided: POM lookup .* failed with HTTP 429/) });
+    expect(fixes.find((fix) => fix.name === "other")?.to?.version).toBe("1.0.1");
+  });
+
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {
     const affected = { "@acme/lib@1.0.0": ["GHSA-a"], "other@1.0.0": ["GHSA-x"] };
     const registry = { "@acme/lib": { "1.0.0": OLD, "1.0.1": YESTERDAY, "1.0.2": OLD }, other: { "1.0.0": OLD, "1.0.1": OLD } };

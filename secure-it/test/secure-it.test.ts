@@ -1687,7 +1687,7 @@ describe("secure-it run", () => {
     expect(await secureIt(h.deps).run(h.context)).toMatchObject({
       errors: [problem],
       units: [
-        { topic: "security", outcome: "failed", detail: "npm left-pad's publisher identity can't be decided; keeping the PR" },
+        { topic: "security", outcome: "failed", detail: "npm left-pad's fix can't be decided; keeping the PR" },
         { topic: "rollup-major", outcome: "published" },
       ],
     });
@@ -1742,7 +1742,7 @@ describe("secure-it run", () => {
     const deps = { ...h.deps, candidates: async () => ({ fixes, incomplete: [], gaps: [], osvScannerVersion: "2.6.0", npmPeers: peers }) };
     expect(await secureIt(deps).run(h.context)).toMatchObject({
       errors: [problem, PEER_UNDECIDED],
-      outcome: "failed", detail: "npm vite's direct-peer set can't be decided; keeping the PR; npm left-pad's publisher identity and direct-peer set can't be decided; keeping the PR",
+      outcome: "failed", detail: "npm vite's direct-peer set can't be decided; keeping the PR; npm left-pad's fix and direct-peer set can't be decided; keeping the PR",
     });
     expect(h.github.prs.get(7)).toEqual(pr);
   });
@@ -2824,6 +2824,14 @@ describe("the cooldown hold", () => {
 
   describe("when a fix was chosen through an exception", () => {
     const EXCEPTED = { notes: [exceptedNote("vite", "8.3.3", ["GHSA-new"])] };
+    it.each([[true, false], [false, true]])("doesn't change what an open PR says about it before its commit does (it said so: %s)", async (published, now) => {
+      const [before, after] = [published, now].map((excepted) => [vite(excepted ? EXCEPTED : {})]);
+      const open = await batchPr(before!);
+      const h = harness({ prs: [open], fixes: after! });
+      expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
+      expect(h.github.prs.get(open.number)!.body.includes("was chosen with")).toBe(published);
+    });
+
     const refusal = (young: string) => `vite@8.3.3 was chosen through an exception, so the gate may not justify what this plan takes that is still too new: ${young}. It waits until they're old enough`;
     const attempts = (h: Harness) => [...(h.context.issues as FakeIssues).issues.values()].flatMap((issue) => recordOf(issue.body, SEAL)?.attempts ?? []);
 
