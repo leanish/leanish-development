@@ -68,9 +68,9 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
 - **An issue's title doesn't name its base branch,** so the same finding on two branches looks the same in the list. The text names it.
-- **A publisher that can't be checked can end a `take-early`:** if the lookup fails, or no configured repository has the Maven version's POM, the plan changes, and a new issue can replace the one a person decided on. Decide again there.
-- **An early PR moved to another base can end as failed,** and not as interrupted, when a later step of its publication also failed. The issue then doesn't link the PR.
-- **The reminder to close the issues from before 0.13.0 is only in the run's log,** not in its result or the scheduled summary.
+- **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
+- **A retargeted early PR may be missing from the issue's attempt history.** Check the PR's current base on GitHub before deciding what to do next.
+- **The upgrade reminder for open issues from before 0.13.0 appears in the run log.** If you use the scheduled summary, follow the changelog's upgrade steps to identify which issues to close.
 
 **Closing an issue:**
 
@@ -125,13 +125,13 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Reviews of PRs
 
 - **`adaptation-unchanged` can mean that nothing was tried.** It's also the outcome of a failed CI that the tools can't adapt, as in bump-it's routine PRs and secure-it's floor removals. The PR stays open for a person.
-- **A scheduled summary can say that all went well with a PR under `attention`.** Look at that list too.
+- **Check `attention` even when the scheduled summary says the commands succeeded.** It includes PRs that are waiting and PRs that need a person.
 
 ### document-it
 
-- **An export inside a project in `covers` isn't filtered.** The agent also reads the original files through the project, even those that the report lists as not given to it. Keep exports outside.
-- **A website's tabs lose their labels.** The commands for macOS and for Linux come out one after the other, and the audit can take one for the other. Read the exported files first.
-- **On Linux without `/proc`,** it can't read an export, and fails.
+- **Keep external exports outside every checkout listed in `covers`.** A covered checkout is readable as a project, including its uncommitted and ignored files.
+- **Website export can lose tab labels.** Check that commands still have the right platform or version labels before relying on the audit.
+- **Auditing an external export on Linux requires `/proc` to be mounted.**
 
 ### Publishing @leanish/agent-runtime
 
