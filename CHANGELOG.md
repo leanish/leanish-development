@@ -33,7 +33,7 @@
   4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
      release opens names its branch, and closing that one does dismiss them. Close too every draft PR that secure-it
-     has open, even when its issue was already closed: with its old issue closed, one taken early whose description someone edited could
+     has open, even when its issue was already closed: one taken early whose description someone edited could
      pass for an ordinary one. secure-it opens again what's still needed. One taken early that you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
   5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 

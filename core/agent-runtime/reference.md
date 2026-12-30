@@ -31,7 +31,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 | `sandbox` | Run commands in Claude Code's sandbox and edit only the working copies. The run fails if the sandbox isn't available |
 | `restricted` | Only read, without shell or edit tools. A run that needs to write is refused before anything is staged |
 
-**What a call may change** is its `access`. A `read-only` call can't edit the working copies, and its commands have no network. A `write` call can edit them and reach any host. It needs `sandbox`, and at least one working copy whose git metadata is outside it, as `LocalGitWorkspace` leaves it.
+**What a call may change** is its `access`. A `read-only` call can't edit the working copies, and its commands have no network. A `write` call can edit them and reach any host. It needs `sandbox` and at least one working copy, and each one's git metadata must be outside it, as `LocalGitWorkspace` leaves it.
 
 - **Compaction:** both pass `autoCompactWindow: 100000` for `claude-haiku-5-5`, and remove `CLAUDE_CODE_AUTO_COMPACT_WINDOW` from the environment, which would win over it. It controls when the CLI compacts; it isn't a hard limit per request.
 - **Why 2.1.312:** it's the lowest version where we verified that this per-model setting works inline with no user settings loaded. The public changelog doesn't say when it was introduced, and an older CLI could ignore it silently.
@@ -105,6 +105,6 @@ The published package has:
 - `guard/`, with `gh` and `git` executable; `guardDir()` (`./guard-dir`) gives its path;
 - `README.md`, `PROVENANCE.md` and the `LICENSE`;
 - the same dependencies (`ajv`, `yaml`), and no scripts or devDependencies;
-- `@types/node` (`>=24`) as an optional peer. **TypeScript consumers must install it themselves:** with `skipLibCheck: true` and without it, the `NodeJS.*` types silently become `any`.
+- `@types/node` (`>=24`) as an optional peer. **TypeScript consumers must install it themselves:** if it's missing and `skipLibCheck` is `true`, the `NodeJS.*` types silently become `any`.
 
 `test/packed-package.test.ts` installs the tarball in two projects outside the repository: one loads every export with plain Node, and the other type-checks the public names.
