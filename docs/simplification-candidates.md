@@ -1,6 +1,6 @@
 # Simplification candidates
 
-## Open (after 0.11.0)
+## Open
 
 - **One retirement for early PRs**: a run's `withoutAgedEarly` and review's `graduated` (in
   [`issue-review.ts`](../secure-it/src/issue-review.ts)) both retire a PR taken early once none of its granted versions

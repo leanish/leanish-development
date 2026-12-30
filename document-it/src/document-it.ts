@@ -9,7 +9,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
 
-import { claudeCodeRunnerOptions, isolationPolicy } from "@leanish/agent-runtime/isolation";
+import { claudeCodeRunnerOptions, type IsolationPolicy, isolationPolicy } from "@leanish/agent-runtime/isolation";
 import { ConsoleLogger } from "@leanish/agent-runtime/logger/console-logger";
 import { type StartedRunReport, startRunReport } from "@leanish/agent-runtime/report/run-report";
 import { ClaudeCodeRunner } from "@leanish/agent-runtime/skill/claude-code-runner";
@@ -21,9 +21,10 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
 import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
-import type { Page } from "./pages.ts";
+import { noOtherRepository } from "./git-environment.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
+import { terminal } from "./terminal.ts";
 
 export const USAGE = "usage: document-it [directory | --external <name> [--config <agent.yaml>]] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 
@@ -50,7 +51,9 @@ interface Options {
 
 /** Runs the audit `argv` describes; resolves to the exit code. Finding drift isn't a failure. */
 export async function documentIt(argv: ReadonlyArray<string>, machine: Partial<Machine> = {}): Promise<number> {
-  const { stdout = process.stdout, stderr = process.stderr, runner = claudeRunner } = machine;
+  const { runner = claudeRunner } = machine;
+  const stdout = terminal(machine.stdout ?? process.stdout);
+  const stderr = terminal(machine.stderr ?? process.stderr);
   const report = startRunReport({ stream: stderr });
   const fail = async (exitCode: number, err: unknown): Promise<number> => {
     await report.end({ status: "error", exitCode, error: (err as Error).message });
@@ -93,7 +96,7 @@ async function auditExternal({ external, config }: { external: string; config: s
   // By their real paths, so that a link can't list a checkout twice.
   const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
   projectNames(projects.map(({ path }) => path));
-  return { name: external, audit: await withExternalDocs(external, directory, run.readDeny, (docs) => auditExternalDocs(docs, projects, run)) };
+  return { name: external, audit: await withExternalDocs(external, directory, isolation(run.readDeny).readDenied, (docs) => auditExternalDocs(docs, projects, run)) };
 }
 
 async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
@@ -127,7 +130,14 @@ async function runAudit(workingCopies: readonly [WorkingCopy, ...WorkingCopy[]],
     },
   );
   if (!audit.codeFound && audit.findings.length > 0) throw new Error("the agent reported findings but said there was no code to check against");
-  return audit;
+  if (audit.codeFound) return audit;
+  // It may still say it checked what it only read, and nothing was compared.
+  return {
+    ...audit,
+    summary: "Nothing was checked: there is no code to compare the documentation with.",
+    audited: [],
+    notChecked: [...audit.notChecked, ...audit.audited.map((entry) => `${entry}: there was no code to compare it with`)],
+  };
 }
 
 /** Audits pages published outside the repositories against the `projects` they describe. */
@@ -137,37 +147,37 @@ export async function auditExternalDocs(docs: ExternalDocs, projects: ReadonlyAr
   // The pages first: they are what's audited, and no project comes before another.
   const audit = await runAudit([docs.workingCopy, ...projects], input, run);
   const paths = docs.pages.map(({ file }) => file);
-  const complete = { ...audit, notChecked: [...audit.notChecked, ...docs.skipped, ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`)] };
+  const addresses = new Map(docs.pages.map(({ file, address }) => [file, address]));
   return {
-    ...withAddresses(complete, docs.pages),
+    ...audit,
+    findings: audit.findings.map((finding) => {
+      const address = addresses.get(pageOf(finding.location, paths) ?? "");
+      return address === undefined ? finding : { ...finding, address };
+    }),
+    notChecked: [
+      ...audit.notChecked,
+      ...docs.skipped,
+      ...unmentioned(paths, audit).map((page) => `${page}: the agent didn't say whether it checked it`),
+    ],
     docs: { name: docs.name, ...docs.origin },
     projects: projects.map(({ branch, headSha }, i) => ({ name: names[i]!, branch, commit: headSha })),
   };
 }
 
-/** The audit with each page that has an address named by it instead of by its path, except in what it quotes or proposes. */
-function withAddresses(audit: Audit, pages: ReadonlyArray<Page>): Audit {
-  const addresses = new Map(pages.flatMap(({ file, address }) => (address === undefined ? [] : [[file, address] as const])));
-  if (addresses.size === 0) return audit;
-  // Also those without an address: one path can start with another.
-  const paths = pages.map(({ file }) => file).toSorted((a, b) => b.length - a.length).map((path) => path.replace(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`));
-  // Not a path that only starts or ends like a page's, such as a project's file.
-  const page = new RegExp(`(?<![\\w./-])(?:${paths.join("|")})(?![\\w/-]|\\.\\w)`, "g");
-  const located = (text: string): string => text.replace(page, (path) => addresses.get(path) ?? path);
-  return {
-    ...audit,
-    summary: located(audit.summary),
-    audited: audit.audited.map(located),
-    notChecked: audit.notChecked.map(located),
-    leftOut: audit.leftOut.map(located),
-    findings: audit.findings.map((finding) => ({ ...finding, location: located(finding.location), evidence: located(finding.evidence) })),
-  };
+/**
+ * The page a location, or an entry of the agent's lists, starts with, as the skill asks for. Whole: `../Setup.md` and
+ * `Setup.md.old` are other files.
+ */
+function pageOf(entry: string, pages: ReadonlyArray<string>): string | undefined {
+  // A list's marker, and quotes or emphasis.
+  const text = entry.replace(/^(?:[-*] +)?["'`*]*/, "");
+  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
+  return longestFirst.find((page) => text.startsWith(page) && /^(?::\d+(?:[-:]\d+)*)?(?:#|["'`*,;:.!?]*(?:$|\s))/.test(text.slice(page.length)));
 }
 
-/** The pages without an entry of their own. An entry starts with its page's path, and one path can start with another. */
+/** The pages without an entry of their own. */
 function unmentioned(pages: ReadonlyArray<string>, audit: Audit): ReadonlyArray<string> {
-  const longestFirst = pages.toSorted((a, b) => b.length - a.length);
-  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => longestFirst.find((page) => entry.startsWith(page))));
+  const mentioned = new Set([...audit.audited, ...audit.notChecked, ...audit.leftOut].map((entry) => pageOf(entry, pages)));
   return pages.filter((page) => !mentioned.has(page));
 }
 
@@ -202,19 +212,29 @@ function write(stream: NodeJS.WritableStream, text: string): Promise<void> {
   return new Promise((done, reject) => {
     // Without a listener, a reader that closes early (`document-it | head`) would crash the process.
     stream.once("error", reject);
-    stream.write(text, (err) => (err ? reject(err) : done()));
+    stream.write(text, (err) => {
+      if (err) return reject(err);
+      stream.removeListener("error", reject);
+      done();
+    });
   });
 }
 
 async function checkoutAt(directory: string): Promise<WorkingCopy> {
-  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "HEAD", "--abbrev-ref", "HEAD"]);
+  const env = { ...process.env, ...await noOtherRepository() };
+  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "HEAD", "--abbrev-ref", "HEAD"], { env });
   const [headSha, branch] = stdout.trim().split("\n") as [string, string];
   return { projectId: basename(directory), path: directory, branch, headSha };
 }
 
 /** Claude Code with only its read tools: it can't write files, run commands or reach the web. */
 export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner {
-  const policy = isolationPolicy({
+  return new ClaudeCodeRunner(claudeCodeRunnerOptions(isolation(readDeny), "restricted", { timeoutMs: TIMEOUT_MS }));
+}
+
+/** What the agent may not read: `readDeny` and the usual places for credentials. */
+function isolation(readDeny: ReadonlyArray<string>): IsolationPolicy {
+  return isolationPolicy({
     readDeny,
     // The policy asks for these, but a run without commands never uses them.
     commandPath: [],
@@ -222,5 +242,4 @@ export function claudeRunner(readDeny: ReadonlyArray<string>): CodingAgentRunner
     releaseAgeExclude: [],
     buildCacheRoot: join(tmpdir(), "document-it-cache"),
   });
-  return new ClaudeCodeRunner(claudeCodeRunnerOptions(policy, "restricted", { timeoutMs: TIMEOUT_MS }));
 }

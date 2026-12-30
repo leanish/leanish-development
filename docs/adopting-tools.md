@@ -6,7 +6,7 @@ This page is the manual way, for who prefers to configure and operate the tools.
 
 **What you're setting up.** Each tool runs on your machine and opens draft PRs; people merge them. It has two commands: `run` plans changes, and `review` goes back to its open PRs. secure-it also opens issues to track its findings.
 
-> **There's no dry run.** Either command can push, and open, change or close a PR. Start with the [read-only preview](#first-dry-run-candidate-preview).
+> **There's no dry run.** Either command can push, and open, change or close a PR. Start with the [read-only preview](#first-look-candidate-preview).
 
 **Before you start,** adopt [the CI gate](../core/gate/README.md#adopting-the-gate), with its scans of the default branch on every push and daily, which report new advisories between tool runs. Then read the [security model](security-model.md) and the [coverage gaps](coverage-gaps.md).
 
@@ -102,7 +102,7 @@ chmod 600 "$HOME/.config/leanish/secure-it/agent.yaml" "$HOME/.config/leanish/bu
 
 **4. Authorize the keychain** in your own session before scheduling: the tools read each item with `security find-generic-password -s <service> -w`.
 
-## First dry run: candidate preview
+## First look: candidate preview
 
 The preview shows which versions the rules would pick. It reads a commit, asks the registries and advisories, and writes JSON. It doesn't call a model, run repository code, push or open a PR.
 
@@ -124,7 +124,7 @@ GH_TOKEN="$(security find-generic-password -s leanish-bump-it-read -w)" \
 
 **With Gradle,** add `--head-gradle "$PREVIEW/inventory/gradle-head.json"` to both, with the inventory of that exact commit from a successful gate run: `gh run download RUN_ID --repo acme/widget --name gradle-inventories --dir "$PREVIEW/inventory"`. A PR's run inventories its merge commit, not its head. Don't use `--head worktree` instead: it runs Gradle outside the tools' sandbox.
 
-**Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish, so an empty list then doesn't mean clean.
+**Reading it:** look at `incomplete`, the blockers and the gaps, not only at the candidates. Exit code 2 means that it couldn't finish or couldn't decide a fix, so an empty list then doesn't mean clean.
 
 **What it leaves out:** the final npm graph, peers that move together, floor removals, wrapper updates and the check of what an agent edits.
 
@@ -202,7 +202,7 @@ launchd doesn't rotate the logs, and they can contain details of the repository 
 |---|---|
 | `UND_ERR_CONNECT_TIMEOUT` or a reset connection | The tools already [retried](security-model.md#the-gate-itself) and stopped rather than guess. The message names the address. Run again later |
 | OSV-Scanner refused because sandboxed commands can write its path | `dirs.state` is in `/tmp`, the cache or a checkout. Stop the schedules and move it to its default place. A symbolic link doesn't get around the check |
-| Gradle: `fileHashes.lock (Operation not permitted)` | A reused daemon kept an earlier sandbox's permissions. The tools always pass `--no-daemon`: keep it in any Gradle command of yours that they run, and don't tell your agents to drop it |
+| Gradle: `fileHashes.lock (Operation not permitted)` | A reused daemon kept an earlier sandbox's permissions. The tools' own commands always pass `--no-daemon`, and the agent is asked to: keep it in any Gradle command of yours that they run, and don't tell your agents to drop it |
 | npm: `notarget` for a young version already locked | Your npm is too old to exclude it from its own age rule. Check the version on **launchd's** PATH. Don't turn that rule off globally |
 | A version drifts past its target, or a peer override does nothing | Older releases left this to the agent: upgrade. A nested peer placement that isn't supported is reported and not published |
 | A major with peers is blocked (such as Vitest, its UI and coverage) | They'd need majors that move together, which the tools don't do. Migrate the set by hand, or wait for a compatible one |

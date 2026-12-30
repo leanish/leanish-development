@@ -2,10 +2,11 @@
  * `document-it.json`, the record at the root of an export: where its pages come from and which they are. It's written last, so
  * an export that has one is complete. Any script can write it, so nothing in it is taken on trust.
  */
-import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { list, nonEmptyList, object, string } from "./fields.ts";
+import { readOwnFile } from "./own-file.ts";
 import type { Page, SkippedPage } from "./pages.ts";
 
 export const RECORD = "document-it.json";
@@ -23,7 +24,7 @@ export interface ExportRecord extends Origin {
   readonly skipped: ReadonlyArray<SkippedPage>;
 }
 
-/** The record of the export in `directory`. */
+/** The record of the export in `directory`, a path as the disk has it (`realPath`). */
 export function readRecord(directory: string): ExportRecord {
   const where = join(directory, RECORD);
   let text: string;
@@ -55,19 +56,7 @@ export function parseRecord(root: unknown, where: string): ExportRecord {
   };
 }
 
-/** The file at `path`; fails if it's a link, wherever it leads, or anything else that isn't a file. */
-export function readOwnFile(path: string): Buffer {
-  // Without O_NONBLOCK, opening a pipe that nobody writes to would never return.
-  const file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    if (!fstatSync(file).isFile()) throw new Error(`${path} isn't a file`);
-    return readFileSync(file);
-  } finally {
-    closeSync(file);
-  }
-}
-
-/** The files in `directory` that `record` doesn't list. */
+/** The names of the files in `directory` that `record` doesn't list: for a person, since nothing opens them. */
 export function unlistedFiles(directory: string, record: ExportRecord): ReadonlyArray<string> {
   const known = new Set([RECORD, ...record.pages.map(({ file }) => file)]);
   return readdirSync(directory, { recursive: true, withFileTypes: true })
@@ -92,14 +81,19 @@ function skippedPage(value: unknown, where: string): SkippedPage {
 function address(value: unknown, where: string): string {
   const url = URL.parse(string(value, where));
   if (url?.protocol !== "https:" || url.username !== "" || url.password !== "") throw new Error(`${where} must be an https address without credentials`);
-  // What URL leaves as is, and Markdown could take as a link of its own.
-  return url.origin + url.href.slice(url.origin.length).replace(/[()[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+  // Not valid in a path, though URL leaves them as they are, and Markdown could take them as a link of their own.
+  return url.origin + url.href.slice(url.origin.length).replace(/[[\]]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 
 function date(value: unknown, where: string): string {
   const text = string(value, where);
-  if (!/^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d))?$/.test(text) || Number.isNaN(Date.parse(text))) throw new Error(`${where} must be a date like 2026-12-25 or 2026-12-25T10:00:00Z; got '${text}'`);
+  if (!/^\d{4}-\d\d-\d\d(T[\d:.]+(Z|[+-]\d\d:\d\d))?$/.test(text) || Number.isNaN(Date.parse(text)) || !isRealDay(text.slice(0, 10))) throw new Error(`${where} must be a date like 2026-12-25 or 2026-12-25T10:00:00Z; got '${text}'`);
   return text;
+}
+
+/** Date.parse takes a day its month doesn't have, such as 2026-02-31, for one of the next month. */
+function isRealDay(day: string): boolean {
+  return new Date(Date.parse(day)).toISOString().startsWith(day);
 }
 
 function commit(value: unknown, where: string): string {

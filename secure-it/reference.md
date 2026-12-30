@@ -44,7 +44,7 @@ Every finding on the base branch (the default one, unless [`repos[].branch`](../
 
 A PR may carry out only part of its decision, when verification refused a package. The PR says what it left out, and the issue stays open for the rest.
 
-**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. When secure-it finds no fix, not even a partial one, because each brings an advisory of its own, an exception for that exact version lets it take it, and the PR says so ([the rule](../core/gate/reference.md#--rule-security)). To keep secure-it off a finding, close its issue.
+**An exception doesn't stop secure-it.** It only lets the gate pass: the finding is still tracked and fixed. A fix covers every reviewed advisory of its package that some version fixes, excepted ones included, so it may need a larger move than the others alone, or find no version that fixes them all. Leaving malware follows the same rule. To keep secure-it off a finding, close its issue.
 
 **The issue keeps a hidden record,** signed by default, so an edited one reads as none. The visible text isn't signed. With `records: trusted-editors`, secure-it trusts whoever edited it last ([limits](../docs/coverage-gaps.md#limits)). Labels match in any casing, as on GitHub.
 
@@ -53,7 +53,7 @@ A PR may carry out only part of its decision, when verification refused a packag
 When a person closes an issue, its findings are dismissed and the run never reopens it. A new issue opens only when:
 
 - a dismissed finding comes back after a complete assessment recorded it gone;
-- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes them all.
+- its subject also has a finding that isn't dismissed. That issue shows them all, and its PR fixes the ones its plan names, dismissed ones included.
 
 **Only a person's closing dismisses.** If a bot closed it, or a PR or commit that referenced it (`Fixes #12`), nobody decided anything: a finding still there opens a new issue, without the old one's grant or attempts. To dismiss after such a closing, reopen the issue and close it by hand, or close by hand the new one that replaced it. Automation with a person's token closes as that person, so it does dismiss ([limits](../docs/coverage-gaps.md#limits)).
 
@@ -74,16 +74,15 @@ A stale bot would close its issues and get new ones forever. Exempt the label:
 
 Someone with write, maintain or admin access comments `take-early: <reason>`, with that prefix in lower case, and then adds the `take-early` label themselves. The next run tries to fix exactly that decision and opens a draft PR with [the cooldown warning](#the-cooldown-warning). It stays a draft until the young versions it was granted are old enough; then review retires it, and the next run fixes that work again, in the batch it now belongs to.
 
-- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch, or if the PR closes without merging. Trying again takes a new reason and a new label.
+- **One label, one attempt**, recorded before anything executes. It ends if the agent can't apply it, if it fails, if a crash interrupts it before its PR is out, if a person moves its PR to another base branch (close that PR: secure-it no longer follows it as taken early), or if the PR closes without merging. Trying again takes a new reason and a new label.
 - **A label covers what the issue showed when it was added.** A young version shown later needs a new one. It counts as shown once a later read of the issue confirms it was published, plus two minutes for clock differences.
-- **Every refusal is said on the issue**, once: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, a missing `releaseAge` exception (next point), or an issue that isn't a current decision.
-- **A young version chosen through a vulnerability exception may need a second one,** a `releaseAge` exception, when the gate's own age proofs can't justify taking it early. The issue says so. A label added before that exception is merged isn't spent: it counts once it is. A version that only fixes copies bundled inside it can't have one, so it waits.
+- **When a label is refused, the issue says why**, once. For example: no write access, no reason before the label, a reason edited since, a young version the label didn't cover, or an issue that isn't a current decision.
 - **Removing the label withdraws it:** review leaves the PR to its owner. So does a moved base that changes the decision or takes a young version the label didn't cover.
 - **Who can forge a grant:** anyone who can edit issues, GitHub's Triage role included, can change the hidden record. Signed, an edited record reads as none, and it blocks new issues until a person restores it or closes the issue. With `records: trusted-editors` it's trusted, so give Triage only to people you'd trust with this label.
 
 If verification finds a young version that planning didn't choose, nothing is published: the issue names it, and a later run tries again. An early attempt ends there, and needs a new reason and label.
 
-**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings. The exception is the issues of earlier versions, which don't name their base branch: the [changelog](../CHANGELOG.md) says when to close those.
+**Upgrading from 0.10.x:** first close secure-it's open version-fix PRs by hand, keeping any human change you need. Review leaves a version-fix PR without a `Tracks` line to its owner, though a run can still match one to a fix it plans and take it over. Don't close its issues to start over: that dismisses their findings. The exception is the issues of earlier versions, which don't name their base branch: the [changelog](../CHANGELOG.md) says when to close those, and the draft PRs to close with them.
 
 ## What a run does
 
@@ -110,7 +109,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | npm | A direct dependency | Its range and lock |
    | npm | A transitive one that every parent's range allows, unless the row below applies | The lock, at exactly the target |
    | npm | A transitive one that a plain override in the root `package.json` keeps from the target | That override, raised, and its floor entry |
-   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough or trusted, adds no advisory, keeps its publisher and needs no override itself. Never for malware or a bundled parent | That parent too. Among several, the one that admits the most copies, then the lowest |
+   | npm | One that a parent's range excludes, when a version of that parent in its own line admits the fix, is old enough or trusted, adds no advisory of its own and no malware, keeps its publisher and needs no override itself. Never for malware or a bundled parent | That parent too. Among several, the one that admits the most copies, then the lowest |
    | npm | Otherwise | A lasting override and a floor entry. The PR says why no parent could move |
    | npm | A copy its parent bundles | The carrier, to the version [the gate's carrier rule](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm) picks. One that would need an override is reported instead |
    | Gradle | A dependency the repository's sources declare | Its version |
@@ -134,7 +133,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 5. **Edits.** The tool resolves npm; the agent does the rest, with the [`secure-it` skill](skills/secure-it/SKILL.md).
 
    - **npm, by the tool, in a sandboxed copy of base.** It pins every planned dependency at its exact target, installs, restores the intended ranges and formatting, installs again and requires every target to land. A placement npm can't represent is reported, and nothing in that unit is published. In workspaces, npm can ignore a new pin for a locked package ([npm/cli#4834](https://github.com/npm/cli/issues/4834)); the tool then runs `npm update` for those names and refuses any copy that ends at an unplanned version.
-   - **A dependency only young versions satisfy.** Code proves the requirement and pins the lowest stable, non-deprecated version; [the gate proves it again](../core/gate/reference.md#npm-dependencies-required-by-a-security-fix) on its own. The requirement and its reason appear in the PR. If the way there needs a version chosen [through an exception](../core/gate/reference.md#--rule-security), that unit's plan fails until the dependency is old enough, and held npm fixes wait with it.
+   - **A dependency only young versions satisfy.** Code proves the requirement and pins the lowest stable, non-deprecated version; [the gate proves it again](../core/gate/reference.md#npm-dependencies-required-by-a-security-fix) on its own. The requirement and its reason appear in the PR.
    - **Everything else npm moves is npm's choice,** within the release-age window. `compare` judges each of those versions, and the PR lists the required ones.
    - **The agent never touches npm dependency fields or lockfiles.** Only a major may change code, or a manifest's scripts and config. In Gradle, its edit must resolve and declare exactly what the reference does: the base with the plan applied by Gradle itself.
    - **The skill asks it for** small edits in each file's style, no comment left false, the repository's own checks, the release notes each major crosses, and a PR text that maps advisories to packages and gives each major's verdict.
@@ -151,15 +150,18 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
    **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware, majors and fixes taken early are never reduced.
 
-7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on.
+7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run.
 
    | Branch | For |
    | --- | --- |
    | `secure-it/<date>-security` | The routine |
+   | `secure-it/<date>-security-young-<ecosystem>-<package>` | The routine's fixes to a young version, one branch per group that moves together. A major keeps its own branch |
    | `secure-it/<date>-<package>-major` | Each major |
    | `secure-it/<date>-malware` | Malware |
    | `secure-it/<date>-take-early-<label event>` | A decision taken early |
    | `secure-it/<date>-floor-removal` | [Floor removals](#removing-redundant-security-floors) |
+
+   If the repository already has a branch with that name, a suffix such as `-2` goes at the end; a decision taken early ends its attempt instead.
 
    The tool adds the table of moves and a hidden plan to the agent's text, and keeps local paths out of it.
 
@@ -172,11 +174,11 @@ After the fixes, unless malware remains, a run checks which **security** floors 
 A floor goes only with proof: without it, every advisory it recorded stays absent from every resolved copy of the package. Each one is tried alone, then all of them together. If the joint result fails, it drops one floor from the set and tries again. An incomplete inventory, or missing advisory data for those packages, proves nothing. Kept floors and their reasons appear in the report and the PR.
 
 - **npm.** In a scratch copy without the overrides, `npm install --package-lock-only --ignore-scripts` runs twice: on base's lockfile, which gives the files to publish, and without one, only to judge. The second matters because a lockfile can keep a fixed copy that npm wouldn't pick by itself. The floor also stays if that resolution brings a version base doesn't have with an unexcepted finding. No agent is involved.
-- **Gradle.** An init script removes only the selected declarations, and the sandboxed inventory resolves again without dependency locks. A floor stays, with a reason, if its declaration was already used in resolution, if it's `strictly(...)`, or if any configuration fails to resolve. The agent then removes just those declarations from the build files.
+- **Gradle.** An init script removes only the selected declarations, and the sandboxed inventory resolves again without dependency locks. A floor stays, with a reason, if its configuration was already resolved before the floor could be removed, if it's `strictly(...)`, or if any configuration fails to resolve. The agent then removes just those declarations from the build files.
 
 **Verification** requires exactly the planned records and declarations to be gone, every other floor and direct version as in base, and `compare` to pass without the removed floors' advisories. It doesn't check a transitive copy that npm simply drops.
 
-**Review** proves it again when the base moves. It closes the PR when base has no security floors left. If some remain but none can be removed, it reports an error and keeps the PR. Failed CI is reported, not adapted: there's no other legitimate edit. The PR stays open.
+**Review** proves it again when the base moves. It closes the PR when there's nothing left to remove. If none can be removed because something blocks it, it reports an error and keeps the PR. Failed CI is reported, not adapted: there's no other legitimate edit. The PR stays open.
 
 ## What a review does
 
@@ -194,7 +196,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 
 **When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing.
 
-**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. If the PR's tree has an expired exception, the gate judges it again first, since its checks may have run while the exception was valid. A PR the gate now rejects stays a draft (`gate-rejects`, with the gate's reasons). If the reason is the exception, renewing or removing it on base makes review plan again. One already marked ready stays ready: rerun its checks before merging it after the exception's date.
+**Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. Review goes by what those checks reported, even if an exception they relied on has expired since: when a PR relies on one, run the whole workflow again before merging it after that date.
 
 **A PR taken early** stays a draft while any granted version is young, even if the gate's cooldown holds nothing. Green CI, or only the `cooldown` job red, reads as `held`. Once every version is old enough, review closes it and returns the label (`graduated`), and the next run plans again. If a person marks it ready, it's theirs, and review leaves it alone.
 
@@ -207,7 +209,7 @@ When a PR brings young versions, its description opens with a warning that the c
 - each version, when it was published, until when it's held, and why it came early;
 - for npm, its provenance, publisher changes and new install scripts, for information;
 - that passing every check doesn't rule out malware;
-- how a person can take it earlier: every other check green, the reason written on the PR, then an admin merge;
+- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can;
 - granted versions the gate doesn't hold, because it sees them elsewhere in base. If only those are young, the `cooldown` check can be green, and merging early is still a person's call.
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.
@@ -216,7 +218,7 @@ When a PR brings young versions, its description opens with a warning that the c
 
 ## Isolation
 
-Tokens, sandboxes, trust boundaries and npm's release-age exclusions are in the [security model](../docs/security-model.md#secure-it-and-bump-it). The exclusions apply to first edits, rebases and CI adaptations, and need npm 11.17.0 or later ([prerequisites](../docs/adopting-tools.md#prerequisites)).
+Tokens, sandboxes, trust boundaries and npm's release-age exclusions are in the [security model](../docs/security-model.md#secure-it-and-bump-it). The exclusions apply to first edits, rebases, CI adaptations and the proof for removing a floor, and need npm 11.17.0 or later ([prerequisites](../docs/adopting-tools.md#prerequisites)).
 
 ## Setup
 

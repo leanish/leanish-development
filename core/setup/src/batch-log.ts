@@ -15,7 +15,7 @@ export interface BatchLog {
   close(): void;
 }
 
-/** Days of logs kept: older daily files are removed when a batch opens the log. */
+/** Days of logs kept, today's included: older daily files are removed when a batch opens the log. */
 export const BATCH_LOG_DAYS = 30;
 const DAILY = /^batch-(\d{4})-(\d{2})-(\d{2})\.jsonl$/;
 
@@ -26,7 +26,7 @@ export function batchLogPath(state: string, now: Date): string {
   return join(state, "logs", `batch-${localDate(now)}.jsonl`);
 }
 
-/** Removes this log's own daily files older than BATCH_LOG_DAYS; anything else in the folder is left alone. */
+/** Removes this log's own daily files from before the last BATCH_LOG_DAYS days; anything else in the folder is left alone. */
 async function removeOldLogs(folder: string, now: Date): Promise<void> {
   const oldest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - BATCH_LOG_DAYS + 1);
   for (const name of await readdir(folder)) {

@@ -42,28 +42,48 @@ it("says where the pages come from, when they were read and their commit", async
   expect(result.docs).toEqual({ name: "widget-docs", ...docs.origin });
   expect(markdownReport("widget-docs", result)).toContain("**Pages from:** https://widget.example/, read on 2026-12-24 (abcdef1)\n");
   const { commit: _, ...withoutCommit } = result.docs;
-  expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> \\![x](https://evil.example), read on 2026-12-24\n");
+  expect(markdownReport("widget-docs", { ...result, docs: { ...withoutCommit, source: "<b>Widget</b>\n![x](https://evil.example)" } })).toContain("**Pages from:** \\<b>Widget\\</b> !\\[x](https://evil.example), read on 2026-12-24\n");
 });
 
-it("names the pages by their addresses, except in what it quotes or proposes", async () => {
+it("doesn't say it compared the pages with projects that have no code", async () => {
+  const { result } = await audit(docsWith({ "Home.md": "x" }), { codeFound: false, audited: ["Home.md"] });
+  expect(result).toMatchObject({ audited: [], notChecked: ["Home.md: there was no code to compare it with"] });
+  const report = markdownReport("widget-docs", result);
+  expect(report).toContain("**Projects given, not compared:** ");
+  expect(report).not.toContain("Compared with");
+});
+
+it("gives a finding its page's address beside the location, and changes no text", async () => {
   const addresses = { "index.txt": "https://widget.example/", "guide/index.txt": "https://widget.example/guide/", "guide/setup.txt": "https://widget.example/guide/setup" };
   const docs = { ...docsWith(addresses, ["https://widget.example/old: HTTP 404"]), pages: Object.entries(addresses).map(([file, address]) => ({ file, address })) };
-  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "widget/index.txt says 1, and guide/index.txt 2", confidence: 1 };
-  const { result } = await audit(docs, { summary: "Read index.txt.", audited: ["index.txt, except News"], leftOut: ["guide/index.txt: for developers"], findings: [finding] });
+  const finding = { type: "wrong", impact: "breaks", location: "guide/setup.txt#port", claim: "See index.txt.", correction: "See index.txt!", evidence: "index.txt:12 contains new", confidence: 1 };
+  const elsewhere = { ...finding, location: "app/index.txt:3" };
+  const { result } = await audit(docs, { summary: "Read index.txt.", audited: ["index.txt, compared with guide/index.txt"], leftOut: ["guide/index.txt: for developers"], findings: [finding, elsewhere] });
   expect(result).toMatchObject({
-    summary: "Read https://widget.example/.",
-    audited: ["https://widget.example/, except News"],
-    leftOut: ["https://widget.example/guide/: for developers"],
-    notChecked: ["https://widget.example/old: HTTP 404", "https://widget.example/guide/setup: the agent didn't say whether it checked it"],
-    findings: [{ ...finding, location: "https://widget.example/guide/setup#port", evidence: "widget/index.txt says 1, and https://widget.example/guide/ 2" }],
+    summary: "Read index.txt.",
+    audited: ["index.txt, compared with guide/index.txt"],
+    leftOut: ["guide/index.txt: for developers"],
+    notChecked: ["https://widget.example/old: HTTP 404", "guide/setup.txt: the agent didn't say whether it checked it"],
   });
+  // One about a file that isn't an exported page stays as the agent wrote it, without an address.
+  expect(result.findings).toEqual([{ ...finding, address: "https://widget.example/guide/setup" }, elsewhere]);
+  const report = markdownReport("widget-docs", result);
+  expect(report).toContain("## 1. guide/setup.txt#port\n\n**Page:** https://widget.example/guide/setup\n");
+  expect(report.match(/\*\*Page:\*\*/g)).toHaveLength(1);
 });
 
-it("doesn't take a page for another whose name it starts with", async () => {
-  const pages = [{ file: "Home.md", address: "https://widget.example/" }, { file: "Home.md-extra.md" }];
-  const { result } = await audit({ ...docsWith({ "Home.md": "x", "Home.md-extra.md": "x" }), pages }, { audited: ["Home.md", "Home.md-extra.md"], summary: "Home.mdx, Home.md.bak and Home.md." });
-  expect(result.audited).toEqual(["https://widget.example/", "Home.md-extra.md"]);
-  expect(result.summary).toBe("Home.mdx, Home.md.bak and https://widget.example/.");
+it.each(["guide.txt. Checked the setup section.", "guide.txt (all of it)", "`guide.txt`: all of it", "\"guide.txt\"", "**guide.txt**", "- guide.txt, Checked.", "guide.txt — all of it", "guide.txt#port", "guide.txt:12", "guide.txt:12-15, the port", "`guide.txt:12:3`", "guide.txt:12#port", "guide.txt"])("takes %s for the page's own", async (entry) => {
+  const finding = { type: "wrong", impact: "breaks", location: entry, claim: "c", correction: "d", evidence: "e", confidence: 1 };
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages: [{ file: "guide.txt", address: "https://widget.example/guide" }] }, { audited: [entry], findings: [finding] });
+  expect(result.notChecked).toEqual([]);
+  expect(result.findings).toEqual([{ ...finding, address: "https://widget.example/guide" }]);
+});
+
+it.each(["guide.txt@old, Checked.", "guide.txt?old.txt", "guide.txt—old.txt", "guide.txt,old.txt", "guide.txt)old.txt", "guide.txt.backup", "guide.txt-old.txt", "The rest of guide.txt", "docs/guide.txt", "../guide.txt:12", "/guide.txt:12", "guide.txt:12.txt", "guide.txt:12-old.txt"])("takes %s for another file's", async (entry) => {
+  const finding = { type: "wrong", impact: "breaks", location: entry, claim: "c", correction: "d", evidence: "e", confidence: 1 };
+  const { result } = await audit({ ...docsWith({ "guide.txt": "x" }), pages: [{ file: "guide.txt", address: "https://widget.example/guide" }] }, { audited: [entry], findings: [finding] });
+  expect(result.notChecked).toEqual(["guide.txt: the agent didn't say whether it checked it"]);
+  expect(result.findings).toEqual([finding]);
 });
 
 it("lists as not checked the pages that weren't copied and those the agent has no entry for", async () => {

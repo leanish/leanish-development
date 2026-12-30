@@ -15,7 +15,7 @@ describe("parseRecord", () => {
 
   it("leaves nothing in an address that Markdown could take as a link", () => {
     const { pages } = parse({ pages: [{ file: "a.md", address: "https://widget.example/a)[b](https://evil.example/<c>?d=[e]" }] });
-    expect(pages[0]!.address).toBe("https://widget.example/a%29%5Bb%5D%28https://evil.example/%3Cc%3E?d=%5Be%5D");
+    expect(pages[0]!.address).toBe("https://widget.example/a)%5Bb%5D(https://evil.example/%3Cc%3E?d=%5Be%5D");
   });
 
   it("keeps an address that has brackets of its own", () => {
@@ -28,6 +28,8 @@ describe("parseRecord", () => {
     [{ readAt: undefined }, "readAt must be a non-empty string"],
     [{ readAt: "yesterday" }, "readAt must be a date"],
     [{ readAt: "2026-13-45" }, "readAt must be a date"],
+    [{ readAt: "2026-02-31" }, "readAt must be a date"],
+    [{ readAt: "2026-02-31T10:00:00Z" }, "readAt must be a date"],
     [{ commit: "main" }, "commit must be a commit's hash"],
     [{ pages: [] }, "pages must be a list with at least one entry"],
     [{ pages: ["index.md"] }, "pages[0] must have file, address"],

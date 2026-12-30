@@ -65,9 +65,11 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
         if (addresses.has(link.href)) continue;
         let ready: { page: Page & { address: string }; content: Buffer };
         try {
-          const { url, html } = await fetchPage(link, { inScope, agent, request, deadline, outOfTime });
+          const { url: reached, html } = await fetchPage(link, { inScope, agent, request, deadline, outOfTime });
+          // Its query can tell it from the other pages at that address, and may not be for the report: it goes by the link that leads to it.
+          const url = reached.search === "" ? reached : link;
           if (addresses.has(url.href)) continue;
-          const { text, links } = readHtml(html, url);
+          const { text, links } = readHtml(html, reached);
           for (const next of links) follow(next);
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
           ready = { page: { file: fileOf(url.pathname.slice(scope.length)), address: url.href }, content: Buffer.from(text) };
@@ -122,14 +124,16 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
     try {
       const { statusCode = 0, headers } = response;
       if (statusCode >= 300 && statusCode < 400 && headers.location !== undefined) {
-        const target = address(headers.location, current);
+        const target = destination(headers.location, current);
         if (target === undefined) throw new Error("it redirects to an address that can't be read");
-        if (!options.inScope(target)) throw new Error(`it redirects to ${target.href}, outside the site's url`);
+        if (!options.inScope(target)) throw new Error(`it redirects to ${withoutQuery(target).href}, outside the site's url`);
         if (AMBIGUOUS_PATH.test(target.pathname)) throw new Error(AMBIGUOUS);
         current = target;
         continue;
       }
       if (statusCode !== 200) throw new Error(`HTTP ${statusCode}`);
+      const encoding = headers["content-encoding"] ?? "identity";
+      if (encoding.toLowerCase() !== "identity") throw new Error(`it comes compressed (${encoding}), though it was asked not to`);
       const { essence, params } = new MIMEType(headers["content-type"] ?? "application/octet-stream");
       if (!["text/html", "application/xhtml+xml"].includes(essence)) throw new Error(`not an HTML page (${essence})`);
       return { url: current, html: new TextDecoder(params.get("charset") ?? "utf-8", { fatal: true }).decode(await body(response)) };
@@ -142,7 +146,7 @@ async function fetchPage(url: URL, options: FetchOptions): Promise<{ url: URL; h
 
 function get(url: URL, { agent, request, deadline }: FetchOptions): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html" } }, resolve)
+    request(url, { agent, lookup: lookupPublic, signal: AbortSignal.any([deadline, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]), headers: { "user-agent": "document-it", accept: "text/html", "accept-encoding": "identity" } }, resolve)
       // Without this, an answer that changes the protocol would never settle the promise.
       .on("upgrade", ({ statusCode }, socket) => {
         socket.destroy();
@@ -196,13 +200,24 @@ export function lookupPublic(hostname: string, options: LookupOptions, callback:
   });
 }
 
-/** Where `href` leads from `from`, without what doesn't change the page, nor credentials: a request would send them. */
+/** Where `href` leads from `from`, without what rarely changes the page. */
 function address(href: string, from: URL): URL | undefined {
+  const url = destination(href, from);
+  return url === undefined ? undefined : withoutQuery(url);
+}
+
+/** Where `href` leads from `from`, without credentials: a request would send them. A redirect can need its query. */
+function destination(href: string, from: URL): URL | undefined {
   if (!URL.canParse(href, from.href)) return undefined;
   const url = withoutCredentials(new URL(href, from.href));
   url.hash = "";
-  url.search = "";
   return url;
+}
+
+function withoutQuery(url: URL): URL {
+  const clean = new URL(url);
+  clean.search = "";
+  return clean;
 }
 
 function withoutCredentials(url: URL): URL {
@@ -215,12 +230,15 @@ function withoutCredentials(url: URL): URL {
 /** Where highlighters put them: Pygments, Rouge, Chroma and highlight.js. */
 const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, td.gutter, td.rouge-gutter, .hljs-ln-numbers";
 
+const SHOWN = ":not([hidden]):not([hidden] *)";
+
 export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL> } {
   const document = createDocument(html);
   const base = address(document.querySelector("base[href]")?.getAttribute("href") ?? "", url) ?? url;
   if (base.href.length > MAX_ADDRESS_LENGTH) throw new Error("its base address is too long");
   const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
-  const content = document.querySelector("main") ?? document.querySelector("[role=main]") ?? document.body;
+  // A page can have several, such as one for each version, and hide all but one.
+  const content = document.querySelector<HTMLElement>(`main${SHOWN}`) ?? document.querySelector<HTMLElement>(`[role=main]${SHOWN}`) ?? document.body;
   for (const element of content.querySelectorAll("script, style, template, nav, svg, button, " + LINE_NUMBERS)) element.remove();
   removeCredentials(content, base);
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");

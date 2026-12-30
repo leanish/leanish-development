@@ -27,15 +27,16 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 - **A repository's range can be read too wide.** `< 3.0.0, >= 1.0.0 < 2.0.0` means either part, as maintainers usually intend. A reviewed record that clears the version wins.
 - **Some addresses give the wrong GitHub repository:** a host that only ends in `github.com`, or an address with a port. It only adds or misses that repository's own advisories.
-- **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, only in lower case.
-- **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and add no advisory, and a person merges the PR.
+- **An action's advisory filed under another form of its name,** such as its full address, isn't found. The gate asks for `owner/repo` and `owner/repo/path`, in lower case and with the repository's own capitals. If GitHub doesn't find the repository, or it was renamed, it asks only in lower case.
+- **Whoever controls a repository can tag an advisory as malware** and start a fix with no reviewed source, even to an older version. That version must be past the wait and can't bring malware. A person merges the PR.
+- **A malware tag from the package's repository counts as reviewed** when a reviewed source has the same advisory as a vulnerability. It fails the default branch and every PR, with no exception possible, while a version the advisory covers remains and the tag is there.
 - **There is no limit per run on the requests for advisory evidence,** so many waiting versions can use much of GitHub's quota.
 
 ### GitHub Actions
 
 - **An action behind a symbolic link isn't read.** GitHub does run it, so a PR can hide a remote `uses:` there, without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links.
 - **Moving an unpinned `uses:`** from another key into a step of the same workflow doesn't change the count, so it's a gap, not a failure.
-- **A second use of an action** that only its repository tags as malware, in the same file and version, only warns. It could run with other permissions.
+- **A new use of an action** that only its repository reports, as malware too, only warns when it's the same version in a file that already had it, or when a workflow starts to call a local action that already used it. It could run with other permissions. In a file that didn't have that version, malware fails.
 - **An action without an immutable release** can't be newly used, unless you [trust its owner](../core/gate/reference.md#configuration-githubsupply-chainjson). This repository trusts `leanish`, `actions` and `aws-actions`.
 
 ### Gradle
@@ -54,13 +55,12 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
-- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
-- **`take-early` can miss that a carrier needs a `releaseAge` exception:** when two locked versions of it move to the same young version, and only one needed a vulnerability exception for what the new bundle brings. The attempt can then end refused; the fix still goes ahead after the wait.
+- **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
 
 ### secure-it's issues
 
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
-- **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run warns with the numbers of the open ones it can read.
+- **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
 - **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it.
 - **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
@@ -96,6 +96,11 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Choosing versions
 
 - **secure-it doesn't downgrade to fix a vulnerability,** only to leave malware. If only an older version is safe, move by hand or add an exception.
+- **A publish-date lookup that fails with an error stops secure-it's whole run,** for example when a Maven repository answers HTTP 429. The run fails with the reason, before it updates issues or opens PRs, and the next one tries again. If the lookup returns no date, secure-it can leave the affected fix blocked and continue planning. If it can't find an old-enough replacement for malware, the other fixes still wait. A carrier's date blocks only that carrier or, if it's malware, the fixes that wait for it too.
+- **Leaving malware needs a version that also fixes the package's other advisories,** all the ones that some version fixes, even one still too new. If no version old enough does, secure-it finds no move (it says there's no clean version), and the other fixes of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
+- **Malware inside another npm package's tarball** needs a version of that package that is old enough and also fixes its other advisories, the bundled copies' included. If the only one old enough keeps one of them, secure-it finds no move, and the malware moves of that run wait too. The run reports it, and the gate keeps failing: move the package by hand.
+- **Leaving malware in a transitive npm copy that needs a new override** fails when the package has no other advisory, because a floor has to name one. The run reports it: add the override by hand.
+- **secure-it doesn't take a fix that brings another advisory,** even one that an exception covers. The run reports the package without a fix: move it by hand, and the exception lets the gate pass.
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.
@@ -111,11 +116,20 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A version or name that makes an invalid branch name,** with `..` or ending in `.lock`, fails that update.
 - **A PR description has a length limit,** and a held one can lose table rows or be refused earlier than GitHub would.
 - **bump-it's notes about split packages count toward that limit too.** A routine whose plan barely fit can go over it and fail visibly. The other units go on.
-- **With Claude Code, a very large input fails before it starts:** about 1 MB on macOS, and 128 KB on Linux.
+- **With Claude Code, a very large input fails before it starts:** it goes as one argument of the command, and the system limits those. On Linux, 128 KB each; on macOS, about 1 MB for all of them and the environment, so a bit less is left for it. No test covers this.
 
 ### Publishing @leanish/agent-runtime
 
 The workflow waits up to 20 minutes for the release commit's CI. If CI takes longer or hasn't started, nothing is published: rerun the failed jobs when it's green.
+
+### Reports shown on GitHub
+
+- **GitHub draws text between dollar signs as math,** even escaped, so a finding with two of them can look different in the gate's summary, or in document-it's report if you post it there. The text itself is right.
+
+### The agent's sandbox
+
+- **A name in the home that starts with `.codex` or `.claude` and has a glob character,** such as `.claude[old]`, stops the run with an error, because the agent's CLI would read it as a pattern. Rename it.
+- **The state and cache directories can't be inside something with such a name,** as in `~/.codex-cache/leanish`: the run stops with an error.
 
 ## Checks that fail rather than leave a gap
 
@@ -127,7 +141,7 @@ For versions that a PR adds or changes:
 
 ## Automated test coverage
 
-[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts) the publisher's choice of checks, with mocked commands. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: the real runs of each release candidate cover that.
+[gate-workflow.test.ts](../core/gate/test/gate-workflow.test.ts) runs the workflow's event checks and failure guards, and [publish-workflow.test.ts](../core/gate/test/publish-workflow.test.ts), with mocked commands, the publisher's choice of checks. Neither emulates how Actions schedules jobs, nor runs both Gradle inventories on a runner: real runs of a release candidate cover that when the gate changes.
 
 ## Gradle wrapper updates
 

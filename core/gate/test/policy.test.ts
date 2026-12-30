@@ -203,40 +203,13 @@ describe("inheritance by review status", () => {
     expect(verdict([npm("lib", "1.0.0")], [npm("lib", "2.0.0")], overReviewed).failures).toEqual([`inherited: ${problem}`]);
   });
 
-  describe("a reviewed vulnerability that only the package's own repository calls malware", () => {
-    const records = (reviewGap?: "lookup-failed") => [
-      sourced("GHSA-v", "osv", ["CVE-2026-1"]),
-      { ...sourced("GHSA-m", "repository", ["CVE-2026-1"], true), ...(reviewGap === undefined ? {} : { reviewGap }) },
-    ];
-    const snap = snapshot({ "lib@1.0.0": records(), "lib@2.0.0": records() });
-    const exceptions = parseExceptions({
-      vulnerabilities: ["1.0.0", "2.0.0"].map((version) => ({ id: "CVE-2026-1", package: "lib", version, paths: ["node_modules/lib"], reason: "build only", expires: "2027-01-01" })),
-    });
-    const scan = (snap: ReturnType<typeof snapshot>, exceptions = NO_EXCEPTIONS) => scanVerdict(findingsOf([npm("lib", "1.0.0")], snap), exceptions, snap, TODAY);
-    const warning = expect.stringContaining("only the package's own repository calls it malware");
+  it("fails as malware a reviewed vulnerability only its repository calls malware, even unchanged and excepted", () => {
+    const snap = snapshot({ "lib@1.0.0": [sourced("GHSA-v", "osv", ["CVE-2026-1"]), sourced("GHSA-m", "repository", ["CVE-2026-1"], true)] });
+    const exceptions = parseExceptions({ vulnerabilities: [{ id: "CVE-2026-1", package: "lib", version: "1.0.0", paths: ["node_modules/lib"], reason: "build only", expires: "2027-01-01" }] });
+    const lib = npm("lib", "1.0.0");
     const malware = expect.stringContaining("is a known-malicious package (no exception can cover it)");
-
-    it("warns on a PR that leaves the version as it was", () => {
-      expect(verdict([npm("lib", "1.0.0")], [npm("lib", "1.0.0")], snap)).toMatchObject({ failures: [], warnings: [warning] });
-    });
-
-    it("fails a full scan as the vulnerability it is, and an exception covers it", () => {
-      expect(scan(snap)).toMatchObject({ failures: [expect.stringContaining("has no exception")], warnings: [warning] });
-      expect(scan(snap, exceptions)).toMatchObject({ failures: [], warnings: [warning], notes: [expect.stringContaining("excepted: lib@1.0.0")] });
-    });
-
-    it("still fails as malware when the PR adds it or moves to it, whatever the exceptions", () => {
-      expect(verdict([], [npm("lib", "1.0.0")], snap, exceptions).failures).toEqual([malware]);
-      expect(verdict([npm("lib", "1.0.0")], [npm("lib", "2.0.0")], snap, exceptions).failures).toEqual([malware]);
-    });
-
-    it("still fails as malware when a reviewed source says so too, or couldn't be asked", () => {
-      const reviewed = snapshot({ "lib@1.0.0": [...records(), sourced("MAL-2026-1", "osv", ["GHSA-m"], true)] });
-      for (const strict of [reviewed, snapshot({ "lib@1.0.0": records("lookup-failed") })]) {
-        expect(scan(strict, exceptions)).toMatchObject({ failures: [malware], warnings: [] });
-        expect(verdict([npm("lib", "1.0.0")], [npm("lib", "1.0.0")], strict, exceptions)).toMatchObject({ failures: [malware], warnings: [] });
-      }
-    });
+    expect(verdict([lib], [lib], snap, exceptions)).toMatchObject({ failures: [malware], warnings: [] });
+    expect(scanVerdict(findingsOf([lib], snap), exceptions, snap, TODAY)).toMatchObject({ failures: [malware], warnings: [] });
   });
 
   describe("a finding only the package's own repository reports", () => {

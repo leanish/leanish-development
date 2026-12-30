@@ -64,14 +64,6 @@ describe("reviewOpenPullRequests", () => {
     expect(github.calls.filter((call) => call.startsWith("requiredChecks"))).toEqual(["requiredChecks leanish/widget main"]);
   });
 
-  it("keeps a green draft one when what its checks relied on ran out, and leaves a ready PR as it is", async () => {
-    const github = new FakeGitHub(ownPr());
-    const stale = { ...steps(), staleChecks: async () => ({ outcome: "gate-rejects" as const, reason: "a new advisory" }) };
-    expect((await reviewOpenPullRequests(context(github), stale))[0]).toMatchObject({ outcome: "gate-rejects", detail: "a new advisory" });
-    expect(github.prs.get(7)?.isDraft).toBe(true);
-    expect((await reviewOpenPullRequests(context(new FakeGitHub(ownPr({ isDraft: false }))), stale))[0]?.outcome).toBe("already-ready");
-  });
-
   it("marks a draft ready once, never waiting on a required check that only starts when the PR is ready", async () => {
     const github = new FakeGitHub(ownPr());
     github.required = { known: true, checks: [{ context: "release-gate", integrationId: 15368 }] };

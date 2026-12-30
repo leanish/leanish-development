@@ -33,7 +33,7 @@ function lockfile(path: string, entries: Record<string, object>): NpmLockfile {
 }
 
 function finding(name: string, version: string, advisory: string, locations: string[], extra: Partial<Finding> = {}): Finding {
-  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, repositoryOnly: false, repositoryMalware: false, summary: undefined, severity: "HIGH", locations, ...extra };
+  return { ecosystem: "npm", name, version, advisory, ids: [advisory], malicious: false, reviewed: true, repositoryOnly: false, summary: undefined, severity: "HIGH", locations, ...extra };
 }
 
 describe("splitting bundled findings off to their carriers", () => {
@@ -84,7 +84,7 @@ describe("deciding a carrier move", () => {
   /** `repoOnly` adds, per `name@version`, advisories only the project's repository publishes. */
   const context = (repoOnly: Record<string, string[]> = {}) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarball("carrier", version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW, excuses: () => false, excusesAge: () => false,
+    registry, catalog: new NpmCatalog(registry), config: parseConfig({}), now: NOW,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), [
       ...(pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : []).map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined })),
       ...(repoOnly[`${pkg.name}@${pkg.version}`] ?? []).map((id): Advisory => ({ id, ids: [id], source: "repository", malicious: false, summary: undefined, severity: undefined })),
@@ -140,7 +140,7 @@ describe("deciding a trusted carrier's move", () => {
   }));
   const context = (config: Config) => ({
     reader: new BundleReader(serving(Object.fromEntries(Object.entries(archives).map(([version, { bytes }]) => [tarballUrl(TRUSTED, version), bytes])))),
-    registry, catalog: new NpmCatalog(registry), config, now: NOW, excuses: () => false, excusesAge: () => false,
+    registry, catalog: new NpmCatalog(registry), config, now: NOW,
     scan: async (packages: ReadonlyArray<PackageVersion>) => new Snapshot(new Map(packages.map((pkg) => [versionKey(pkg), (pkg.name === "brace" && pkg.version === "5.0.9" ? ["GHSA-brace"] : [])
       .map((id): Advisory => ({ id, ids: [id], source: "osv", malicious: false, summary: undefined, severity: undefined }))])), [], NOW),
   });

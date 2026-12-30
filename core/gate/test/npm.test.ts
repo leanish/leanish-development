@@ -295,8 +295,11 @@ describe("lockfile reading", () => {
   it("flags packages that don't come from an allowed registry", () => {
     const git = pkgs({}, { "node_modules/fork": { version: "1.0.0", resolved: "git+ssh://git@github.com/x/fork.git#abc" } });
     expect(sourceProblems(git)).toEqual([
-      "fork@1.0.0 (node_modules/fork) doesn't come from an allowed registry as its own tarball: git+ssh://git@github.com/x/fork.git#abc",
+      "fork@1.0.0 (node_modules/fork) doesn't come from an allowed registry as its own tarball",
     ]);
+    // The report is easier to reach than the lockfile, whose URL can have a password or a signature.
+    const secret = pkgs({}, { "node_modules/own": { version: "1.0.0", resolved: "https://me:hunter2@npm.acme.dev/own.tgz?signature=hunter2" } });
+    expect(sourceProblems(secret)).toEqual(["own@1.0.0 (node_modules/own) doesn't come from an allowed registry as its own tarball"]);
     const internal = pkgs({}, { "node_modules/own": { version: "1.0.0", resolved: "https://npm.acme.dev/own/-/own-1.0.0.tgz" } });
     expect(sourceProblems(internal)).toHaveLength(1);
     expect(sourceProblems(internal, ["https://registry.npmjs.org", "https://npm.acme.dev"])).toEqual([]);
@@ -458,7 +461,7 @@ describe("release age", () => {
   it("fails sources it can't check and fails closed on a missing or malformed publish time", async () => {
     const git = pkgs({}, { "node_modules/fork": { version: "1.0.0", resolved: "git+ssh://git@github.com/x/fork.git#abc" } });
     expect(await changes([], git, fake({}))).toEqual([
-      "fork@1.0.0 (node_modules/fork) doesn't come from an allowed registry as its own tarball: git+ssh://git@github.com/x/fork.git#abc",
+      "fork@1.0.0 (node_modules/fork) doesn't come from an allowed registry as its own tarball",
     ]);
     await expect(changes([], pkgs({ gone: "1.0.0" }), fake({}))).rejects.toThrow(/HTTP 404/);
     for (const time of ["not a date", "2026", null, 0, false, 1_700_000_000_000]) {

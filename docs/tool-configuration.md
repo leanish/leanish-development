@@ -24,7 +24,7 @@ Setup, permissions and schedules are in the [adoption guide](adopting-tools.md).
 | `secrets.signing` | `leanish-<tool>-signing` | Keychain service with the signing key: 64 lowercase hexadecimal characters (`openssl rand -hex 32`). Read only with `records: signed`, and never given to the agent. Without it, a signed tool doesn't start |
 | `dirs.state` | `~/.local/share/leanish/<tool>` | Workspaces, git metadata, OSV-Scanner, the advisory cache and bump-it's deferred majors. Keep it outside temporary folders and the cache |
 | `dirs.cache` | `~/.cache/leanish/<tool>` | Gradle's and npm's cache, which the sandbox can write. Keep it apart from the state, and one per tool |
-| `readDeny` | `[]` | More absolute paths that sandboxed commands can't read, besides the usual sensitive ones. The model can see their names, never their contents. Anything else that is readable can reach the model's provider. With `claude-code`, a path with a glob character (`* ? [ ] { } ! \`) is refused |
+| `readDeny` | `[]` | More absolute paths that sandboxed commands can't read, besides the usual sensitive ones. The model can see their names, never their contents. Anything else that is readable can reach the model's provider. A path with a glob character is refused: `* ? [ ]` and, with `claude-code`, also `{ } ! \` |
 | `modelPrices` | OpenAI's Standard prices | Path to your own [price table](#optional-price-table) |
 | `maxNewMajorsPerRun` | `3`, bump-it only | How many new major PRs a run opens. `0` defers them all. Updates to open ones don't count, and deferred ones go first next time |
 
@@ -53,7 +53,7 @@ core/tool-runtime/run.sh secure-it review acme/widget --config ~/.config/leanish
 ```
 
 - **Each branch has its own issues.** A finding fixed on `main` stays tracked on `release/1.x`, and a dismissal or a `take-early` label counts only on its issue's branch.
-- **Each branch uses its own settings and exceptions files.** A fix that needs an exception for an advisory it brings is planned only on the branches that have the exception. On the others, the finding's issue says it's blocked.
+- **Each branch uses its own settings and exceptions files.**
 - **Never run two at once.** They share the checkout in `dirs.state`, and the lock, one per tool and repository, refuses the second. The lock goes by the repository's name as you type it, so always use the same casing.
 - **A renamed branch starts over,** and the old name's open issues [stay as they were](coverage-gaps.md#secure-its-issues).
 
@@ -96,7 +96,7 @@ The gate judges a PR by the policy that the PR itself has. The tools read it fro
 | `basis`, `source`, `asOf` | What the prices assume, the provider's page, and the date you checked it (`YYYY-MM-DD`) |
 | `longContextThresholdTokens` and `longContext` | Optional: a whole number of tokens above 0, and the four prices for requests above it. With the threshold alone, one request above it leaves the whole call without a cost estimate |
 
-Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a warning.
+Unknown fields fail. A model without an entry shows a gap instead of a cost, and prices older than 90 days add a gap beside it.
 
 **The built-in table** has OpenAI's models: GPT-6.2 Sol, checked on 2026-12-04, and GPT-6.1 Sol, GPT-6 Sol, Astra and Luna, and GPT-5.6 Sol, Terra and Luna, checked on 2026-10-08 against [OpenAI's prices](https://developers.openai.com/api/docs/pricing). It assumes the Standard tier without a regional premium, cache writes at 1.25 times the input, and long context above 272,000 input tokens per request. For Claude, Fast, Flex or any other price, use your own table.
 

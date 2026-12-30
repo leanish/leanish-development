@@ -51,7 +51,7 @@ A config with the old `ownPackages` field fails as an unknown field since 0.12.0
 
 The package lets other repositories run a coding agent the same way. Publishing a stable GitHub release starts [publish-agent-runtime.yml](../.github/workflows/publish-agent-runtime.yml), which stages it on npm with trusted publishing: no npm token is stored, and npm adds the provenance. **Nothing is public until the owner approves it on npm.**
 
-1. **`prepare` checks and packs.** It accepts only a stable release whose commit is on main with `check` and `gate / supply-chain` green, and waits up to 20 minutes for CI that is still running. It packs the package, installs it in an empty project, imports every export, and records its sha512. It can't publish. A tarball over 256 KiB encoded fails here, and is published by hand.
+1. **`prepare` checks and packs.** It accepts only a stable release whose commit is on main with `check` and `gate / supply-chain` green, and waits up to 20 minutes for CI that is still running. It packs the package, installs it in an empty project, imports every export, and records its sha512. It needs npm 11.15.0 or later, and can't publish. A tarball over 256 KiB encoded fails here, and is published by hand.
 2. **`publish` stages exactly that tarball,** in the `npm` environment, after comparing its checksum.
 3. **The owner approves it,** on npmjs.com or with `npm stage list @leanish/agent-runtime` and `npm stage approve <stage-id>`, with the second factor. To check the tarball first, `npm stage download <stage-id>` and compare its sha512 with the run's summary. The rest of the release doesn't wait for this.
 

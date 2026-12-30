@@ -222,5 +222,5 @@ jobs:
         env:
           UNTIL: ${{ steps.evaluate.outputs.until }}
         run: |
-          echo "::error title=supply-chain cooldown::this PR adds or changes versions younger than the release-age wait; held until $UNTIL (see the step above). Taking it earlier is a person's decision: every other check green, the reason written on the PR, then an admin merge."
+          echo "::error title=supply-chain cooldown::this PR adds or changes versions younger than the release-age wait; held until $UNTIL (see the step above). Taking it earlier is a person's decision: every other check green, the reason written on the PR, then the merge. Where this check is required, only someone allowed to bypass it can."
           exit 1

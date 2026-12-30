@@ -9,12 +9,7 @@ The gate reads what your repository installs: npm lockfiles, every external modu
 | Pull request (`compare`) | Does this change make things worse? | A vulnerability the change adds, known malware even if inherited, or a version it adds or changes that is too new with no reason the gate accepts, or whose origin or publisher doesn't check out |
 | Default branch, on each push and every day (`scan`) | Is anything here known to be bad? | Every known vulnerability without a valid exception, and all known malware |
 
-Two cases are softer, both only for code that didn't change:
-
-- **Only the package's own repository reports a problem,** malware included: it's a warning, because no reviewed source confirms it yet.
-- **Reviewed sources report a vulnerability that only that repository calls malware:** it counts as that vulnerability, so an exception can cover it.
-
-[How each source counts](reference.md#how-each-source-counts).
+One case is softer, only for a version that was already there, in the same place: when only the package's own repository reports a problem, malware included, it's a warning, because no reviewed source confirms it yet ([how each source counts](reference.md#how-each-source-counts)).
 
 Both also check the repository's own rules, such as the minimum versions it forces, and fail on an incomplete inventory.
 

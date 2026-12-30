@@ -4,7 +4,7 @@ Every rule bump-it follows. New here? Start with the [README](README.md).
 
 bump-it moves each dependency to the highest version that is at least seven days old (or the repository's `releaseAgeDays`) and adds no known advisory or malware. Packages in `trustedPackages` skip the wait; what they depend on doesn't.
 
-**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work in a `run`, it's asked once more, from the base, with the reasons; a second refusal fails that PR. In a `review`, the first refusal already does, and nothing is pushed.
+**Code picks every version, writes the npm files, the Gradle wrapper and the action pins, and checks every edit** before opening a draft PR. The coding agent (Codex or Claude Code) edits Gradle declarations, and adapts code to major versions. If verification refuses its work in a `run`, it's asked once more, from the base, with the reasons; a second refusal fails that PR. A pass that only code did isn't retried. In a `review`, the first refusal already fails it, and nothing is pushed.
 
 ```bash
 core/tool-runtime/run.sh bump-it run leanish/widget      # weekly
@@ -20,9 +20,11 @@ It inventories the base branch, with Gradle builds in the sandbox; an incomplete
 | **Routine**, one | Every minor and patch of a direct dependency, the refresh of npm transitives, and the Gradle wrapper within its major |
 | **Major**, one per package | That package's move, everywhere it's declared, and the companions its peers need |
 
-Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them. Docker images don't.
+Its branch is `bump-it/<date>-<topic>`, with the date in UTC, and with a suffix such as `-2` if the repository already has one with that name.
 
-One PR's failure doesn't stop the others. While malware remains, bump-it publishes nothing, unless only the package's own repository reports it and the PR leaves it as it was. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
+Action pins count as direct dependencies, and so do the CLIs of a Dockerfile when a configured npm manifest and lockfile list them: bump-it doesn't read the Dockerfile. Docker images don't.
+
+One PR's failure doesn't stop the others. After the agent's CLI exits with an error, bump-it won't start it again in that command. Work that needs no agent can still go ahead. While malware remains, bump-it publishes nothing, unless only the package's own repository reports it, every reviewed source answered and the PR leaves it at the same version in the same place. `maxNewMajorsPerRun` (3 by default) caps new major PRs, never updates; the packages it defers go first next time. The report lists everything that failed, was deferred or couldn't be resolved.
 
 ### What it won't move
 
@@ -32,7 +34,7 @@ One PR's failure doesn't stop the others. While malware remains, bump-it publish
 | Gradle transitives | They follow the dependency that brings them |
 | Gradle coordinates pinned with `strictly(...)` where they're declared | The pin is the owner's. The notes list each one |
 | Deprecated npm releases, as a target | One already in the base stays while nothing better exists. A major that would bring in a new deprecated copy fails |
-| `@types/node` above the oldest Node the repository supports | Types for a newer Node would hide errors. The minimum comes from `engines.node`, `.nvmrc`, `.node-version`, `volta.node` and the versions in `actions/setup-node`; with none readable, it stays within its major. One already above is left for a person |
+| `@types/node` above the oldest Node the repository supports | Types for a newer Node would hide errors. The minimum comes from `engines.node`, `.nvmrc`, `.node-version`, `volta.node` and the `node-version` given to `actions/setup-node` or to a reusable workflow, written there or as `${{ matrix.<key> }}`; with none readable, it stays within its major. One already above is left for a person |
 | Copies that can't be judged, such as those under complex scoped overrides | They stay at the base version, with a note |
 
 ### npm
@@ -66,7 +68,7 @@ The tool updates the root wrapper itself; the agent never touches it. Within its
 
 It never changes npm dependency fields or lockfiles, and leaves the transitive changes the tool made. Only a major may change code, or a manifest's scripts and config. [Its skill](skills/bump-it/SKILL.md) asks for small edits in each file's style, no comment left false, the repository's own checks, the release notes each major crosses, and a PR text with `from → to`, each major's verdict and the checks run.
 
-**A routine without Gradle declarations needs no agent,** and neither does a major that only moves the pin of the gate's own workflow. If a pin can't be rewritten in place, such as one behind a YAML anchor, the agent gets it.
+**A routine without Gradle declarations needs no agent,** and neither does a major that only moves the pin of the gate's own workflow. If a pin can't be rewritten in place, such as one written as a YAML alias, the agent gets it.
 
 ### Verification
 
@@ -77,7 +79,7 @@ Before publishing, bump-it removes [the exceptions the PR leaves unused](../core
 - Gradle declares exactly what was planned, and the rest, strict pins included, matches [the reference](../docs/security-model.md#secure-it-and-bump-it). A configuration the gate ignores may fail to resolve, but only the way the reference does;
 - floors are unchanged, checked as in [secure-it](../secure-it/reference.md#what-a-run-does) (step 6), except the value of a raised override;
 - action pins are correct, and the wrapper is byte for byte the generated one;
-- `compare` passes, and its cooldown holds nothing. It runs last, so a report of local problems means it hasn't run.
+- `compare` passes, and its cooldown holds nothing. It runs after the checks above, and only when they pass.
 
 ### Its open PRs
 
@@ -114,7 +116,7 @@ Review reads each PR's own CI. The daily scan of the default branch is still the
 
 ## Setup and isolation
 
-The config is `~/.config/leanish/bump-it/agent.yaml`, which must name each repository; the default Keychain services are `leanish-bump-it-write` and `leanish-bump-it-read`. [Adopting the tools](../docs/adopting-tools.md) goes from the prerequisites to the schedules, and the [config reference](../docs/tool-configuration.md) covers every field. Nothing merges itself.
+The config is `~/.config/leanish/bump-it/agent.yaml`, which must name each repository; the default Keychain services are `leanish-bump-it-write` and `leanish-bump-it-read`. An installation made with setup has the owner in both: `~/.config/leanish/installations/<owner>/bump-it/agent.yaml` and `leanish-bump-it-<owner>-write`, for example. [Adopting the tools](../docs/adopting-tools.md) goes from the prerequisites to the schedules, and the [config reference](../docs/tool-configuration.md) covers every field. Nothing merges itself.
 
 **npm 11.17.0 or later is required** whenever the run needs an age exclusion ([prerequisites](../docs/adopting-tools.md#prerequisites)). With an older one, that PR fails before any npm file is edited.
 

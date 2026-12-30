@@ -153,6 +153,17 @@ describe("writeExport", () => {
     expect(readdirSync(parent)).toEqual(["widget"]);
   });
 
+  it("skips a page in the place of its own record", async () => {
+    const directory = join(tempDir(), "widget");
+    const record = await writeExport(SOURCE, directory, async (_source, pages) => {
+      for (const file of ["Document-it.json/Guide.md", "Home.md"]) await pages.add({ file }, 1, () => Buffer.from("x"));
+      return {};
+    });
+    expect(record.pages).toEqual([{ file: "Home.md" }]);
+    expect(record.skipped).toEqual([{ page: "Document-it.json/Guide.md", reason: "in the place of the export's own document-it.json" }]);
+    expect(filesIn(directory)).toEqual(["Home.md", "document-it.json"]);
+  });
+
   it("accounts for the pages over the limit", async () => {
     const record = await writeExport(SOURCE, join(tempDir(), "widget"), async (_source, pages) => {
       for (let i = 1000; i < 1502; i++) await pages.add({ file: `${i}.md` }, 1, () => Buffer.from("x"));
@@ -165,10 +176,14 @@ describe("writeExport", () => {
 
 describe("exportCommand", () => {
   async function run(...argv: string[]) {
+    return runWith(gatherOf("x"), ...argv);
+  }
+
+  async function runWith(gather: Gather, ...argv: string[]) {
     const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     const err = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
-      return { exitCode: await exportCommand("export <address> <directory>", gatherOf("x"), argv), stdout: out.mock.calls.join(""), stderr: err.mock.calls.join("") };
+      return { exitCode: await exportCommand("export <address> <directory>", gather, argv), stdout: out.mock.calls.join(""), stderr: err.mock.calls.join("") };
     } finally {
       out.mockRestore();
       err.mockRestore();
@@ -182,6 +197,14 @@ describe("exportCommand", () => {
 
   it("exits with 1 when it can't export", async () => {
     expect(await run(SOURCE, dirname(put(join(tempDir(), "thesis.txt"), "x")))).toMatchObject({ exitCode: 1, stderr: expect.stringContaining("isn't an earlier export") });
+  });
+
+  it("doesn't let a page's name act on the terminal, nor pass for another line", async () => {
+    const { stderr } = await runWith(async (_source, pages) => {
+      pages.skip("a\u001b[2J\r\nExported.md", "a link, not a file");
+      return {};
+    }, SOURCE, join(tempDir(), "widget"));
+    expect(stderr).toBe(`${SOURCE} has no pages that can be read (a\\u001b[2J\\u000d\\u000aExported.md: a link, not a file)\n`);
   });
 
   it.each([[[]], [[SOURCE]], [[SOURCE, "a", "b"]], [[SOURCE, "a", "--force"]]])("rejects %j as wrong usage", async (argv) => {

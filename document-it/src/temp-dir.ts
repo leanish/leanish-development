@@ -2,6 +2,8 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import { terminal } from "./terminal.ts";
+
 const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /** A private directory in `parent` that's gone when `use` settles, and also when a signal ends the process. */
@@ -21,7 +23,7 @@ export async function withTempDir<T>(parent: string, prefix: string, use: (direc
     try {
       if (directory !== undefined) rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     } catch (err) {
-      process.stderr.write(`document-it: couldn't remove ${directory}: ${(err as Error).message}\n`);
+      terminal(process.stderr).write(`document-it: couldn't remove ${directory}: ${(err as Error).message}\n`);
     }
     stop();
     process.kill(process.pid, signal);

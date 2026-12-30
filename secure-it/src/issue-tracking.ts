@@ -126,7 +126,7 @@ export function attemptBranches(reserve: (labelEventId: number) => string): (lab
 
 /**
  * Whether a recorded attempt's branch may be used. It comes from the issue's body, which a person can edit, and a run
- * deletes and republishes it: it must be the one its grant reserved (`secure-it/<date>-take-early-<label event>`, on any
+ * publishes to it: it must be the one its grant reserved (`secure-it/<date>-take-early-<label event>`, on any
  * day) or `expected`, this run's branch for it (the head of the PR the unit reuses, when it reuses one).
  */
 export function attemptBranchAllowed(attempt: Pick<Attempt, "branch" | "grantEventId">, expected: string): boolean {

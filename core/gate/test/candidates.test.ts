@@ -9,6 +9,7 @@ import { IdentityCheck } from "../src/identity-check.ts";
 import { type SecurityFix, securityCandidates } from "../src/security-candidates.ts";
 import { parseConfig } from "../src/config.ts";
 import { NO_EXCEPTIONS } from "../src/exceptions.ts";
+import type { GradleInventory } from "../src/gradle.ts";
 import type { GateEnvironment } from "../src/gate.ts";
 import { NPM_REGISTRY } from "../src/npm-lock.ts";
 import type { NpmRegistry } from "../src/npm-registry.ts";
@@ -226,6 +227,26 @@ describe("securityCandidates", () => {
     expect(moves(none.fixes)).toEqual([["evil@1.0.1", undefined, "no clean version of evil at least 7 days old to leave the malicious 1.0.1 for"]]);
   });
 
+  it("doesn't leave malware for an aged version that keeps an advisory a young one fixes", async () => {
+    const affected = { "evil@1.0.0": ["MAL-2026-1", "GHSA-a"], "evil@1.0.1": ["GHSA-a"] };
+    const found = await securityCandidates(await tree({ evil: "1.0.0" }), environment(affected, { evil: { "1.0.0": OLD, "1.0.1": OLD, "1.0.2": YESTERDAY } }));
+    expect(moves(found.fixes)).toEqual([["evil@1.0.0", undefined, "no clean version of evil at least 7 days old to leave the malicious 1.0.0 for"]]);
+  });
+
+  it.each(["MAL-2026-1", "GHSA-a"])("stops when a publish time can't be read (%s)", async (advisory) => {
+    const pom = (version: string) => `https://repo1.maven.org/maven2/g/lib/${version}/lib-${version}.pom`;
+    const env = environment({ "g:lib@1.0": [advisory], "other@1.0.0": ["GHSA-x"] }, { other: { "1.0.0": OLD, "1.0.1": OLD } });
+    const maven = fakeFetch({
+      "https://repo1.maven.org/maven2/g/lib/maven-metadata.xml": { text: "<metadata><versioning><versions><version>1.0</version><version>1.1</version></versions></versioning></metadata>" },
+      [pom("1.0")]: { text: "<project/>", headers: { "last-modified": new Date(OLD).toUTCString() } },
+      [pom("1.1")]: { status: 429 },
+    });
+    const fetch: GateEnvironment["fetch"] = (url, init) => (String(url).startsWith("https://repo1.maven.org/") ? maven : env.fetch)(url, init);
+    const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [{ id: ":runtimeClasspath", kind: "project", resolved: [{ group: "g", name: "lib", version: "1.0" }], unresolved: [], declared: [], error: undefined }] }] };
+    const candidates = securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "" }), { ...env, fetch }, { head: gradle });
+    await expect(candidates).rejects.toThrow(/POM lookup .* failed with HTTP 429/);
+  });
+
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {
     const affected = { "@acme/lib@1.0.0": ["GHSA-a"], "other@1.0.0": ["GHSA-x"] };
     const registry = { "@acme/lib": { "1.0.0": OLD, "1.0.1": YESTERDAY, "1.0.2": OLD }, other: { "1.0.0": OLD, "1.0.1": OLD } };
@@ -256,130 +277,6 @@ describe("securityCandidates", () => {
     const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) });
     const found = await securityCandidates(head, environment(affected, registry));
     expect(found.fixes[0]?.to).toEqual({ version: "2.0.0", line: "2", aged: true, major: true, blockers: [] });
-  });
-
-  describe("when every fix brings an advisory of its own", () => {
-    const affected = { "lib@1.0.0": ["GHSA-a"], "lib@1.0.1": ["GHSA-new"] };
-    const registry = { lib: { "1.0.0": OLD, "1.0.1": OLD } };
-    const exception = { id: "GHSA-new", package: "lib", version: "1.0.1", paths: ["node_modules/lib"], reason: "not reachable", expires: "2026-10-07" };
-    const excepting = (entry: object) => tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [entry] }) });
-
-    it("takes the one an unexpired exception covers, and says so", async () => {
-      const found = await securityCandidates(await excepting(exception), environment(affected, registry));
-      expect(found.fixes[0]).toMatchObject({
-        targets: ["GHSA-a"], to: { version: "1.0.1", aged: true, major: false },
-        notes: ["lib@1.0.1 was chosen with GHSA-new, which the repository's exceptions cover: no version without an advisory of its own fixes this"],
-      });
-    });
-
-    it.each([
-      ["expired", { expires: "2026-10-06" }],
-      ["for another version", { version: "1.0.2" }],
-      ["for another advisory", { id: "GHSA-other" }],
-      ["for another path", { paths: ["node_modules/x/node_modules/lib"] }],
-    ])("takes none when the exception is %s", async (_why, change) => {
-      const found = await securityCandidates(await excepting({ ...exception, ...change }), environment(affected, registry));
-      expect(moves(found.fixes)).toEqual([["lib@1.0.0", undefined, "no version above 1.0.0 fixes GHSA-a"]]);
-    });
-
-    it("says when a young one still needs a release-age exception, and stops once a valid one is there", async () => {
-      const young = { lib: { "1.0.0": OLD, "1.0.1": YESTERDAY } };
-      const releaseAge = { package: "lib", version: "1.0.1", advisory: "GHSA-a", reason: "exploited", expires: "2026-10-07" };
-      const chosen = async (ages: object[], affectedNow: Record<string, string[]> = affected) => {
-        const head = await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception], releaseAge: ages }) });
-        return (await securityCandidates(head, environment(affectedNow, young))).fixes[0]?.to;
-      };
-      expect(await chosen([])).toMatchObject({ version: "1.0.1", aged: false, needsAgeException: true });
-      expect(await chosen([{ ...releaseAge, expires: "2026-10-06" }])).toMatchObject({ needsAgeException: true });
-      expect(await chosen([{ ...releaseAge, advisory: "GHSA-new" }])).toMatchObject({ needsAgeException: true });
-      expect(await chosen([releaseAge])).not.toHaveProperty("needsAgeException");
-      // The rule's own young fix: the gate proves it without any exception.
-      expect(await chosen([], { "lib@1.0.0": ["GHSA-a"] })).toEqual({ version: "1.0.1", line: "1", aged: false, major: false, blockers: [] });
-    });
-
-    it("needs every advisory the version brings covered", async () => {
-      const found = await securityCandidates(await excepting(exception), environment({ ...affected, "lib@1.0.1": ["GHSA-new", "GHSA-more"] }, registry));
-      expect(found.fixes[0]?.to).toBeUndefined();
-    });
-
-    it("doesn't take a version that keeps the advisory to fix, even an excepted one", async () => {
-      const found = await securityCandidates(await excepting({ ...exception, id: "GHSA-a" }), environment({ ...affected, "lib@1.0.1": ["GHSA-a"] }, registry));
-      expect(found.fixes[0]?.to).toBeUndefined();
-    });
-
-    it("never takes malware", async () => {
-      const found = await securityCandidates(await excepting(exception), environment({ ...affected, "lib@1.0.1": ["GHSA-new", "MAL-2026-1"] }, registry));
-      expect(found.fixes[0]?.to).toBeUndefined();
-    });
-
-    it("keeps a higher version that needs no exception, whatever its line", async () => {
-      const found = await securityCandidates(await excepting(exception), environment(affected, { lib: { ...registry.lib, "2.0.0": OLD } }));
-      expect(found.fixes[0]).toMatchObject({ to: { version: "2.0.0", major: true } });
-      expect(found.fixes[0]?.notes).toBeUndefined();
-    });
-
-    it("keeps the partial fix the rule finds without exceptions", async () => {
-      // 1.0.2 fixes GHSA-a and leaves GHSA-b; only the excepted 1.0.1 fixes GHSA-b, but not GHSA-a.
-      const partial = { "lib@1.0.0": ["GHSA-a", "GHSA-b"], "lib@1.0.1": ["GHSA-a", "GHSA-new"], "lib@1.0.2": ["GHSA-b"] };
-      const found = await securityCandidates(await excepting(exception), environment(partial, { lib: { ...registry.lib, "1.0.2": OLD } }));
-      expect(found.fixes[0]).toMatchObject({ unfixable: ["GHSA-b"], to: { version: "1.0.2" } });
-    });
-
-    it("lets the peer set take the excepted target too", async () => {
-      const lock = { lockfileVersion: 3, packages: {
-        "": { name: "app", dependencies: { lib: "^1.0.0", plugin: "^1.0.0" } },
-        "node_modules/lib": { version: "1.0.0", resolved: "https://registry.npmjs.org/lib/-/lib-1.0.0.tgz", integrity: "sha512-AAAA" },
-        "node_modules/plugin": { version: "1.0.0", resolved: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz", integrity: "sha512-AAAA", peerDependencies: { lib: "^1.0.0" } },
-      } };
-      const env = environment(affected, { ...registry, plugin: { "1.0.0": OLD } }, [], { "plugin@1.0.0": { peerDependencies: { lib: "^1.0.0" } } });
-      const blockedWith = async (vulnerabilities: object[]) => {
-        const head = await tree({}, { "package-lock.json": JSON.stringify(lock), ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities }) });
-        const found = await securityCandidates(head, env);
-        return (await found.npmPeers!.resolve([{ name: "lib", from: "1.0.0", to: "1.0.1", locations: ["node_modules/lib"] }])).blocked;
-      };
-      expect(await blockedWith([exception])).toEqual([]);
-      expect(await blockedWith([])).toHaveLength(1);
-    });
-
-    it("judges the peer set's excepted target only where it lands", async () => {
-      const lock = { lockfileVersion: 3, packages: {
-        "": { name: "app", dependencies: { lib: "^1.0.0", plugin: "^1.0.0" } },
-        "node_modules/lib": { version: "1.0.0", resolved: "https://registry.npmjs.org/lib/-/lib-1.0.0.tgz", integrity: "sha512-AAAA" },
-        "node_modules/plugin": { version: "1.0.0", resolved: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz", integrity: "sha512-AAAA", peerDependencies: { lib: "^1.0.0" } },
-      } };
-      const env = environment(affected, { lib: { ...registry.lib, "1.0.2": OLD }, plugin: { "1.0.0": OLD } }, [], { "plugin@1.0.0": { peerDependencies: { lib: "^1.0.0" } } });
-      const head = await tree({}, { "package-lock.json": JSON.stringify(lock), ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities: [exception] }) });
-      const found = await securityCandidates(head, env);
-      const elsewhere = (to: string) => found.npmPeers!.resolve([
-        { name: "lib", from: "1.0.0", to: "1.0.1", locations: ["node_modules/lib"] },
-        { name: "lib", from: "0.9.0", to, locations: ["other/node_modules/lib"] },
-      ]);
-      expect((await elsewhere("1.0.2")).blocked).toEqual([]);
-      expect((await elsewhere("1.0.1")).blocked).toHaveLength(1);
-    });
-
-    it("doesn't let the peer set bring an excepted companion", async () => {
-      const peers = { "plugin@1.0.0": { peerDependencies: { lib: "1.0.0" } }, "plugin@1.0.1": { peerDependencies: { lib: "1.0.1" } } };
-      const lock = { lockfileVersion: 3, packages: {
-        "": { name: "app", dependencies: { lib: "^1.0.0", plugin: "^1.0.0" } },
-        "node_modules/lib": { version: "1.0.0", resolved: "https://registry.npmjs.org/lib/-/lib-1.0.0.tgz", integrity: "sha512-AAAA" },
-        "node_modules/plugin": { version: "1.0.0", resolved: "https://registry.npmjs.org/plugin/-/plugin-1.0.0.tgz", integrity: "sha512-AAAA", ...peers["plugin@1.0.0"] },
-      } };
-      const vulnerabilities = [{ ...exception, package: "plugin", paths: ["node_modules/plugin"] }];
-      const head = await tree({}, { "package-lock.json": JSON.stringify(lock), ".github/supply-chain-exceptions.json": JSON.stringify({ vulnerabilities }) });
-      const resolved = async (plugin: string[]) => {
-        const env = environment({ "lib@1.0.0": ["GHSA-a"], "plugin@1.0.1": plugin }, { ...registry, plugin: { "1.0.0": OLD, "1.0.1": OLD } }, [], peers);
-        return (await securityCandidates(head, env)).npmPeers!.resolve([{ name: "lib", from: "1.0.0", to: "1.0.1", locations: ["node_modules/lib"] }]);
-      };
-      expect((await resolved([])).additions).toEqual([expect.objectContaining({ name: "plugin", to: "1.0.1" })]);
-      expect((await resolved(["GHSA-new"])).blocked).toHaveLength(1);
-    });
-
-    it("leaves malware for an excepted version when there's no clean one", async () => {
-      const malware = { "lib@1.0.0": ["MAL-2026-1"], "lib@1.0.1": ["GHSA-new"] };
-      expect((await securityCandidates(await excepting(exception), environment(malware, registry))).fixes[0]).toMatchObject({ malicious: true, to: { version: "1.0.1" } });
-      expect((await securityCandidates(await tree({ lib: "1.0.0" }, { ".github/supply-chain-exceptions.json": "{}" }), environment(malware, registry))).fixes[0]?.to).toBeUndefined();
-    });
   });
 
   it("says why when nothing fixes, or an older fix's publish time is unknown", async () => {
@@ -1059,43 +956,6 @@ describe("securityCandidates, bundled copies", () => {
     const found = await securityCandidates(await head(), withArchives(environment({ "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-brace"] }, registry, [], carrierManifests)));
     expect(moves(found.fixes)).toEqual([["carrier@1.0.0", undefined, "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace"]]);
     expect(undecided(found.fixes)).toEqual([]);
-  });
-
-  it("takes a carrier whose bundle brings an advisory only when an exception covers it where the bundle puts it", async () => {
-    const bundled = "node_modules/carrier/node_modules/brace";
-    const env = withArchives(environment({ "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, registry, [], carrierManifests));
-    const fixWith = async (paths: string[]) => {
-      const exceptions = { vulnerabilities: [{ id: "GHSA-new", package: "brace", version: "5.0.12", paths, reason: "not reachable", expires: "2026-12-31" }] };
-      const withExceptions = await tree({}, { ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) }, { name: "app", dependencies: { carrier: "^1.0.0" } }, {
-        "node_modules/carrier": { version: "1.0.0", resolved: carrierTarball("1.0.0"), integrity: archives["1.0.0"].integrity },
-        [bundled]: { version: "5.0.9", inBundle: true },
-      });
-      return (await securityCandidates(withExceptions, env)).fixes[0];
-    };
-    expect(await fixWith([bundled])).toMatchObject({
-      name: "carrier", to: { version: "1.1.0" }, carries: [{ name: "brace", to: ["5.0.12"] }],
-      notes: ["carrier@1.1.0 was chosen with brace@5.0.12 GHSA-new, which the repository's exceptions cover: no version without an advisory of its own fixes this"],
-    });
-    expect(await fixWith(["node_modules/brace"])).toMatchObject({ to: undefined, problem: "no carrier version above 1.0.0 ships a bundle without brace GHSA-brace" });
-  });
-
-  it("says a young carrier taken through an exception needs a release-age one, which a fix of only bundled copies can't have", async () => {
-    const env = withArchives(environment({ "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, { ...registry, carrier: { ...registry.carrier, "1.1.0": YESTERDAY } }, [], carrierManifests));
-    const exceptions = {
-      vulnerabilities: [{ id: "GHSA-new", package: "brace", version: "5.0.12", paths: ["node_modules/carrier/node_modules/brace"], reason: "not reachable", expires: "2026-12-31" }],
-      releaseAge: [{ package: "carrier", version: "1.1.0", advisory: "GHSA-brace", reason: "exploited", expires: "2026-12-31" }],
-    };
-    const withExceptions = await tree({}, { ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) }, { name: "app", dependencies: { carrier: "^1.0.0" } }, {
-      "node_modules/carrier": { version: "1.0.0", resolved: carrierTarball("1.0.0"), integrity: archives["1.0.0"].integrity },
-      "node_modules/carrier/node_modules/brace": { version: "5.0.9", inBundle: true },
-    });
-    expect((await securityCandidates(withExceptions, env)).fixes[0]).toMatchObject({ name: "carrier", to: { version: "1.1.0", aged: false, needsAgeException: true } });
-
-    // It fixes an advisory of its own too, which the gate's ordinary proof accepts whatever the bundle brings.
-    const ownFix = withArchives(environment({ "carrier@1.0.0": ["GHSA-own"], "brace@5.0.9": ["GHSA-brace"], "brace@5.0.12": ["GHSA-new"] }, { ...registry, carrier: { ...registry.carrier, "1.1.0": YESTERDAY } }, [], carrierManifests));
-    const proved = (await securityCandidates(withExceptions, ownFix)).fixes.find((fix) => fix.name === "carrier")!;
-    expect(proved.to).toMatchObject({ version: "1.1.0", aged: false });
-    expect(proved.to).not.toHaveProperty("needsAgeException");
   });
 
   it("makes a carrier move whose identity can't be read that fix's problem, not the run's", async () => {

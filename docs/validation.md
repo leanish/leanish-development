@@ -274,7 +274,7 @@ Keep these records outside the tool agent's workspace when running fixture trial
 | Gate: new findings fail, inherited ones warn; finding identity | gradle 4, npm-actions 7; npm-bundles A | real tool run; npm-bundles: branch only |
 | Gate: default-branch scan; PR judged when it changes | gradle, npm-actions, bump-it-wrapper (push and PR runs); npm-bundles, conventions | real tool run; npm-bundles, conventions: branch only |
 | Malware fails and can't be excepted; malware repairs first | — | unit tests only (no real malware can be published) |
-| Release age and cooldown hold; proven young fix | npm-bundles A (young carrier) | real tool run, branch only (held draft); retirement after 2026-10-15 pending |
+| Release age and cooldown hold; proven young fix | npm-bundles A (young carrier) | real tool run, branch only (held draft); its retirement wasn't checked |
 | npm required young-dependency proof | — | unit tests only |
 | npm publisher identity | npm-actions 7 (minimist blocker), 15 (first seed) | real tool run |
 | npm signature or provenance failure | — | unit tests only |
@@ -286,7 +286,7 @@ Keep these records outside the tool agent's workspace when running fixture trial
 | secure-it npm parent search, override and floor | npm-actions B, 7 (glob/minimatch) | real tool run |
 | secure-it bundled fix through its carrier | npm-bundles A | real tool run, branch only |
 | secure-it Gradle parent search and floor | gradle 4/C (consumed seeds; re-seed steps retained outside the fixture repositories) | real tool run |
-| secure-it floor removal | gradle (#13) | real tool run (#13 ready, CI green, not merged) |
+| secure-it floor removal | gradle (#13) | real tool run (#13 marked ready, CI green) |
 | `strictly(...)` pins left to the owner (both tools); Gradle's own Kotlin pins not counted | strict 1–9 | real tool run, from the branch before release |
 | secure-it verification retry | — | unit tests only |
 | Major needing code, adapted while building the PR | gradle 12 | real tool run |

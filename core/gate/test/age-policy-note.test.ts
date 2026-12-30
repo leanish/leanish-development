@@ -107,7 +107,7 @@ describe("a note about changes to the policy judging the PR", () => {
       configDigest: "default", baseSha: "base", headSha: "head", startedAt: "2026-10-09T05:05:00Z", completedAt: "2026-10-09T05:05:00Z",
       completed: true, verdict: "pass", error: undefined,
     });
-    expect(summary).toContain(`### Notes (1)\n\n- ${changed}`);
+    expect(summary.replaceAll("\\", "")).toContain(`### Notes (1)\n\n- ${changed}`);
     expect(summary).not.toContain("Held by");
   });
 });

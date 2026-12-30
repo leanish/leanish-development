@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createServer, request as httpRequest, type RequestListener } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -54,8 +55,8 @@ describe("gatherWebsite", () => {
 
   it("sends nothing about the user, and no cookies back", async () => {
     const { requests } = await copy({ "/docs/": { ...page('Hi <a href="a">a</a>'), headers: { "content-type": "text/html", "set-cookie": "id=1" } }, "/docs/a": page("A") });
-    expect(Object.keys(requests[1]!.headers).toSorted()).toEqual(["accept", "connection", "host", "user-agent"]);
-    expect(requests[1]!.headers).toMatchObject({ "user-agent": "document-it" });
+    expect(Object.keys(requests[1]!.headers).toSorted()).toEqual(["accept", "accept-encoding", "connection", "host", "user-agent"]);
+    expect(requests[1]!.headers).toMatchObject({ "accept-encoding": "identity", "user-agent": "document-it" });
   });
 
   it("doesn't follow links out of the url", async () => {
@@ -113,6 +114,27 @@ describe("gatherWebsite", () => {
     expect(record.pages).toEqual([{ file: "index.txt", address: `${SITE}/docs/index.html` }]);
   });
 
+  it("keeps a redirect's query, which can be what ends it, but not in the page's address", async () => {
+    const { record, skipped, requests } = await copy({ "/docs/": redirect("?lang=en"), "/docs/?lang=en": page('Hi <a href="login">l</a>'), "/docs/login": redirect("/login?token=secret") });
+    expect(record.pages).toEqual([{ file: "index.txt", address: `${SITE}/docs/` }]);
+    expect(requests.map(({ path }) => path)).toEqual(["/docs/", "/docs/?lang=en", "/docs/login"]);
+    expect(skipped).toEqual([`${SITE}/docs/login: it redirects to ${SITE}/login, outside the site's url`]);
+  });
+
+  it("copies every page that redirects give the same address but another query, each at its own link", async () => {
+    const { record, skipped } = await copy({
+      "/docs/": page('Hi <a href="stable">s</a><a href="next">n</a><a href="view">v</a>'),
+      "/docs/stable": redirect("view?version=1"),
+      "/docs/next": redirect("view?version=2"),
+      "/docs/view?version=1": page('One <a href="more">m</a>'),
+      "/docs/view?version=2": page("Two"),
+      "/docs/view": page("Latest"),
+      "/docs/more": page("More"),
+    });
+    expect(record.pages).toEqual(["index", "stable", "next", "view", "more"].map((name) => ({ file: `${name}.txt`, address: `${SITE}/docs/${name === "index" ? "" : name}` })));
+    expect(skipped).toEqual([]);
+  });
+
   it("asks for a page once when a redirect got there first", async () => {
     const { pages, skipped, requests } = await copy({ "/docs/": page('Hi <a href="old">o</a><a href="new">n</a><a href="older">o</a>'), "/docs/old": redirect("new"), "/docs/older": redirect("new"), "/docs/new": page("New") });
     expect(pages).toEqual(["index.txt", "new.txt"]);
@@ -139,14 +161,16 @@ describe("gatherWebsite", () => {
 
   it("says why a page couldn't be read", async () => {
     const { pages, skipped } = await copy({
-      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a>'),
+      "/docs/": page('Hi <a href="gone">g</a><a href="app">a</a><a href="big">b</a><a href="latin">l</a><a href="logo.png">p</a><a href="long">t</a><a href="zip">z</a><a href="plain">i</a>'),
       "/docs/app": page('<div id="app"></div><script>render()</script>'),
       "/docs/big": page("a".repeat(5 * 1024 * 1024 + 1)),
       "/docs/long": page("a".repeat(1024 * 1024 + 1)),
       "/docs/latin": { headers: { "content-type": "text/html" }, body: Buffer.from("caf\xe9", "latin1") },
       "/docs/logo.png": { headers: { "content-type": "image/png" }, body: "x" },
+      "/docs/zip": { headers: { "content-type": "text/html", "content-encoding": "gzip" }, body: gzipSync("Zip") },
+      "/docs/plain": { headers: { "content-type": "text/html", "content-encoding": "identity" }, body: "Plain" },
     });
-    expect(pages).toEqual(["index.txt"]);
+    expect(pages).toEqual(["index.txt", "plain.txt"]);
     expect(skipped).toEqual([
       `${SITE}/docs/gone: HTTP 404`,
       `${SITE}/docs/app: it has no text; it may need JavaScript to show it`,
@@ -154,6 +178,7 @@ describe("gatherWebsite", () => {
       expect.stringMatching(/^https:\/\/widget\.example\/docs\/latin: .*utf-8/),
       `${SITE}/docs/logo.png: not an HTML page (image/png)`,
       `${SITE}/docs/long: larger than 1 MiB`,
+      `${SITE}/docs/zip: it comes compressed (gzip), though it was asked not to`,
     ]);
   });
 
@@ -269,6 +294,18 @@ describe("readHtml", () => {
 
   it("leaves out line numbers that are marked as such", () => {
     expect(read('<table><tr><td class="rouge-gutter gl"><pre class="lineno">1\n2</pre></td><td><pre>a</pre></td></tr></table>').text).toBe("```text\na\n```");
+  });
+
+  it.each([
+    ["main", '<main hidden>Old</main><div hidden><main>Older</main></div><main>Current</main>'],
+    ["role=main", '<div role="main" hidden>Old</div><div role="main">Current</div>'],
+    ["both", '<main hidden>Old</main><div role="main">Current</div>'],
+  ])("reads the main content that shows, not one the page hides (%s)", (_, html) => {
+    expect(read(html).text).toBe("Current");
+  });
+
+  it("reads the whole page when its only main content is hidden", () => {
+    expect(read("<main hidden>Later</main><p>Now</p>").text).toMatch(/Later\s+Now/);
   });
 
   it("keeps only the text of a link or an image whose address doesn't parse, since it can have credentials", () => {

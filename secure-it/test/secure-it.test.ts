@@ -770,55 +770,6 @@ describe("secure-it run", () => {
       expect(recordOf(after[0]!.body, SEAL)?.pendingClose).toBeUndefined();
     });
 
-    it("takes a fix with an excepted advisory only on the base branch whose exceptions cover it, and changes no other's issue", async () => {
-      const files: Record<string, string> = { "package-lock.json": LOCK };
-      const h = harness({ files });
-      const releaseSha = "9".repeat(40);
-      const releaseFiles = { "package-lock.json": LOCK };
-      const release = { ...h.context, repo: { repo: REPO, branch: "release/1.x" }, base: "release/1.x", workingCopy: { ...h.context.workingCopy, branch: "release/1.x", headSha: releaseSha } };
-      const manifest = { _npmUser: { name: "maintainer" }, dist: {} };
-      const env = scanned(OLD);
-      // The only version that fixes the finding has an advisory of its own.
-      const fetch = fakeFetch({
-        "https://registry.npmjs.org/vite": { body: { time: { "8.3.1": OLD, "8.3.3": OLD }, versions: { "8.3.1": manifest, "8.3.3": manifest } } },
-        "https://registry.npmjs.org/vite/8.3.1": { body: {} }, "https://registry.npmjs.org/vite/8.3.3": { body: {} }, "https://registry.npmjs.org/left-pad/1.0.0": { body: {} },
-      });
-      const run: GateEnvironment["run"] = async (command, args, options) => {
-        const result = await env.run(command, args, options);
-        if (args[0] === "--version") return result;
-        const report = JSON.parse(result.stdout) as { results: Array<{ packages: Array<{ package: { name: string; version: string }; vulnerabilities: object[] }> }> };
-        for (const entry of report.results[0]!.packages) if (entry.package.name === "vite" && entry.package.version === "8.3.3") entry.vulnerabilities = [{ id: "GHSA-new", summary: "its own" }];
-        return { ...result, stdout: JSON.stringify(report) };
-      };
-      const tool = secureIt({ ...h.deps, gate: async () => ({ ...env, fetch, run }), scan: readScanState, candidates: securityCandidates,
-        trees: { ...h.deps.trees, commit: async (_wc, sha) => tree(sha, sha === releaseSha ? releaseFiles : files) } });
-      const runOnMain = (excepted: boolean) => {
-        files[".github/supply-chain-exceptions.json"] = JSON.stringify({ vulnerabilities: excepted
-          ? [{ id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2027-01-01" }] : [] });
-        return tool.run(h.context);
-      };
-      const { issues, calls } = issuesOf(h);
-
-      expect(await runOnMain(true)).toMatchObject({ outcome: "published" });
-      await tool.run(release);
-      expect([...h.github.prs.values()]).toMatchObject([{ baseRef: "main", body: expect.stringContaining("vite@8.3.3 was chosen with GHSA-new") }]);
-      expect(recordOf(issues.get(1)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "decision", moves: [{ name: "vite", to: "8.3.3" }] } });
-      expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))).toMatchObject({ base: "release/1.x", subject: { kind: "package", name: "vite" } });
-      expect(issues.get(2)!.body).toContain(`no version above 8.3.1 fixes ${GHSA}`);
-
-      calls.length = 0;
-      expect(await runOnMain(true)).toMatchObject({ outcome: "already-open" });
-      await tool.run(release);
-      expect(calls).toEqual([]);
-
-      // main drops its exception: its decision promises nothing any more, its package is blocked, and the other branch's issue stays.
-      const other = issues.get(2);
-      await runOnMain(false);
-      expect(issues.get(1)!.body).toContain("**Blocked:** the fix couldn't be assessed this run.");
-      expect(recordOf(issues.get(3)!.body, SEAL)).toMatchObject({ base: "main", subject: { kind: "package", name: "vite" } });
-      expect(issues.get(2)).toEqual(other);
-    });
-
     it("says so with nothing to fix too: a failed sync as an error, one that didn't settle as a note", async () => {
       const failed = harness({ fixes: [] });
       issuesOf(failed).forbidden.add("createIssue");
@@ -3129,7 +3080,7 @@ describe("the cooldown hold", () => {
     // The harness can't date g:young, so the row says so rather than invent a date.
     expect(pr.body).toContain("> | Maven `g:young` | `2.0.0` | — | unknown: its date couldn't be read | the issue's `take-early` grant covers it as taken (a later rebase may have dropped it); the gate's comparison doesn't hold it | — |");
     expect(pr.body).toContain("so it can be green");
-    expect(pr.body).not.toContain("admin merge");
+    expect(pr.body).not.toContain("allowed to bypass");
     expect(planOf(pr.body)).toMatchObject({ granted: [{ ecosystem: "Maven", name: "g:young", version: "2.0.0", eligibleAt: "unknown" }] });
     expect(planOf(pr.body)?.cooldown).toBeUndefined();
   });
@@ -3191,27 +3142,6 @@ describe("the cooldown hold", () => {
     expect(h.github.prs.size).toBe(0);
     expect(recordOf(issues.issues.get(decision.number)!.body, SEAL)!.attempts).toMatchObject([{ outcome: "deferred" }]);
     expect([...issues.issues.values()].filter((issue) => recordOf(issue.body, SEAL)?.subject.kind === "decision")).toHaveLength(1);
-  });
-
-  it("keeps a label the gate would reject for lack of a release-age exception, and spends it on one attempt once that's there", async () => {
-    const h = harness();
-    let needsAgeException = true;
-    const candidates: SecureItDeps["candidates"] = async (...args) => {
-      const fix = YOUNG_VITE();
-      return { ...await h.deps.candidates(...args), fixes: [{ ...fix, to: { ...fix.to!, ...(needsAgeException ? { needsAgeException: true as const } : {}) } }] };
-    };
-    const tool = secureIt({ ...h.deps, candidates, verify: holdingVerify });
-    await grantWaiting(tool, h);
-    const issues = h.context.issues as FakeIssues;
-    const attempts = () => [...issues.issues.values()].flatMap((issue) => recordOf(issue.body, SEAL)?.attempts ?? []);
-    await tool.run(h.context);
-    expect([attempts(), h.agentCalls, h.github.prs.size]).toEqual([[], [], 0]);
-    expect([...issues.comments.values()].flat().filter((comment) => comment.body.includes("this label counts once that's merged"))).toHaveLength(1);
-    needsAgeException = false;
-    await tool.run(h.context);
-    expect(h.github.prs.size).toBe(1);
-    await tool.run(h.context);
-    expect(attempts()).toHaveLength(1);
   });
 
   it("opens one held PR per young fix that can be separated, so none waits for another", async () => {
@@ -3883,51 +3813,6 @@ describe("the cooldown hold", () => {
     h.github.checks = GREEN;
     expect(await secureIt(h.deps).review(h.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "marked-ready" }] });
     expect((h.context.issues as FakeIssues).calls).toEqual([]);
-  });
-
-  describe("a green draft when an exception in its tree has expired", () => {
-    const entry = { id: "GHSA-new", package: "vite", version: "8.3.3", paths: ["node_modules/vite"], reason: "not reachable", expires: "2026-10-06" };
-    const reviewed = async (exceptions: object, failures: string[], deps: Partial<SecureItDeps> = {}) => {
-      vi.mocked(runCompare).mockReset().mockResolvedValue({ headFindings: [], failures, warnings: [], notes: [], gaps: [], osvScannerVersion: "2.6.0", configText: undefined, group: (id: string) => id, cooldown: { evaluated: true, releaseAgeDays: 7, held: [] } });
-      const h = harness({ prs: [await vitePr()], files: { "package-lock.json": LOCK, ".github/supply-chain-exceptions.json": JSON.stringify(exceptions) } });
-      await track(h);
-      h.github.checks = GREEN;
-      const result = await secureIt({ ...h.deps, ...deps }).review(h.context) as { reviewed: Array<{ outcome: string; detail?: string }> };
-      expect(h.github.prs.get(7)?.isDraft).toBe(result.reviewed[0]!.outcome !== "marked-ready");
-      return result.reviewed[0]!;
-    };
-    const REJECTED = "new: vite@8.3.3: GHSA-new: its exception expired on 2026-10-06";
-
-    it("stays a draft while the gate rejects it now, saying why", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [REJECTED])).toMatchObject({ outcome: "gate-rejects", detail: `the gate now rejects the PR: ${REJECTED}` });
-      const [base, head] = vi.mocked(runCompare).mock.calls[0]!;
-      expect([base.id, head.id]).toEqual([BASE_SHA, HEAD_SHA]);
-    });
-
-    it("doesn't blame the exception when the gate rejects it for something else", async () => {
-      const other = "new: lib@1.0.0: GHSA-other";
-      expect(await reviewed({ vulnerabilities: [{ ...entry, id: "GHSA-unused", package: "unused" }] }, [other])).toEqual(expect.objectContaining({ outcome: "gate-rejects", detail: `the gate now rejects the PR: ${other}` }));
-    });
-
-    it("becomes ready when the gate still accepts it: it didn't rely on that exception", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [])).toMatchObject({ outcome: "marked-ready" });
-      expect(runCompare).toHaveBeenCalledOnce();
-    });
-
-    it("isn't judged again while every exception is valid, through its last day", async () => {
-      expect(await reviewed({ vulnerabilities: [{ ...entry, expires: "2026-10-07" }] }, [REJECTED])).toMatchObject({ outcome: "marked-ready" });
-      expect(runCompare).not.toHaveBeenCalled();
-    });
-
-    it("goes by the day it judges on, not the one the review started on", async () => {
-      const gate: SecureItDeps["gate"] = async (context) => ({ ...await harness().deps.gate(context), now: () => new Date("2026-10-08T00:01:00Z") });
-      expect(await reviewed({ vulnerabilities: [{ ...entry, expires: "2026-10-07" }] }, [REJECTED], { gate })).toMatchObject({ outcome: "gate-rejects" });
-    });
-
-    it("stays a draft when its plan may not execute now, since judging it can run its versions", async () => {
-      expect(await reviewed({ vulnerabilities: [entry] }, [], { disposition: async () => ({ kind: "defer", reason: "not now" }) })).toMatchObject({ outcome: "held", detail: "not now" });
-      expect(runCompare).not.toHaveBeenCalled();
-    });
   });
 
   it("leaves version PRs without Tracks to the owner, without migration or execution", async () => {

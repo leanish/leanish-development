@@ -213,8 +213,10 @@ async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: 
     // All of base's settings: if any doesn't parse, its inventory was made with the defaults (`lenientSources`).
     const { config: before } = await readSettings(base.tree);
     ignored.push(...config.gradle.ignoreConfigurations.filter((entry) => !before.gradle.ignoreConfigurations.includes(entry)));
+  });
+  await attempt(async () => {
     // Not from base's inventory: it also has head's lockfiles, read as empty when base lacks them.
-    const { lockfiles } = await sourcesOf(base.tree, before, { allowShadowedLockfiles: true });
+    const { lockfiles } = await lenientSources(base.tree);
     const headLockfiles = new Set(head.inventory.npm.map(({ path }) => posix.normalize(path)));
     for (const path of lockfiles.filter((file) => !headLockfiles.has(posix.normalize(file)))) {
       await attempt(async () => {

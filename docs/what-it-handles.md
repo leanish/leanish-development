@@ -18,11 +18,12 @@ This page describes the current release and the [changelog](../CHANGELOG.md)'s U
 | --- | --- | --- |
 | A vulnerability the PR brings | Fails | |
 | One the base already had | Warns | Fails |
-| Known malware, confirmed by a reviewed source | Fails, even if it was already there. No exception allows it | Fails |
-| A vulnerability that only the package's own repository calls malware | Fails if the PR brings it or moves to it, warns if the version didn't change | Fails without an exception, and warns |
-| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only where the version didn't change | Warns |
-| A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. A proven fix is still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
+| Known malware, when a reviewed source reports it too, as malware or as a vulnerability | Fails, even if it was already there. No exception allows it | Fails |
+| Anything only the package's own repository reports, malware included | Fails if the PR brings it, warns if base already had it. Malware warns only for the same version in the same place, even if the package that ships it changed | Warns |
+| A version younger than seven days (configurable) | Fails, unless it's trusted, excepted or a proven security fix. Except for a trusted one, it's still [held](../core/gate/reference.md#the-cooldown-young-versions-are-held-however-justified) until it ages | Not checked |
 | Data needed for the verdict is missing | Fails | Fails |
+
+The row on findings only a repository reports needs an answer from the reviewed sources. Without one, [they count as reviewed](../core/gate/reference.md#how-each-source-counts).
 
 A finding is a package and an advisory together: a CVE and its GHSA count once, and another vulnerable copy of the same package isn't a new finding.
 
@@ -37,7 +38,7 @@ A finding is a package and an advisory together: a CVE and its GHSA count once, 
 | | npm | Gradle and Maven packages | GitHub Actions |
 | --- | --- | --- | --- |
 | **What the gate reads** | The configured `package-lock.json` or `npm-shrinkwrap.json` files: workspaces, transitives and bundled copies | Every external module the build really resolves: runtime, tests, annotation processors, plugins, buildscript, `buildSrc` and included builds | Workflows, composite actions and local reusable workflows |
-| **What else it checks** | Signatures, provenance, and that the publisher of a replaced version hasn't changed | That recorded floors are declared and take effect | That each new or changed use is pinned to a full commit SHA, with a comment naming its full release tag |
+| **What else it checks** | Signatures, provenance, and [publisher continuity](../core/gate/reference.md#release-age-source-and-identity-npm) | That recorded floors are declared and take effect | That each new or changed use is pinned to a full commit SHA, with a comment naming its full release tag |
 | **Where a version's age comes from** | The npm registry | The first configured Maven repository that has it | An immutable GitHub release, unless the owner is trusted |
 | **Not supported** | Yarn and pnpm lockfiles; Git, URL and external file dependencies | Maven builds with a `pom.xml` | `docker://` actions, which are a reported gap |
 
@@ -45,11 +46,11 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 
 ## What secure-it fixes
 
-**It takes the smallest fix:** the lowest version that fixes the advisory without adding another (or, if there's none, one whose added advisories [an exception covers](../core/gate/reference.md#--rule-security)), in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
+**It takes the smallest fix:** the lowest version that fixes the advisory without adding another, in the current compatible line if there is one. That line is npm's caret range, or Maven's first number (`4.x`, or `0.N` when it's 0). A fix outside the line gets a major PR of its own.
 
 **It prefers a version past the wait.** If only a young one fixes it, the decision waits in an [issue](../secure-it/reference.md#issues-decide-what-runs), and the PR opens once the version ages, or earlier if someone with write access [gives a reason and labels it `take-early`](../secure-it/reference.md#taking-a-fix-early-take-early).
 
-**Malware goes first,** in one PR, to the nearest clean version past the wait: newer in the line, then older, then a newer line. If that repair is blocked, the other fixes wait.
+**Malware goes first,** in one PR, to a version past the wait that has no malware and adds no advisory. It also has to fix the package's other advisories, all the ones that some version fixes. Among those it takes the nearest: newer in the line, then older, then a newer line. If that repair is blocked, the other fixes wait.
 
 ### When the vulnerable package is a transitive
 
@@ -75,7 +76,7 @@ secure-it tests each security floor without it, and then the whole set together.
 
 **It takes the highest version past the wait** that adds no advisory. Minors and patches go together in one routine PR; each major gets its own, at most three new ones per run by default.
 
-- **npm:** direct dependencies, transitives within their allowed ranges, and the peers an update needs. It never moves to a deprecated version, and keeps `@types/node` within the lowest Node major that the project supports.
+- **npm:** direct dependencies, transitives within their allowed ranges, and the peers an update needs. It avoids deprecated versions ([with some gaps](coverage-gaps.md)), and keeps `@types/node` within the lowest Node major that the project supports.
 - **Gradle:** dependencies and plugins whose version it can find in the repository's sources, but no transitives.
 - **The root Gradle wrapper,** generated twice in a sandbox and checked against the published checksums.
 - **Actions:** the highest eligible release, pinned to its commit.
@@ -96,7 +97,7 @@ On each review, a tool looks at its own open PRs:
 | --- | --- |
 | Someone pushed, or edited the hidden state in the description | Leaves the PR alone. Editing the prose is fine |
 | The base moved | Recomputes the plan and updates the PR |
-| Every check that has reported is green | Marks the draft ready, and says if a required one hasn't reported yet |
+| Every check that has reported is green | Marks the draft ready, and says if a required one hasn't reported yet. |
 | Only the cooldown holds it | Waits |
 | CI failed on a major, or on a secure-it fix | The agent adapts it, at most twice. If it still fails, the tool closes the PR, and a later run starts over |
 | CI failed on bump-it's routine PR, or on a floor removal | Reports it, without adapting it, and leaves the PR open |
@@ -112,7 +113,7 @@ In a major, the agent may change code, tests and scripts. In secure-it's other f
 - **Build code can mislead the gate.** A Gradle build runs its own code while the gate inventories it, so review changes to builds and workflows, especially from forks.
 - **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
 - **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, partial tags such as `v1.1`. The tools report what they skip.
-- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with more than 2,000 releases gets no update from bump-it and no fix from secure-it.
+- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with 2,000 releases or more gets no update from bump-it and no fix from secure-it.
 - **The local tools need a Mac with Apple silicon** and [these programs](adopting-tools.md#prerequisites). There is a read-only preview, but no dry run.
 
 The full list is in [coverage gaps](coverage-gaps.md).

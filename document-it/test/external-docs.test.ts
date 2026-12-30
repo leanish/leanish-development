@@ -70,18 +70,18 @@ describe("withExternalDocs", () => {
     expect(await copied(link)).toMatchObject({ files: ["Home.md"] });
   });
 
-  it("doesn't copy a page that --read-deny covers, by whatever path", async () => {
+  it("doesn't copy a page that a denied path covers, by whatever path", async () => {
     const directory = exportWith({ "Home.md": "x", "Private.md": "x", "private/a.md": "x", "private-not.md": "x" });
     const link = join(tempDir(), "link");
     symlinkSync(directory, link);
     const denied = [join(link, "Private.md"), join(directory, "private"), "/none"];
     const { docs, files } = await withExternalDocs("docs", directory, denied, async (docs) => ({ docs, files: filesIn(docs.workingCopy.path) }));
     expect(files).toEqual(["Home.md", "private-not.md"]);
-    expect(docs.skipped).toEqual(["Private.md: denied by --read-deny", "private/a.md: denied by --read-deny"]);
+    expect(docs.skipped).toEqual(["Private.md: in a place the agent may not read", "private/a.md: in a place the agent may not read"]);
   });
 
-  it("reads nothing when --read-deny covers the whole disk", async () => {
-    await expect(withExternalDocs("docs", exportWith({ "Home.md": "x" }), ["/"], async () => {})).rejects.toThrow("Home.md: denied by --read-deny");
+  it("reads nothing when a denied path covers the whole disk", async () => {
+    await expect(withExternalDocs("docs", exportWith({ "Home.md": "x" }), ["/"], async () => {})).rejects.toThrow("Home.md: in a place the agent may not read");
   });
 
   it.each([

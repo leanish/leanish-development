@@ -64,7 +64,7 @@ A finding is **ecosystem + package + advisory**. The advisory is its whole alias
 | An advisory published today on a dependency both sides have | Inherited: a warning on the PR, a failure on `main` |
 | A new package or version brings an advisory base didn't have | **Fails**, unless an exception covers it |
 | Base's finding came only from the project's own repository, and head's comes from a reviewed source | **Fails**: a reviewed finding is inherited only from a reviewed one |
-| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (malware only by its own repository's word [warns on unchanged code](#how-each-source-counts)) |
+| Malware anywhere in head, inherited or bundled | **Fails**, and no exception covers it (what only its own repository reports [warns on unchanged code](#how-each-source-counts)) |
 
 Malware means an OSV `MAL-*` id or alias, or a GitHub advisory tagged CWE-506. A bundled package is the one the lockfile records; the carrier's archive is compared with the lockfile only for bundle proofs and secure-it's bundled moves.
 
@@ -96,18 +96,18 @@ Whoever controls a repository can publish an advisory there in minutes, with no 
 | | Reviewed | Unreviewed |
 | --- | --- | --- |
 | A PR adds it | Fails | Fails |
-| Already there, and the PR leaves that version where it was | Warns; malware fails, unless only its repository calls it that | Warns, malware included |
+| Already there, and the PR leaves that version where it was | Warns; malware fails | Warns, malware included |
 | Already there, and also affects the version the PR moves to | Warns; malware fails | Warns; malware fails |
 | Already there, on a full scan | Fails without an exception | Warns, and its issue still opens |
 | Rules out a candidate version that adds it | Yes | Yes |
 | Starts a fix, or justifies a young version | Yes | No, except that malware starts a fix |
 
-**When reviewed sources report it as a vulnerability and only the package's own repository calls it malware,** code that didn't change is judged as with any reviewed vulnerability, exceptions included, plus a warning that says so. A version the PR adds or moves to still fails as malware.
+Malware counts from any source: when a reviewed source reports a vulnerability and only the package's own repository calls it malware, it's reviewed malware, and it fails.
 
-Why unchanged code only warns: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
+Why unreviewed findings only warn on unchanged code: otherwise whoever controls a dependency's repository could turn your default branch and every PR red. That needs an answer from the reviewed sources. When a lookup failed, or a reviewed record can't say whether it affects the version, the finding counts like a reviewed one: a full scan fails on it without an exception, and a PR fails when it's malware.
 
 - **Inherited** has one meaning everywhere: a reviewed advisory counts as already there only if a reviewed source reported it there too; an unreviewed one, from either. The comparison looks for it in any base finding with the same key, the fix rules in the version replaced, bundle comparisons in any copy of the name in the old bundle, and required npm versions and bump-it's npm targets in any base copy.
-- **A version with only unreviewed advisories gets no fix.** The run reports it, and it waits until a reviewed source lists it ([coverage gaps](../../docs/coverage-gaps.md)).
+- **A version with only unreviewed advisories gets no fix.** The run reports it, and it waits until a reviewed source lists it ([coverage gaps](../../docs/coverage-gaps.md)). Malware is the exception: it starts a fix even when only its own repository reports it.
 - **An unreviewed advisory can still steer a choice,** even to a young version: the rule takes the next version that fixes. secure-it's plan names the ten closest candidates ruled out this way and counts the rest. A required npm dependency has no next version, so the fix is refused, naming each advisory it would add. When no version is left, the refusal names at most ten, with three advisories each.
 - **A `releaseAge` exception** may name an unreviewed advisory: it's the owner's written decision.
 
@@ -150,7 +150,7 @@ The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.gi
 - **Changed** means anything but the same file, action, ref and comment as in base, and no more copies than base had. Dropping a comment, or copying an unpinned ref into another step, is a change.
 - **Its age** is the publish time of its immutable GitHub release, because a tag's own date is whatever its author wrote. Without one it has no trusted age and fails, except for trusted owners.
 - **An advisory** on `owner/repo` covers every action there; one on `owner/repo/path`, only that path. Each path is its own package, with the repository's tags and releases.
-- **A young version** can pass by the young-fix rule. Its candidates are the repository's releases, up to 2,000; past that, the rule can't be checked.
+- **A young version** can pass by the young-fix rule. Its candidates are the repository's releases; from 2,000 on, the rule can't be checked.
 
 ## Floors: `.github/dependency-floors.json`
 
@@ -227,7 +227,7 @@ A version younger than the wait passes without an exception when it's exactly th
 
 If an older fix turns 7 days old before CI runs, the check fails on purpose: that one is safer, and secure-it picks it up.
 
-*Example, October 2026:* sqs-codec moved snappy-java from 1.1.10.8 to 1.1.10.10, three days old, with no exception. 1.1.10.9 left two of the seven advisories; 1.1.10.10 was the lowest version that fixed them all. Under today's rules those advisories must also be reviewed.
+*Example, October 2026:* sqs-codec moved snappy-java from 1.1.10.8 to 1.1.10.10, three days old, with no exception. 1.1.10.9 left two of the seven advisories; 1.1.10.10 was the lowest version that fixed them all. The gate now also needs those advisories to be reviewed.
 
 ## A young carrier with a bundled fix (npm)
 
@@ -238,7 +238,7 @@ A package can ship its dependencies inside its tarball (`bundleDependencies`, ma
 - **A bundled target:** at least one reviewed advisory of a bundled package that R's bundle has and V's doesn't, wherever in the bundle it sits. R's own reviewed advisories join the choice but can't justify it alone: that needs the ordinary rule or an exception.
 - **The rule's choice:** the young-fix rule, applied to the carrier. A candidate fixes when its bundle has none of the targets, adds no advisory R's bundle lacked and holds no malware, and the carrier itself fixes R's own targets without a new advisory.
 
-Whatever can't be established leaves V unjustified, with the reason, and the comparison goes on: an unreadable or truncated archive, an entry npm doesn't pack (links, devices), a repeated path, a bundled package without a `package.json`, an unknown publish time, a failed scan, or a limit reached. The limits are 128 MB compressed, 512 MB unpacked and 50,000 entries per archive, 1 MB per manifest, 3 minutes per download and 1 GB per run. Archives are read as they stream: nothing is extracted or run.
+Whatever can't be established leaves V unjustified, with the reason, and the comparison goes on: an unreadable or truncated archive, an entry npm doesn't pack (links, devices), a repeated path, a bundled package without a `package.json`, an unknown publish time, a failed scan, or a limit reached. The limits are 128 MiB compressed, 512 MiB unpacked and 50,000 entries per archive, 1 MiB per manifest, 3 minutes per download and 1 GiB per run. Archives are read as they stream: nothing is extracted or run.
 
 **Known limitation:** a carrier proved this way doesn't start the required-dependency proof below. If it needs a young dependency outside its bundle, the comparison fails, and secure-it reports the fix instead of publishing it.
 
@@ -261,7 +261,7 @@ Passing the age rule makes a young version *acceptable*, not *trusted* ([why](..
 
 Two checks, two questions. `supply-chain` says whether the change is right. `cooldown` stays red while anything is held, and lists each held version and when it turns old enough. It's also red when it can't tell: a comparison that didn't pass, or a missing report or one for another commit.
 
-- **Taking one early is a person's decision:** every other check green, the reason written on the PR, then an admin merge past the red check. Exceptions don't clear a hold. Where no ruleset enforces the check, do the same: merge with the reason written.
+- **Taking one early is a person's decision:** every other check green, the reason written on the PR, then the merge past the red check. Where the check is required, only someone allowed to bypass it can. Exceptions don't clear a hold.
 - **Re-running:** the hold is judged when the PR is opened, pushed to, reopened or retargeted; nothing rescans an open PR. After the date it gives, push or re-run the **whole** workflow, because re-running `cooldown` alone reads the old report. A re-run uses the original merge commit; a new PR event compares with the current base. A base that raises its wait later doesn't hold again a PR that was already green.
 - **The tools:** secure-it opens a PR with young versions only when a person asked (`take-early` on its issue) or for a trusted package. One taken early stays a draft until those versions are old enough; then secure-it retires it and plans again. bump-it never publishes held versions.
 - **Head sets the policy,** including the PR's own changes to `releaseAgeDays` or `trustedPackages`, so review that file's diff. The report notes any change to release age, trust or sources, even with nothing held. Without the file, the defaults apply; one that doesn't parse fails the run. In base, one that doesn't parse stops only the tools. The tools can't propose edits to it.
@@ -289,7 +289,7 @@ Optional, and read from head. Unknown fields fail, so a typo can't turn a check 
 }
 ```
 
-**What it reads by default** is only the root: `package-lock.json`, and the Gradle build if there's a `settings.gradle(.kts)` or `build.gradle(.kts)`. **List a nested lockfile or build, or the gate won't read it.** Workflows are always read. `"builds": []` turns Gradle off, and a repository with none of the three fails.
+**What it reads by default** is only the root: `package-lock.json`, and the Gradle build if there's a `settings.gradle(.kts)` or `build.gradle(.kts)`. **List a nested lockfile, or a build that the root one doesn't include, or the gate won't read it.** Workflows are always read. `"builds": []` turns Gradle off, and a repository with none of the three fails.
 
 - `npm.lockfiles`: every one listed must exist in head; one that base doesn't have yet reads as empty there. npm prefers `npm-shrinkwrap.json`, so a `package-lock.json` next to one is refused: list the shrinkwrap explicitly. Without this field, a root shrinkwrap is refused too.
 - `trustedPackages`: yours or third parties'. They skip the wait, and trusted Actions also need no immutable release. **It removes the time in which a compromised release would be noticed.** Identity, advisory, malware, source and pin checks still apply, and what a trusted package depends on isn't trusted. Moving away from malware, secure-it's replacement waits even for a trusted package.
@@ -321,7 +321,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 - For Actions, a repository name covers all its paths, and a full name only that one.
 - When several entries name the same version, any that covers it is enough.
 
-**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, which secure-it takes [when it finds no fix without the exception](#--rule-security).
+**Malware can't be excepted.** A vulnerability exception only lets the gate pass: secure-it still tracks and fixes the finding, and bump-it still moves the package. It can also name a version you don't have yet, so the gate passes when you move to it by hand: secure-it doesn't choose it.
 
 **The tools clean up after their upgrades.** A PR of theirs that moves versions, floor removals aside, also removes the entries that covered a version in base and cover none in head. Nothing else in the file changes, expired or already unused entries included, and their verification accepts only that exact removal. If either inventory is incomplete, nothing is removed.
 
@@ -350,7 +350,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 **GitHub settings**
 
-- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the job names `supply-chain` and `cooldown`, or ones ending in ` / supply-chain` and ` / cooldown`, and the steps `Evaluate the cooldown` and `Hold the young versions`: with any others, secure-it and bump-it take a held PR for a broken one, and end up closing it. Required checks on private repositories need a paid plan.
+- A ruleset on the default branch that requires `supply-chain / supply-chain` and `supply-chain / cooldown` (`<your job id> / …`, or a bridge job's checks), from GitHub Actions. Keep the job names `supply-chain` and `cooldown`, or ones ending in ` / supply-chain` and ` / cooldown`, and the steps `Evaluate the cooldown` and `Hold the young versions`: with any others, secure-it and bump-it take a held PR for a broken one, and close it if it's one they try to adapt. Required checks on private repositories need a paid plan.
 - Actions enabled, allowing `actions/checkout`, `setup-node`, `setup-java`, `upload-artifact` and `download-artifact`.
 - The dependency graph and Dependabot **alerts** on. Dependabot's version and security updates off: secure-it and bump-it open those PRs, under this gate's rules.
 
@@ -367,23 +367,19 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ### `--rule security`
 
-It picks a version for everything with a reviewed finding or malware, excepted ones included. What only the package's own repository reports is listed, never a target.
+It picks a version for everything with a reviewed finding or malware, excepted ones included. What only the package's own repository reports is listed, never a target, malware aside.
 
 | Situation | Choice |
 | --- | --- |
 | A vulnerability | [The young-fix rule](#a-young-security-fix-any-ecosystem), over every version above the current one. It has to fix every reviewed advisory that some version fixes. One outside its line is flagged `major`, for the agent to adapt the code. Trusted packages skip the wait |
-| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line |
+| Malware | The nearest clean version that is old enough, trusted or not: newer in its line, then **older in its line**, then a newer line. It also has to fix every reviewed advisory that some version fixes |
 | A bundled copy | A move of its carrier, by [the carrier rule](#a-young-carrier-with-a-bundled-fix-npm). `carries` lists each bundled package, its versions before and after, and its advisories |
 
 - **Downgrades only leave malware.** Elsewhere they could drop APIs and fixes the code relies on, so with no fix above, an older clean version isn't picked: the owner can accept the risk with an exception ([coverage gaps](../../docs/coverage-gaps.md#limits)).
 - **A partial fix is fine:** a target no version fixes is reported as `unfixable`, and the rest move.
-- **An excepted version is the last resort.** When no version gives a fix, not even a partial one, the same choice runs again, accepting versions whose added advisories, those in their bundle included, are all covered by unexpired `vulnerabilities` exceptions. `notes` says when that's how one was chosen.
-  - The exception names that exact version, the advisory and every path the move puts it at (a bundled copy's own path). If several copies move there, one entry lists all their paths.
-  - It never excuses malware, or an advisory the move has to fix. An advisory of a carrier's own that only an excepted version fixes stays `unfixable`.
-  - The age rules ignore these exceptions: a young version chosen this way waits, and so do the young dependencies it requires. A `releaseAge` exception can justify it to the gate, except when it fixes only bundled copies. Even then [the cooldown](#the-cooldown-young-versions-are-held-however-justified) holds it, and secure-it takes it early only with [`take-early`](../../secure-it/reference.md#taking-a-fix-early-take-early).
 - **Blockers:** if `compare` would reject the choice's npm publisher, the entry keeps the version and lists the break. It needs an `identity` exception.
-- **No choice** always says why: no version fixes, a publish time is unknown, the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
-- **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails.
+- **No choice** always says why: no version fixes, a publish time is unknown (a lookup that fails [stops the run, a carrier's aside](../../docs/coverage-gaps.md#choosing-versions)), the registry can't list the versions, or the carrier's archive doesn't match the lockfile.
+- **An incomplete inventory** is listed under `incomplete` and exits 2, because an empty list then doesn't mean nothing fails. So does a security fix that a failed check left undecided, such as a publisher identity that couldn't be read: it has `undecided` and its `problem`, and the other fixes are still there.
 
 *Example, October 2026, on sqs-codec:* Guava 33.7.2-jre for 33.5.0-jre and 33.7.1-jre, and snappy-java 1.1.10.10 for 1.1.10.8.
 

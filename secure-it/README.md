@@ -18,8 +18,8 @@ If there's malware, it goes first: no other fix runs while it remains. secure-it
 ## Why you can trust the pull request
 
 - **Code picks the version.** The coding agent (Codex or Claude Code) edits only what needs judgment. The tool writes npm dependencies and lockfiles itself, and rejects any edit the agent makes to them.
-- **It's checked before you see it.** The gate must pass, and every fix it publishes must land and clear the advisories it set out to fix. If a batch leaves a fix out, the pull request says so.
-- **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green and no version is too new. If CI fails on a fix, the agent gets up to two tries. If it still fails, secure-it closes the pull request.
+- **It's checked before you see it.** The gate must pass, and every fix it publishes must land and clear the advisories it set out to fix. If a batch leaves a fix out, the run's report says so, and usually the pull request too.
+- **It's looked after.** Reviews keep it up to date with its base, and mark it ready when CI is green and no version is too new. If CI fails on a fix, the agent gets up to two tries. If it still fails, secure-it closes the pull request. When it fails on one that only removes floors, secure-it reports it and leaves it open.
 
 ## You have the last word
 
@@ -33,7 +33,7 @@ An exception in the gate doesn't stop secure-it. Closing the issue does, unless 
 
 ## Run it
 
-> **There's no dry run.** `run` and `review` open, change and close real issues and pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-dry-run-candidate-preview).
+> **There's no dry run.** `run` and `review` open, change and close real issues and pull requests. Start with the [read-only preview](../docs/adopting-tools.md#first-look-candidate-preview).
 
 ```bash
 core/tool-runtime/run.sh secure-it run acme/widget      # daily: find and fix

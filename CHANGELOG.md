@@ -5,14 +5,9 @@
 ### Added
 
 - [document-it](document-it/README.md) flags where the documentation for a project's users may no longer match its code,
-  with a proposed correction for each, those that put a reader at risk first. It only reads, and runs from this
+  with a proposed correction for each. Its Markdown report starts with those that put a reader at risk. It only reads, and runs from this
   repository. It can also check [docs kept elsewhere](document-it/README.md#check-docs-kept-elsewhere), such as a GitHub
   wiki or a website, against the projects they cover; that part is experimental, so it can change in any release.
-- When every version that fixes a vulnerability brings an advisory of its own, secure-it can take one whose advisories
-  unexpired exceptions cover, for that exact version and path. Its PR says so. Exceptions never change a fix secure-it
-  finds without them. If an exception the PR relies on expires while it's a draft, it isn't marked ready. If the version is also
-  too new and the gate's own proofs can't justify that, its issue says it needs a `releaseAge` exception before
-  `take-early`, and a label added earlier isn't spent.
 - The gate warns when a pull request makes it check less. It names each lockfile and Gradle build that base checked, that
   is still in the repository, and that it no longer reads; and, apart, each entry added to `gradle.ignoreConfigurations`.
   Before, taking a lockfile off the list in `.github/supply-chain.json` passed in silence. The warning never fails the
@@ -20,14 +15,11 @@
 
 ### Changed
 
-- The gate no longer blocks code that didn't change when reviewed sources report a vulnerability and only the package's
-  own repository calls it malware. It counts as that vulnerability, so an exception can cover it, with a warning. A PR
-  that adds such a version, or moves to it, still fails, and so does malware that a reviewed source reports.
 - secure-it's issues belong to the base branch they were opened for: the hidden record and the text name it, and only
   that branch's runs go by them, update them or close them. Runs on several branches of one repository, one after the
   other, no longer close each other's issues or share dismissals and `take-early` authorizations;
   [the configuration guide](docs/tool-configuration.md#several-branches-of-one-repository) shows how to set them up. An
-  early attempt whose PR a person moved to another base branch ends instead of following that PR.
+  early attempt whose PR a person moved to another base branch ends as interrupted instead of following that PR.
   Upgrade: secure-it can't tell which branch the issues opened by earlier versions belong to, so it no longer goes by
   them. In this order:
   1. Pause secure-it (`run` and `review`) on every machine that runs it on the repository, and wait for what's running.
@@ -40,8 +32,9 @@
      each one names this release (`schedule-check` can only do it once the task is enabled again).
   4. Only then, close the issues secure-it opened before, even if you already closed the older ones for 0.12.0: those opened since
      don't name their branch either. Closed earlier, they'd dismiss their findings for the old release; an issue the new
-     release opens names its branch, and closing that one does dismiss them. Close too every open draft PR that says
-     `Tracks #N, taken early.`, even when its issue was already closed. One you marked ready is yours: merge or close it.
+     release opens names its branch, and closing that one does dismiss them. Close too every draft PR that secure-it
+     has open, even when its issue was already closed: one taken early whose description someone edited could
+     pass for an ordinary one. secure-it opens again what's still needed. One taken early that you marked ready is yours: merge or close it before you resume, or secure-it can open another one for the same fix.
   5. Resume. secure-it opens new issues, and dismissals and authorizations have to be given again.
 
   An old issue left open stays as it was, beside the new one. One whose record can't be read, or has no valid signature
@@ -50,17 +43,22 @@
 - When the coding agent's CLI exits with a nonzero status, such as for lack of credits or an expired login, secure-it and bump-it no longer
   start it again for the rest of the command, and end with exit code 1 and the reason in `error`. They used to try again
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
-  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason first in the message.
+  `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login,
+  the error thrown is about the login, and the `CodingAgentExitError` is its `cause`.
 
 ### Fixed
 
 - In a repository with workspaces, bump-it's routine could fail with "npm didn't keep the targets" when npm moved a
   transitive package to a version bump-it refuses, such as one built from another repository: npm ignores the temporary
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
-  lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md) can still fail it.
+  lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
-  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt with the reason. So a branch left by a run that stopped halfway, or by a
-  PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new `remoteHead`.
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
+  PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
+  required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
+- secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that
+  starts with `.codex` or `.claude`, in upper or lower case. A login kept anywhere else still has to be in `readDeny`, except the one in `CODEX_HOME`. With Codex, a denied path
+  with `*`, `?`, `[` or `]` now stops the run, as it already did with Claude Code: rename it.
 - A failed CI no longer closes bump-it's routine PRs and secure-it's floor removals. The tools can't adapt them, but each
   review spent an attempt on the same failure, so the third one closed the PR, maybe while someone looked into it.
 - secure-it raises an override in the root `package.json` that keeps a transitive npm package from its fix, along with
@@ -69,10 +67,14 @@
 - `@leanish/agent-runtime` no longer leaves the coding agent running when a SIGINT, SIGTERM or SIGHUP reaches a process
   that doesn't listen for them itself just as the agent starts or is about to be killed on a timeout. The same goes for
   the start of the `codex app-server` that reads the quota.
-- When Gradle can't resolve dependencies because a Maven repository answers 429 (too many requests), the gate says so in
+- When Gradle reports dependencies it couldn't resolve because a Maven repository answered 429 (too many requests), the gate says so in
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
   dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
+- When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
+  or a signature. The message still names the package and its place in the lockfile, where the URL is.
+- The gate's job summary escapes the Markdown and HTML in its findings. A name or a setting with some in it could change
+  how the summary looked, or hide part of it. One that starts like a list item can still show as a list.
 - `@leanish/agent-runtime` loads a skill whose `SKILL.md` has spaces or blank lines before its frontmatter, if that
   has a `name`, `description`, `inputSchema`, `outputSchema` or `compatibleCodingAgents` field. It used to take the
   frontmatter for the skill's text, and an entry point failed with "missing 'inputSchema' in frontmatter". A skill
@@ -90,8 +92,8 @@
 - `@leanish/agent-runtime` no longer exports `forwardTerminationSignals` (from `skill/spawn-capture`), which could only
   kill a process whose id was known when it was called. Use `runInGroup`, from the same module, instead of calling
   `spawn` yourself: it starts the process and handles the signals until the promise your callback returns settles.
-  Before that, also when it fails, your callback must call `forgetGroup`, its third argument, and right after it
-  `killGroup`.
+  Your callback must kill the process group before its promise settles, also when it fails: call `forgetGroup`, its third
+  argument, and right after it `killGroup`.
 
 ## 0.12.3 - 2026-12-27
 

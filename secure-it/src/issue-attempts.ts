@@ -101,7 +101,8 @@ export async function recoverAttempts(client: AttemptClient, tracked: ReadonlyAr
       const patch: AttemptPatch = pr === undefined || pr.baseRef !== client.base ? { outcome: "interrupted" } : { pr: pr.number, ...ended(pr) };
       if (attempt.pr === pr?.number && patch.outcome === undefined) continue;
       await settleAttempt(client, issue.number, attempt.id, patch, assessment);
-      notes.push(`#${issue.number}: attempt ${attempt.id} ${describe(patch)}`);
+      const moved = pr !== undefined && pr.baseRef !== client.base ? `: #${pr.number} now targets ${pr.baseRef}` : "";
+      notes.push(`#${issue.number}: attempt ${attempt.id} ${describe(patch)}${moved}`);
     }
   }
   return notes;

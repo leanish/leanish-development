@@ -19,8 +19,10 @@
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@types/commonmark": "^0.27.10",
     "@types/node": "^24.19.5",
     "@types/turndown": "^5.0.6",
+    "commonmark": "^0.31.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

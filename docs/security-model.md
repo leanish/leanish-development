@@ -77,7 +77,7 @@ The two PATs must differ. [Names and overrides](tool-configuration.md#agentyaml)
 **The repository's code and the agent run in a sandbox,** never in the tool's process. Under it, checked on macOS:
 
 - they can write only in the working copy, the temporary folders and the build cache;
-- they can't reach the Keychain or read sensitive places in the home, such as `~/.ssh`, `~/.aws`, shell startup files and the agents' logins, wherever a link leads;
+- they can't reach the Keychain or read sensitive places in the home, such as `~/.ssh`, `~/.aws`, shell startup files and the agents' logins; their commands can't through a symbolic link either. As logins count whatever is directly in the home when the run starts with a name that starts with `.codex` or `.claude`, and the one in `CODEX_HOME`: put any other in [`readDeny`](tool-configuration.md#agentyaml);
 - they can reach the network.
 
 **The tool runs npm and Gradle there too:** npm without scripts and only on the lockfile, and Gradle always with `--no-daemon`, because a reused daemon keeps the permissions of the sandbox that started it. The agent is asked to pass the flag too, but its own commands may start daemons; the tool's never connect to them.
@@ -108,7 +108,7 @@ Codex is required either way: the tool's own commands run under `codex sandbox`.
 - **A PR is the tool's only if its write login opened it, from a branch in the repository itself.** Copying a branch name, label or text gets nothing.
 - **What the tool will act on is signed, by default:** the published commit, the branches, the plan, how many times it was adapted, and secure-it's `Tracks` line. If any of it was edited, or someone pushed, the tool leaves the PR alone. Prose can be edited. With `records: trusted-editors` nothing is signed, and whoever can edit the PR is trusted. [What a signature doesn't stop](coverage-gaps.md#records-and-signatures).
 - **Before every write, the tool reads the PR again,** and stops if it's no longer its own at the expected commit.
-- **A push and its description stay together.** If the description can't be updated after a push, the tool tries again, and then closes the PR so that a later run recomputes it. If it dies in between, the PR is left alone until a person closes it.
+- **A push and its description stay together.** If the description can't be updated after a push, the tool tries again, and reads the PR in case the update did land. If it can't confirm that, the run reports an error and tries to close the PR, as long as it's still its own draft at that commit, so that a later run recomputes it. A PR that stays open with an older commit's description, because closing it failed or the tool died in between, is left alone until a person closes it.
 - **Your machine stays out of the text.** Local paths in the title, description and commit message become relative or `<local path>`, if they are in the working copy, home, temporary, state or cache folders ([rules](../core/tool-runtime/README.md)).
 - **Nothing merges by itself,** and the repository's rules apply as to any PR.
 

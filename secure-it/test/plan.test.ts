@@ -272,10 +272,10 @@ describe("planFor", () => {
     });
 
     it("is blocked rather than overridden when a dependent's range excludes it", () => {
-      expect(withUnsupportedCarriers([carrierFix("2.0.0")], lockfiles("^1.0.0", false))[0]!.to!.blockers).toEqual([
+      expect(withUnsupportedCarriers([carrierFix("2.0.0")], lockfiles("^1.0.0", false), undefined)[0]!.to!.blockers).toEqual([
         "carrier@2.0.0 would need an npm override at node_modules/carrier, which secure-it doesn't do for a carrier",
       ]);
-      expect(withUnsupportedCarriers([carrierFix("1.1.0")], lockfiles("^1.0.0", false))[0]!.to!.blockers).toEqual([]);
+      expect(withUnsupportedCarriers([carrierFix("1.1.0")], lockfiles("^1.0.0", false), undefined)[0]!.to!.blockers).toEqual([]);
       const held = new Map([["package-lock.json", repositoryOverrides({ overrides: { carrier: "1.0.0" } })]]);
       expect(withUnsupportedCarriers([carrierFix("1.1.0")], lockfiles("^1.0.0", false), held)[0]!.to!.blockers).toEqual([
         "carrier@1.1.0 would need an npm override at node_modules/carrier, which secure-it doesn't do for a carrier",

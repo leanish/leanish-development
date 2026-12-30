@@ -52,29 +52,36 @@ export async function emitReport(report: Report, sinks: ReportSinks): Promise<vo
   for (const failure of report.failures) sinks.log(sinks.annotations ? `::error::${escape(failure)}` : `✗ ${failure}`);
   if (report.error !== undefined) sinks.log(sinks.annotations ? `::error::${escape(report.error)}` : `✗ ${report.error}`);
   for (const warning of report.warnings) sinks.log(sinks.annotations ? `::warning::${escape(warning)}` : `! ${warning}`);
-  for (const gap of report.gaps) sinks.log(`? gap: ${gap}`);
-  for (const note of report.notes) sinks.log(`· ${note}`);
+  // On one line: Actions could read the rest as a command or an entry of its own.
+  const oneLine = (text: string) => text.replace(/\s+/g, " ");
+  for (const gap of report.gaps) sinks.log(`? gap: ${oneLine(gap)}`);
+  for (const note of report.notes) sinks.log(`· ${oneLine(note)}`);
   sinks.log(`supply-chain ${report.mode}: ${report.verdict}${report.completed ? "" : " (didn't complete)"}`);
   if (sinks.reportPath !== undefined) await writeFile(sinks.reportPath, `${JSON.stringify(report, null, 2)}\n`);
   if (sinks.summaryPath !== undefined) await appendFile(sinks.summaryPath, markdownSummary(report));
 }
 
+/** `text` as Markdown shows it as is: names and settings from the PR are in it, and mustn't format the summary or hide part of it. */
+function literal(text: string): string {
+  return text.replace(/\s+/g, " ").replace(/[\\`*_{}[\]<>#|~&!]/g, "\\$&");
+}
+
 export function markdownSummary(report: Report): string {
   const section = (title: string, lines: ReadonlyArray<string>) =>
-    lines.length === 0 ? "" : `\n### ${title} (${lines.length})\n\n${lines.map((line) => `- ${line.replaceAll("|", "\\|")}`).join("\n")}\n`;
+    lines.length === 0 ? "" : `\n### ${title} (${lines.length})\n\n${lines.map((line) => `- ${literal(line)}`).join("\n")}\n`;
   const outcome = !report.completed ? "❌ didn't complete" : report.verdict === "pass" ? "✅ pass" : "❌ fail";
   const against = report.baseSha === undefined ? "" : ` against \`${report.baseSha.slice(0, 12)}\``;
   return [
     `## supply-chain ${report.mode}: ${outcome}\n`,
     `\`${report.headSha.slice(0, 12)}\`${against}, advisories as of ${report.startedAt}.\n`,
-    report.error === undefined ? "" : `\n**Error:** ${report.error}\n`,
+    report.error === undefined ? "" : `\n**Error:** ${literal(report.error)}\n`,
     section("Failures", report.failures),
     section("Warnings", report.warnings),
     section("Coverage gaps", report.gaps),
     section("Notes", report.notes),
     report.cooldown === undefined ? "" : report.cooldown.evaluated
       ? section(`Held by the ${report.cooldown.releaseAgeDays}-day cooldown`, heldLines(report.cooldown.held))
-      : `\n**Cooldown not evaluated:** ${report.cooldown.reason}\n`,
+      : `\n**Cooldown not evaluated:** ${literal(report.cooldown.reason)}\n`,
     "\n",
   ].join("");
 }
