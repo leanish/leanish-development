@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Changed
+
+- A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
+  `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
+  Scripts that look for the old outcome must look for both.
+- The scheduled task's report starts with how many PRs need a person, beside the verdict. For a task you already have,
+  run [`schedule`](core/setup/commands.md#local-app-schedules) again and put its new prompt in the task.
+- The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
+
+### Fixed
+
+- secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
+  the log did.
+- When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
+  where the CLI usually says why, instead of the first.
+
 ## 0.13.0 - 2026-12-30
 
 ### Added
