@@ -129,7 +129,7 @@ function readsAsAction(value: string): boolean {
 
 /** A path in the same repository. GitHub reads `$/` from the repository and commit of the file that has it, which here is the tree itself, so it takes no `@ref`. */
 function isLocal(value: string): boolean {
-  return value.startsWith("./") || (value.startsWith("$/") && !value.includes("@") && !["", "."].includes(posix.normalize(value.slice(2)).replace(/\/$/, "")));
+  return value.startsWith("./") || (value.startsWith("$/") && !value.startsWith("$//") && !value.includes("@") && !["", "."].includes(posix.normalize(value.slice(2)).replace(/\/$/, "")));
 }
 
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */

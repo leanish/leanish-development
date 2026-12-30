@@ -32,8 +32,8 @@
   for a run where every fix could.
 - secure-it no longer holds an npm fix, or lists a young version in its issue, for a companion that the base already has
   at that same version and place.
-- When a `take-early` PR was moved to another base branch, its attempt ends as `interrupted` and, if it's clear which PR
-  it was, keeps its number.
+- When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
+  `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
 - Once the coding agent's CLI has failed in a `review`, the later PRs that need it to move to a newer base end as
   `deferred`, with the reason, as those that need adapting do. They were an `error`.

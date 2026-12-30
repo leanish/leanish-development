@@ -470,7 +470,7 @@ jobs:
     expect(uses.map((use) => use.name)).toEqual(["actions/setup-node"]);
     expect(gaps).toEqual(["GitHub Actions local action $/gone (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"]);
     await expect(readActionsInventory(tree({ ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/../x\n" }))).rejects.toThrow("points outside the repository");
-    for (const uses of ["$/", "$/.", "$/a/..", "$/tools/build@v1"]) {
+    for (const uses of ["$/", "$/.", "$/a/..", "$//tools/build", "$/tools/build@v1"]) {
       expect(() => parseUses(`jobs:\n  a:\n    steps:\n      - uses: ${uses}\n`, "ci.yml")).toThrow(`can't read \`uses: ${uses}\``);
     }
   });

@@ -37,7 +37,7 @@ function openedAt(file: number): string {
   try {
     return readlinkSync(`/proc/self/fd/${file}`);
   } catch (err) {
-    throw new Error(`an export can only be read where /proc/self/fd can be: ${(err as Error).message}`, { cause: err });
+    throw new Error(`an export can only be read when /proc/self/fd is accessible: ${(err as Error).message}`, { cause: err });
   }
 }
 
