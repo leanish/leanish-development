@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 - 2026-12-28
+## 0.13.0 - 2026-12-30
 
 ### Added
 
@@ -45,6 +45,9 @@
   for each update and end with 0. Work that doesn't need the agent still goes on, and `result` still has all of it.
   `@leanish/agent-runtime` throws a `CodingAgentExitError` for it, with that reason in the message. If Codex also replaced its linked login,
   the error thrown is about the login, and the `CodingAgentExitError` is its `cause`.
+- The gate's `candidates --rule security` command now exits with code 2, previously 0, when a failed check leaves a fix
+  undecided. It still writes the report. Scripts that consume partial results must handle exit code 2 and inspect the
+  report.
 
 ### Fixed
 
