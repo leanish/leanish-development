@@ -42,6 +42,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Gradle
 
 - **Strict pins that Gradle doesn't interpret aren't checked,** by choice: one in an inactive branch, an unused catalog entry, or a build left out of the inventory. The agent is told not to move them, and the diff shows it.
+- **When a PR takes a Gradle build off the gate's list and leaves it in the repository,** the notes can say `fixed` for the advisories in it. The warning that the gate checks less names the build.
 - **A fix behind a `strictly(...)` pin is blocked** until the owner moves the pin, and the default branch's scan fails meanwhile.
 - **The comparison of an edit covers versions,** not `because(...)` reasons, graph edges, local files, artifacts, attributes or capabilities. secure-it checks the reasons of floors apart.
 - **A configuration that you told the gate to ignore** and that resolves nothing is compared as text. A rule that doesn't change that text goes unseen, and a path that varies can refuse a valid edit.
