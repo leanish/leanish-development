@@ -67,6 +67,10 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
+- **An issue's title doesn't name its base branch,** so the same finding on two branches looks the same in the list. The text names it.
+- **A publisher that can't be checked can end a `take-early`:** if the lookup fails, or no configured repository has the Maven version's POM, the plan changes, and a new issue can replace the one a person decided on. Decide again there.
+- **An early PR moved to another base can end as failed,** and not as interrupted, when a later step of its publication also failed. The issue then doesn't link the PR.
+- **The reminder to close the issues from before 0.13.0 is only in the run's log,** not in its result or the scheduled summary.
 
 **Closing an issue:**
 
@@ -117,6 +121,17 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A PR description has a length limit,** and a held one can lose table rows or be refused earlier than GitHub would.
 - **bump-it's notes about split packages count toward that limit too.** A routine whose plan barely fit can go over it and fail visibly. The other units go on.
 - **With Claude Code, a very large input fails before it starts:** it goes as one argument of the command, and the system limits those. On Linux, 128 KB each; on macOS, about 1 MB for all of them and the environment, so a bit less is left for it. No test covers this.
+
+### Reviews of PRs
+
+- **`adaptation-unchanged` can mean that nothing was tried.** It's also the outcome of a failed CI that the tools can't adapt, as in bump-it's routine PRs and secure-it's floor removals. The PR stays open for a person.
+- **A scheduled summary can say that all went well with a PR under `attention`.** Look at that list too.
+
+### document-it
+
+- **An export inside a project in `covers` isn't filtered.** The agent also reads the original files through the project, even those that the report lists as not given to it. Keep exports outside.
+- **A website's tabs lose their labels.** The commands for macOS and for Linux come out one after the other, and the audit can take one for the other. Read the exported files first.
+- **On Linux without `/proc`,** it can't read an export, and fails.
 
 ### Publishing @leanish/agent-runtime
 
