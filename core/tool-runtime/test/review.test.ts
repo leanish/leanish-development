@@ -308,7 +308,7 @@ describe("reviewOpenPullRequests", () => {
     github.checks = RED;
     const calls: string[] = [];
     for (let review = 0; review < MAX_ADAPTATIONS + 2; review++) {
-      expect((await reviewOpenPullRequests(context(github), { ...steps(calls), unadaptable: () => "nothing to adapt" }))[0]).toMatchObject({ outcome: "adaptation-unchanged", detail: "nothing to adapt" });
+      expect((await reviewOpenPullRequests(context(github), { ...steps(calls), unadaptable: () => "nothing to adapt" }))[0]).toMatchObject({ outcome: "ci-unadaptable", detail: "nothing to adapt" });
     }
     expect(calls).toEqual([]);
     expect(github.prs.get(7)).toMatchObject({ state: "open", body });

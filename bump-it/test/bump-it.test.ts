@@ -1110,7 +1110,7 @@ describe("bump-it review", () => {
   });
   it("routine failures do not adapt; a major adapts with the attempt marker", async () => {
     const routineFail = harness({ prs: [await prFor(routine())] }); routineFail.github.checks = RED;
-    expect(await bumpIt(routineFail.deps).review(routineFail.context)).toMatchObject({ reviewed: [{ outcome: "adaptation-unchanged" }] });
+    expect(await bumpIt(routineFail.deps).review(routineFail.context)).toMatchObject({ reviewed: [{ outcome: "ci-unadaptable" }] });
     expect(routineFail.agentCalls).toEqual([]);
     const h = harness({ prs: [await prFor(major())] }); h.github.checks = { ...RED, statuses: [{ context: "legacy", state: "failure" }] };
     expect(await bumpIt(h.deps).review(h.context)).toMatchObject({ reviewed: [{ outcome: "adapted" }] });

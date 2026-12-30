@@ -18,7 +18,7 @@ const clientOf = (issues: FakeIssues) => ({ issues, repo: "acme/widget", base: "
 
 describe("issueDisposition", () => {
   it("runs nothing while the issues haven't settled, even for a decision past the wait", async () => {
-    const tracking = { assessment, sync: { tracked: [], unreadable: [], notes: [], settled: false } };
+    const tracking = { assessment, sync: { tracked: [], unreadable: [], notes: [], reminders: [], settled: false } };
     expect(await issueDisposition(tracking, plan, clientOf(new FakeIssues()), () => "unused")).toEqual({ kind: "defer", reason: "the issues didn't settle this run" });
   });
 
