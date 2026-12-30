@@ -12,8 +12,7 @@
 
 - A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those with the usual ARIA roles. If it can't tell the label of one of several tabs, the
-  page goes to "Not checked".
+  and those with the usual ARIA roles. If it can't tell the label of one of several tabs, the page goes to "Not checked".
 
 ## 0.13.0 - 2026-12-30
 
