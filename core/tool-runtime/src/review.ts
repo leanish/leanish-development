@@ -174,11 +174,13 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     }
     const merge: BaseMerge =
       merged.kind === "prepared" ? { kind: "merged", prepared: merged.prepared } : { kind: "conflicted", prepared: merged.prepared, conflicted: merged.conflicted };
-    const outcome = await steps.rebase(pr, merge, publication).catch((err: unknown) => {
-      if (err instanceof AgentUnavailableError) return "deferred" as const;
+    const moved = `base moved from ${state.base.slice(0, 12)} to ${checkedOut.prepared.baseSha.slice(0, 12)}`;
+    try {
+      return result(await steps.rebase(pr, merge, publication), moved);
+    } catch (err) {
+      if (err instanceof AgentUnavailableError) return result("deferred", `${moved}: ${err.message}`);
       throw err;
-    });
-    return result(outcome, `base moved from ${state.base.slice(0, 12)} to ${checkedOut.prepared.baseSha.slice(0, 12)}`);
+    }
   }
 
   const checks = await context.github.headChecks({ repo: context.repo, sha: pr.headSha });

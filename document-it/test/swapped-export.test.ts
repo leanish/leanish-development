@@ -80,7 +80,7 @@ describe("an export that changes while it's read", () => {
     });
     withoutProc.is = true;
     Object.defineProperty(process, "platform", { ...platform, value: "linux" });
-    await expect(used(directory)).rejects.toThrow("an export can only be read where /proc is mounted");
+    await expect(used(directory)).rejects.toThrow("an export can only be read where /proc/self/fd can be");
   });
 
   it.each(["guide", "guide/deep"])("doesn't follow %s, a folder that became a link", async (folder) => {

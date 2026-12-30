@@ -118,6 +118,13 @@ describe("grantOf", () => {
     expect(grantOf(input({ record: granted, comments: [] }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:reason-changed" });
   });
 
+  it("takes a label for spent once its attempt's PR was moved to another base branch", () => {
+    const granted = grantOf(input());
+    if (granted.kind !== "granted") throw new Error("not granted");
+    const attempt: Attempt = { id: "a1", grantEventId: 7, branch: "b", startedAt: LABELED_AT, pr: 42, outcome: "interrupted" };
+    expect(grantOf(input({ record: { ...record, grant: granted.grant, attempts: [attempt] } }))).toMatchObject({ kind: "refused", noticeId: "take-early:7:spent" });
+  });
+
   it("runs one attempt per label, continues a running one, and never lets a new label replace it", () => {
     const grant = { labelEventId: 7, reasonCommentId: 5, actor: "owner", at: LABELED_AT, young: [{ ecosystem: "npm" as const, name: "lib", version: "1.0.1" }] };
     const attempt = (overrides: Partial<Attempt> = {}): Attempt => ({ id: "a1", grantEventId: 7, branch: "secure-it/x", startedAt: LABELED_AT, ...overrides });

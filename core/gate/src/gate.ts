@@ -242,7 +242,7 @@ async function checksLess(base: CheckedSide, head: CheckedSide, config: Config):
   const unread = located({
     ...base.inventory,
     npm: base.inventory.npm.filter(({ path }) => npm.includes(posix.normalize(path))),
-    gradle: base.inventory.gradle && { ...base.inventory.gradle, builds: base.inventory.gradle.builds.filter(({ build }) => builds.includes(build)) },
+    gradle: undefined,
   });
   return { warnings, unread: new Set(unread.map(versionKey)) };
 }

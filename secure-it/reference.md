@@ -194,7 +194,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 | Something can't be decided, because a check failed | Keeps the PR as it is and reports an `error` |
 | New malware on base | Other PRs can't verify until it's fixed |
 
-**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the pull request is closed.
+**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the pull request is closed. A floor removal has nothing to adapt, so it stays open.
 
 **Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. Review goes by what those checks reported, even if an exception they relied on has expired since: when a PR relies on one, run the whole workflow again before merging it after that date.
 
@@ -209,7 +209,7 @@ When a PR brings young versions, its description opens with a warning that the c
 - each version, when it was published, until when it's held, and why it came early;
 - for npm, its provenance, publisher changes and new install scripts, for information;
 - that passing every check doesn't rule out malware;
-- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can. Where no ruleset requires it, the reason written on the PR is enough;
+- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can. Where no ruleset requires it, no bypass is needed;
 - granted versions the gate doesn't hold, because it sees them elsewhere in base. If only those are young, the `cooldown` check can be green, and merging early is still a person's call.
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.

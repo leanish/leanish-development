@@ -29,7 +29,7 @@ it("logs each note and gap on one line, so that the rest of it can't pass for a 
   expect(lines).toEqual(["? gap: c d", "· a ::error::b", "supply-chain compare: fail"]);
 });
 
-it.each([["1. a", "1\\. a"], ["12) a", "12\\) a"], ["- a", "\\- a"], ["+ a", "\\+ a"], ["1.2.3", "1.2.3"], ["-a", "-a"]])("starts no list inside the summary's own: %s", (text, shown) => {
+it.each([["1. a", "1\\. a"], ["12) a", "12\\) a"], ["- a", "\\- a"], ["+ a", "\\+ a"], ["1.2.3", "1.2.3"], ["---", "\\---"], ["--- -", "\\--- -"], ["-a", "-a"], ["--a", "--a"]])("starts no list or line inside the summary's own: %s", (text, shown) => {
   expect(markdownSummary({ ...REPORT, failures: [text] })).toContain(`- ${shown}\n`);
 });
 

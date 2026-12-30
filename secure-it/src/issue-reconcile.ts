@@ -8,10 +8,11 @@
  *     stayed present).
  *   - An open issue whose subject is gone is closed once its successors exist (the subjects now carrying any of its
  *     findings: a decision may split or merge), or as resolved when a complete scan finds none of them.
- *   - A complete scan records, on every issue still tracking a finding, the commit where it's absent: that finding's
+ *   - A complete assessment records, on every issue still tracking a finding, the commit where it's absent: that finding's
  *     episode ended, so its return is new and opens a new issue, past any dismissal and without any grant.
  *   - An incomplete scan never takes a finding for gone. A complete one where some unit couldn't be planned still
- *     closes, as resolved, an issue with none of its findings left; the decisions of the others wait.
+ *     closes, as resolved, an open issue with none of its findings left, and records where; the others, dismissals
+ *     included, stay as they were.
  *   - An incomplete assessment, for either reason, closes no other issue whose subject it no longer finds: only a
  *     duplicate whose findings its survivor already tracks, and it finishes a closing an earlier run recorded.
  */
@@ -120,7 +121,7 @@ export function reconcile(assessment: Assessment, issues: ReadonlyArray<TrackedI
   const present = assessment.subjects.flatMap((subject) => subject.findings.map(keyOf));
   // Every issue, open or closed, learns the aliases its findings have now, so one that later drops an id it had still
   // matches them. A complete assessment then ends the episode of every tracked finding it no longer has.
-  const records = new Map(issues.map((issue) => [issue.number, withAbsences(withAliases(issue.record, present), present, assessment)]));
+  const records = new Map(issues.map((issue) => [issue.number, recordNow(issue.record, present, assessment)]));
   const bySubject = new Map<string, TrackedIssue[]>();
   for (const issue of issues) {
     if (standingOf(issue) !== "current") continue;
@@ -212,7 +213,7 @@ function settledIssue(round: Round, instances: Instances, issue: TrackedIssue): 
   // A unit that couldn't be planned leaves decisions open, but not whether an advisory is still there.
   const gone = assessment.scanComplete && record.findings.length > 0 && successors.length === 0;
   if (!assessment.complete && !gone) return unconfirmed(round, issue, record);
-  if (successors.length === 0) return closing(issue, record, writer, "resolved", [], assessment.sha);
+  if (successors.length === 0) return closing(issue, withAbsences(record, [], assessment.sha), writer, "resolved", [], assessment.sha);
   return superseded(round, instances, issue, record, successors);
 }
 
@@ -355,15 +356,19 @@ function withAliases(record: IssueRecord, observed: ReadonlyArray<FindingKey>): 
   return changed ? { ...record, findings, absences } : record;
 }
 
+function recordNow(record: IssueRecord, present: ReadonlyArray<FindingKey>, assessment: Assessment): IssueRecord {
+  const aliased = withAliases(record, present);
+  return assessment.complete ? withAbsences(aliased, present, assessment.sha) : aliased;
+}
+
 /**
- * `record` with an absence for each of its findings a complete scan no longer has (`present`); the same object
- * when none. An absence recorded earlier stays: that episode ended.
+ * `record` with an absence for each of its findings that isn't `present`; the same object when none. An absence
+ * recorded earlier stays: that episode ended.
  */
-function withAbsences(record: IssueRecord, present: ReadonlyArray<FindingKey>, assessment: Assessment): IssueRecord {
-  if (!assessment.scanComplete) return record;
+function withAbsences(record: IssueRecord, present: ReadonlyArray<FindingKey>, sha: string): IssueRecord {
   const ended = record.findings.filter((finding) =>
     !present.some((seen) => sameFinding(seen, finding)) && !record.absences.some((absence) => sameFinding(absence.finding, finding)));
-  return ended.length === 0 ? record : { ...record, absences: [...record.absences, ...ended.map((finding) => ({ finding, at: assessment.sha }))] };
+  return ended.length === 0 ? record : { ...record, absences: [...record.absences, ...ended.map((finding) => ({ finding, at: sha }))] };
 }
 
 /** The close operation for `issue`, its pending closing recorded in its body first (kept when one is already there). */

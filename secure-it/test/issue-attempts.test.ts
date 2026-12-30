@@ -65,6 +65,15 @@ describe("settleAttempt", () => {
     expect(recordOf(body, SEAL)!.attempts).toMatchObject([{ pr: 42, outcome: "pr-closed" }]);
   });
 
+  it("renders it without a PR that was moved to another base branch, too, but for the attempts it lists", async () => {
+    const { issues, client } = issueWith(42, decision(42));
+    await settleAttempt(client, 1, "a1", { pr: 42, outcome: "interrupted" }, assessed(decision(42)));
+    const body = issues.issues.get(1)!.body;
+    expect(body).not.toContain("**In progress:** #42.");
+    expect(body).toContain("**Ready.**");
+    expect(body).toContain("#42");
+  });
+
   it("keeps another PR the assessment names, and an attempt that didn't close its PR", async () => {
     const other = issueWith(42, decision(43));
     await settleAttempt(other.client, 1, "a1", { outcome: "pr-closed" }, assessed(decision(43)));

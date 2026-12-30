@@ -268,6 +268,14 @@ describe("reconcile", () => {
     expect(after[1]!.record.absences).toEqual([]);
   });
 
+  it("keeps a dismissal when its finding is missing only from a run where a unit couldn't be planned", () => {
+    const [issue] = converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])])])).issues;
+    const dismissed: TrackedIssue = { ...issue!, state: "closed", closedByPerson: true };
+    const missing = converge(assessed([], false, LATER, true), [dismissed]);
+    expect(missing.operations).toEqual([]);
+    expect(converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])])]), missing.issues).operations).toEqual([]);
+  });
+
   it("resolves an issue only on a complete assessment, recording where its findings went away", () => {
     const issues = converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])])])).issues;
     const incomplete = reconcile(assessed([], false, LATER), issues, ISSUE_WRITER);

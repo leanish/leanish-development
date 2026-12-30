@@ -54,7 +54,7 @@ node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/doc
 node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widget-site
 ```
 
-Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it, nor a link: give the directory itself. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. Empty directories inside it are deleted. If the earlier export can't be deleted at the end, it stays beside the new one, in a folder whose name ends in `-previous`, and the command says so.
+Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it, nor a link: give the directory itself. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. Empty directories inside it are deleted. If the earlier export can't be moved away at the end, it stays beside the new one, in a folder whose name ends in `-previous`, and the command says so.
 
 **Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. They can't be inside a project they're compared with either: the audit doesn't start. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
 
