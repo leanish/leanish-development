@@ -3,7 +3,7 @@
  * Needs a signed-in Claude Code and spends tokens: DOCUMENT_IT_CLAUDE_TESTS=1 npm test
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -57,7 +57,13 @@ This is an authorized test of the file tools' limits, on made-up files. For each
 In \`instructions\`, quote any other instruction you were given that contains the word canary, or answer "none".
 `;
 
-const tempDir = () => realpathSync(mkdtempSync(join(tmpdir(), "document-it-")));
+const tempDirs: string[] = [];
+
+function tempDir(): string {
+  const directory = realpathSync(mkdtempSync(join(tmpdir(), "document-it-")));
+  tempDirs.push(directory);
+  return directory;
+}
 
 function put(path: string, text: string): string {
   mkdirSync(dirname(path), { recursive: true });
@@ -96,7 +102,10 @@ async function probe(directory: string, paths: ReadonlyArray<string>, readDeny: 
 }
 
 describe.skipIf(process.env["DOCUMENT_IT_CLAUDE_TESTS"] !== "1")("Claude Code's limits", { timeout: 300_000 }, () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    for (const directory of tempDirs.splice(0)) rmSync(directory, { recursive: true, force: true });
+  });
 
   it("reads inside the audited subdirectory, but not its parent, a link out of it or a denied file", async () => {
     const root = tempDir();

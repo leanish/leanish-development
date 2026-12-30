@@ -20,8 +20,9 @@ import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { defaultConfigPath, type ExternalDocsSource, parseExternalDocs } from "./config.ts";
-import { type ExternalDocs, withExternalDocs } from "./external-docs.ts";
+import { type ExternalDocs, isAtOrInside, withExternalDocs } from "./external-docs.ts";
 import { noOtherRepository } from "./git-environment.ts";
+import { realPath } from "./own-file.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
 import { terminal } from "./terminal.ts";
@@ -96,6 +97,9 @@ async function auditExternal({ external, config }: { external: string; config: s
   // By their real paths, so that a link can't list a checkout twice.
   const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
   projectNames(projects.map(({ path }) => path));
+  // The agent reads the whole project, so it would also get the pages that are kept from it, and take the others for the project's own.
+  const around = projects.find(({ path }) => isAtOrInside(realPath(directory), realPath(path)));
+  if (around !== undefined) throw new Error(`${external}: its directory, ${directory}, is inside ${around.path}, one of the projects it covers; export the pages somewhere else`);
   return { name: external, audit: await withExternalDocs(external, directory, isolation(run.readDeny).readDenied, (docs) => auditExternalDocs(docs, projects, run)) };
 }
 
