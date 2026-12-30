@@ -10,8 +10,8 @@
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
   `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
   Scripts that look for the old outcome must look for both.
-- The scheduled task's report starts with how many PRs have a failed CI that needs a person, beside the verdict. A task
-  you already have keeps running the release it names. For each one, run
+- The scheduled task's new prompt asks for a report that starts with how many PRs have a failed CI that needs a person,
+  beside the verdict. A task you already have keeps running the release it names. For each one, run
   [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`, put the prompt it gives in the task
   and its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release
   doesn't let this one run.

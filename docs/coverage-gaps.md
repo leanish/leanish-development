@@ -12,7 +12,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 | A finding that only the package's repository reports, when the lookup in the reviewed sources failed, or their record doesn't say whether it affects the version | The finding stays, and counts as a reviewed one: it fails a full scan without an exception, and malware fails a PR that didn't touch it. A version is cleared only if every reviewed record that names the package clears it. At most 16 ids are looked up |
 | An action the PR didn't touch isn't pinned, or its pin can't be verified | Its version, and so its advisories, are unknown. A new or changed one fails instead |
 | `docker://` actions | No source here covers container images |
-| A local action without `action.yml`, or a local reusable workflow that doesn't exist | There is nothing to read |
+| A local action named with `./` and without `action.yml`, or a local reusable workflow named with `./` that doesn't exist | There is nothing to read. With `$/`, [it fails](../core/gate/reference.md#github-actions) |
 
 ## Limits
 
