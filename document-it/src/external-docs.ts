@@ -84,7 +84,8 @@ function spelling(path: string): string {
   return process.platform === "darwin" ? path.normalize("NFC").toLowerCase() : path;
 }
 
-function isAtOrInside(path: string, parent: string): boolean {
+/** Both as `realPath` writes them. */
+export function isAtOrInside(path: string, parent: string): boolean {
   const rel = relative(parent, path);
   return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }

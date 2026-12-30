@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
@@ -173,6 +173,13 @@ describe("documentIt --external", () => {
     expect(JSON.parse(json)).toMatchObject({ projects: projects.map((path) => ({ name: basename(path), branch: "main", commit: head(path) })) });
   });
 
+  it("takes an export beside a checkout whose name it starts with", async () => {
+    const project = checkout();
+    const directory = `${project}-docs`;
+    renameSync(exportWith({ "Home.md": "x" }), directory);
+    expect((await run(["--external", "widget-docs", "--config", config([project], "widget-docs", directory)], PAGES_AUDIT)).exitCode).toBe(0);
+  });
+
   it("gives the agent no copy of a page that --read-deny covers", async () => {
     const directory = exportWith({ "Home.md": "x", "Private.md": "x" });
     const { stdout } = await run(["--external", "widget-docs", "--config", config([checkout()], "widget-docs", directory), "--read-deny", join(directory, "Private.md")], PAGES_AUDIT);
@@ -199,6 +206,22 @@ describe("documentIt --external", () => {
       symlinkSync(directory, link);
       return config([directory, link]);
     }, "twice"],
+    ["the export is inside a checkout it covers", () => {
+      const project = checkout();
+      renameSync(exportWith({ "Home.md": "x" }), join(project, "docs-export"));
+      return config([checkout(), project], "widget-docs", join(project, "docs-export"));
+    }, "one of the projects it covers"],
+    ["a link leads to an export inside a checkout it covers", () => {
+      const project = checkout();
+      renameSync(exportWith({ "Home.md": "x" }), join(project, "docs-export"));
+      const link = join(tempDir(), "export");
+      symlinkSync(join(project, "docs-export"), link);
+      return config([project], "widget-docs", link);
+    }, "one of the projects it covers"],
+    ["the export is the checkout it covers", () => {
+      const project = checkout();
+      return config([project], "widget-docs", project);
+    }, "one of the projects it covers"],
     ["the export isn't finished", () => config([checkout()], "widget-docs", tempDir()), "isn't a finished export"],
   ])("starts no agent when %s", async (_, configPath, error) => {
     const { exitCode, final, agent } = await run(["--external", "widget-docs", "--config", configPath()]);
