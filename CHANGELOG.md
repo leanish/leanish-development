@@ -13,6 +13,11 @@
 - The scheduled task's report starts with how many PRs need a person, beside the verdict. For a task you already have,
   run [`schedule`](core/setup/commands.md#local-app-schedules) again and put its new prompt in the task.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
+- document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
+  `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
+  project's. Give the directory the link leads to, and the project's checkout.
+- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories in it. They said
+  `fixed`, though the vulnerable versions were still there.
 
 ### Fixed
 
@@ -23,6 +28,27 @@
   the log did.
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
   where the CLI usually says why, instead of the first.
+- secure-it closes an issue whose advisories are gone even when another fix couldn't be planned in that run. It waited
+  for a run where every fix could.
+- secure-it no longer holds an npm fix, or lists a young version in its issue, for a companion that the base already has
+  at that same version and place.
+- When a `take-early` PR was moved to another base branch, its attempt ends as `interrupted` and keeps the PR's number.
+  It could end as `failed`, with no link to the PR.
+- If the coding agent's CLI can't work while a PR is moved to a newer base, `review` ends that PR as `deferred`, as it
+  does when adapting one. It was an `error`.
+- The gate reads actions and reusable workflows of the same repository written with `$/`, which GitHub accepts as it does `./`. It
+  failed because it took them for something it couldn't pin.
+- The gate's log shows control characters as text, and a line break inside a finding no longer starts a line of its own.
+  In the job summary, names keep their repeated spaces, and none starts a list.
+- When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
+  to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
+- document-it shows as codes the characters that nobody would see, such as zero-width spaces and Unicode tags. A page could
+  use them to hide text in the report. The joiners that some languages and emoji need stay.
+- document-it lists a wiki's submodules as skipped, never reads more than 1 MiB of a page that grows while it's being
+  read, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
+- document-it says which `covers` path doesn't exist, and on Linux that it needs `/proc`, instead of only the system's error.
+- `@leanish/agent-runtime` reports broken YAML in a skill's frontmatter after blank lines when it has `inputSchema` or
+  `outputSchema`. It took the frontmatter for the skill's text.
 
 ## 0.13.0 - 2026-12-30
 
@@ -80,7 +106,7 @@
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
   lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
-  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt as failed, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that
@@ -96,7 +122,7 @@
   the start of the `codex app-server` that reads the quota.
 - When Gradle reports dependencies it couldn't resolve because a Maven repository answered 429 (too many requests), the gate says so in
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
-  dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
+  dependency and configuration, without saying it was a 429. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
 - When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
   or a signature. The message still names the package and its place in the lockfile, where the URL is.

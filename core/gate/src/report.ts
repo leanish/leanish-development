@@ -73,8 +73,8 @@ function indented(text: string): string {
 
 /** `text` as Markdown shows it as is: names and settings from the PR are in it, and mustn't format the summary or hide part of it. */
 function literal(text: string): string {
-  return visible(text)
-    .replace(/\s*[\r\n]\s*|\t/g, " ")
+  return visible(text.split(/[\r\n]/).map((line) => line.trim()).filter((line) => line !== "").join(" "))
+    .replaceAll("\t", " ")
     .replace(/[\\`*_{}[\]<>#|~&!]/g, "\\$&")
     // At its start, these would open a list inside this one.
     .replace(/^(\d+)(?=[.)](?:\s|$))/, "$1\\")

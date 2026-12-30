@@ -331,7 +331,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ## How the workflow runs
 
-[Adopting the gate](README.md#adopting-the-gate) has the workflow to copy. It calls the reusable [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml), whose jobs all run on GitHub-hosted `ubuntu-26.04`. Pin it to a full commit SHA of v0.4.0 or later: the gate is checked out from that same commit, so it's the only pin, and bump-it updates it like any other action.
+[Adopting the gate](README.md#adopting-the-gate) has the workflow to copy. It calls the reusable [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml), whose jobs all run on GitHub-hosted `ubuntu-26.04`. Pin it to the full commit SHA of the current release: the gate is checked out from that same commit, so it's the only pin, and bump-it updates it like any other action.
 
 | Input or output | Meaning |
 | --- | --- |

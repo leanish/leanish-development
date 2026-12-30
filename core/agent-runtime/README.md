@@ -47,7 +47,7 @@ console.log(answer);
 
 ## Before you use it
 
-- **You need** Node 24 or newer, and the CLI of the agent you choose. For Claude Code, 2.1.312 or newer.
+- **You need** Node 24 or newer, and the CLI of the agent you choose. For Claude Code, 2.1.312 or newer: the runner doesn't check it.
 - **To write files with Claude Code, use the `sandbox` confinement.** `restricted` refuses to write. It blocks editing and running commands, but it only blocks reading the paths in your policy, and Claude Code itself sets the rest of the limit: add any other place where you keep credentials.
 - **The `gh` and `git` guards are guard rails, not a wall.** The real limits are the token you give (make it read-only), the read-only git metadata and the removal of credentials.
 - **Credentials can come from a function,** called once per run, after the input is checked. If it fails, no agent starts.

@@ -57,7 +57,7 @@ Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 It tries the least intrusive change first:
 
 1. **Move only the locked copy** (npm), if every package that brings it already allows the fix and no override keeps it out.
-2. **Update the package that brings it,** within its own line. For npm it picks the version that allows the most fixes. For Gradle, it asks Gradle to prove each candidate, up to six per vulnerable module.
+2. **Update the package that brings it,** within its own line. For npm it picks the version that allows the most fixes. For Gradle, it asks Gradle to prove each candidate, up to six per fix.
 3. **Add a floor:** an npm override, or an explicit Gradle dependency, recorded in `.github/dependency-floors.json` with the advisories it prevents.
 
 For example:
@@ -113,7 +113,7 @@ In a major, the agent may change code, tests and scripts. In secure-it's other f
 - **Build code can mislead the gate.** A Gradle build runs its own code while the gate inventories it, so review changes to builds and workflows, especially from forks.
 - **Open PRs aren't rescanned daily.** A new advisory shows up on the next push, when you re-run the whole workflow, or in the default branch's scan after merging.
 - **Some updates need a person:** coordinated majors, versions declared in several places or in catalogs other than `gradle/libs.versions.toml`, complex npm overrides, partial tags such as `v1.1`. The tools report what they skip.
-- **Search has bounds.** bump-it looks at the ten newest aged versions in each line, and an action with 2,000 releases or more gets no update from bump-it and no fix from secure-it.
+- **Search has bounds.** bump-it looks at the ten newest versions in each line that don't have to wait, and an action with 2,000 releases or more gets no update from bump-it and no fix from secure-it.
 - **The local tools need a Mac with Apple silicon** and [these programs](adopting-tools.md#prerequisites). There is a read-only preview, but no dry run.
 
 The full list is in [coverage gaps](coverage-gaps.md).

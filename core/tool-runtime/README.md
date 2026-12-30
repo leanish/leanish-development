@@ -25,11 +25,11 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 
 1. **Someone else pushed, or the state isn't the tool's:** leave it alone.
 2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from becoming ready: the next cases still apply.
-3. **The base moved:** recompute the plan on the new base.
+3. **The base moved:** recompute the plan on the new base. The agent runs only if code has to be adapted again.
 4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only failure is the gate's cooldown holding a version:** keep the draft and wait.
 5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only reported, and their pull requests stay open. When the attempts run out, the tool closes the pull request and says why.
 
-Waiting and marking ready use no model. A problem with one pull request doesn't stop the rest.
+Waiting and marking ready use no model. If the agent's CLI can't work, what needs it waits for the next `review`, without spending one of the two attempts. A problem with one pull request doesn't stop the rest.
 
 **What it can't see:** CI is read from GitHub Actions and commit statuses, so other apps' check runs don't count. If a check your ruleset requires from Actions hasn't reported, the draft is still marked ready, with the outcome `ready-missing-required`, because some workflows start only then. GitHub still blocks the merge. If GitHub doesn't let it read the rulesets, it can't notice that one is missing. Required checks of classic branch protection aren't read.
 

@@ -52,7 +52,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't guarantee that no young version runs before it's held.** Planning resolves Gradle candidates, and floor removals and dynamic versions can bring a young transitive. If only verification finds it, the fix stops, its issue names it, and the agent runs again on each run until it ages.
 - **A Maven version that the base already had in any configuration isn't new,** so an update that takes it to another one isn't held.
 - **One young version can hold a whole batch.** If a Gradle candidate brings one, the routine decision waits, unrelated fixes included. An unreadable date also waits.
-- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too ([rules](../secure-it/reference.md#what-a-run-does), step 2).
+- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too, until they age ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
 - **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
@@ -62,14 +62,15 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
 - **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
-- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it.
+- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. A fix that couldn't be planned isn't a gap: it doesn't keep open an issue whose advisories are gone.
 - **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
 - **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The text always names it.
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
-- **A retargeted early PR may be missing from the issue's attempt history.** Check the PR's current base on GitHub before deciding what to do next.
+- **A failed lookup can cost you a `take-early` authorization.** When secure-it can't tell who published a version, or its Maven POM is missing, that run can replace the fix's issue with another that has no authorization. The findings stay tracked: when the fix appears again, give it its own reason and label.
+- **An early PR that was moved to another base branch is missing from the issue's attempts** if several PRs came from its branch and none targets the base any more, because nothing says which one it was.
 - **The upgrade reminder for open issues from before 0.13.0 appears in the run's log and in the `notes` of its result.** The scheduled summary only counts it. If you use that one, follow the changelog's upgrade steps to identify which issues to close.
 
 **Closing an issue:**
@@ -107,6 +108,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't take a fix that brings another advisory,** even one that an exception covers. The run reports the package without a fix: move it by hand, and the exception lets the gate pass.
 - **An exception names one version.** If bump-it moves the package to another affected one, the PR passes with a warning, and the default branch's next scan fails until you update the exception. The person who reviews the PR has to notice it.
 - **When npm leaves a copy at its old version** after an override is raised, or removes the package, the whole routine update fails, and majors go on.
+- **Some npm overrides need a person when a fix is young or nested.** secure-it doesn't plan these: an override with both a version of its own and nested rules, copies under one root override that need different versions, and an alias whose real package has the override. The fix fails and the run says so: move the override and its floor by hand.
 - **If every copy an override governs is nested,** secure-it can't raise it again after bump-it did. A person has to move the override and its floor.
 - **secure-it only raises a plain root override** (`"lib": "1.0.0"`). If a scoped one (`"parent": { "lib": … }`) or one for a range (`"lib@^1"`) keeps a package from its fix, the fix fails and the run reports it. Move the override by hand.
 - **bump-it can't always set the version of a transitive npm package reached only through workspaces or other local links,** because npm ignores its temporary override there. If npm picks a version bump-it refuses, the whole routine can fail when the package is nested, has several copies, is optional or limited to some systems, or already has an override in the repository.
@@ -120,7 +122,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A version or name that makes an invalid branch name,** with `..` or ending in `.lock`, fails that update.
 - **A PR description has a length limit,** and a held one can lose table rows or be refused earlier than GitHub would.
 - **bump-it's notes about split packages count toward that limit too.** A routine whose plan barely fit can go over it and fail visibly. The other units go on.
-- **With Claude Code, a very large input fails before it starts:** it goes as one argument of the command, and the system limits those. On Linux, 128 KB each; on macOS, about 1 MB for all of them and the environment, so a bit less is left for it. No test covers this.
+- **With Claude Code, a very large input fails before it starts:** it goes as one argument of the command, and the system limits those. On Linux, 32 memory pages each, which is 128 KiB with the usual 4 KiB pages; on macOS, about 1 MB for all of them and the environment, so a bit less is left for it. No test covers this.
 
 ### Reviews of PRs
 
