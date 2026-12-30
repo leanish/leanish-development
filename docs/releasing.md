@@ -1,6 +1,6 @@
 # Releasing
 
-Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md), which includes an unprimed review of each candidate by someone who didn't implement it. This page has only what is specific to this repository.
+Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md). This page has only what is specific to this repository.
 
 - **The root version is the release.** Every workspace package stays private, and adopters use a reviewed commit.
 - **One package goes to npm:** [`@leanish/agent-runtime`](#publishing-leanishagent-runtime), staged from each stable release.
@@ -14,7 +14,7 @@ Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/ma
 
 **3. If the gate changed, get its CI evidence from Actions,** with a PR (compare) and a push to the default branch (scan) in repositories pinned to the candidate. Running the tools doesn't move those pins.
 
-**4. Last, the benchmark: run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs. Do it only when the candidate is approved and just the final release is left: every review, the last one included, and every other check found no blocker. So that last review doesn't wait for this step. If the benchmark finds a blocker, the fix needs a new candidate.
+**4. Last, the benchmark: run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs. Do it only when the candidate is approved and just the final release is left: every other check found no blocker.
 
 ```bash
 node core/setup/src/cli.ts release --candidate v<version>-rc.<n>
