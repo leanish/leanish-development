@@ -78,7 +78,7 @@ function literal(text: string): string {
     .replace(/[\\`*_{}[\]<>#|~&!]/g, "\\$&")
     // At its start, these would open a list inside this one, or draw a line.
     .replace(/^(\d+)(?=[.)](?:\s|$))/, "$1\\")
-    .replace(/^[-+](?=\s|$|-+[-\s]*$)/, "\\$&")
+    .replace(/^(?:[-+](?=\s|$)|-(?=[-\s]*$))/, "\\$&")
     // HTML shows several spaces as one, and a path with two isn't the one with one.
     .replace(/ {2,}/g, (spaces) => ` ${"&nbsp;".repeat(spaces.length - 1)}`);
 }
