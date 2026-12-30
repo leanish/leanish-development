@@ -45,8 +45,7 @@ describe("a website's tabs", () => {
     const tabs = { n: '<button role="tab" id="n" aria-controls="p">npm</button>', y: '<button role="tab" id="y">Yarn</button>' };
     const { text, problem } = read(`<div><div role="tablist">${order.map((id) => tabs[id as "n" | "y"]).join("")}</div><div role="tabpanel">npm install widget</div><div role="tabpanel" id="p" aria-labelledby="y">yarn add widget</div></div>`);
     expect(problem).toBeDefined();
-    expect(text).toContain("**Yarn**\n\nyarn add widget");
-    expect(text).not.toContain("**npm**");
+    expect(text).not.toContain("**");
   });
 
   it.each([
@@ -82,6 +81,9 @@ describe("a website's tabs", () => {
     ["roles name no panel, so they may be in another order", '<div><div role="tablist"><button role="tab" data-bs-target="#n">npm</button><button role="tab" data-bs-target="#y">Yarn</button></div><div><div role="tabpanel" id="y">yarn add widget</div><div role="tabpanel" id="n">npm install widget</div></div></div>'],
     ["one is in another container and nothing names it", '<div><div><div role="tablist"><button role="tab" aria-controls="p0" id="t0">npm</button><button role="tab" id="t1">Yarn</button></div><div role="tabpanel" id="p0">a</div></div><div role="tabpanel">b</div></div>'],
     ["two lists name the same panels", '<div><div role="tablist"><button role="tab" aria-controls="p0" id="t0">npm</button></div><div role="tabpanel" id="p0">a</div></div><div><div role="tablist"><button role="tab" aria-controls="p0" id="t0">Yarn</button></div><div role="tabpanel" id="p0">b</div></div>'],
+    ["each panel names the other's tab", '<div role="tablist"><button role="tab" id="t0" aria-controls="p0">npm</button><button role="tab" id="t1" aria-controls="p1">Yarn</button></div><div role="tabpanel" id="p0" aria-labelledby="t1">a</div><div role="tabpanel" id="p1" aria-labelledby="t0">b</div>'],
+    ["a generator's tab names a panel outside its set", '<div class="tabs-container"><ul role="tablist"><li role="tab" aria-controls="p">npm</li></ul><div><div role="tabpanel">a</div></div></div><div role="tabpanel" id="p">b</div>'],
+    ["a panel outside its set names a generator's tab", '<div class="tabs-container"><ul role="tablist"><li role="tab" id="t">npm</li></ul><div><div role="tabpanel">a</div></div></div><div role="tabpanel" aria-labelledby="t">b</div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");

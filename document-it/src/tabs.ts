@@ -21,57 +21,49 @@ const SHAPES: ReadonlyArray<Shape> = [
  * own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
-  const lists: Array<{ readonly list: Element; readonly tabs: ReadonlyArray<Element>; readonly pairs: ReadonlyMap<Element, Element> }> = [];
-  const claims = new Map<Element, Set<Element>>();
-  for (const shape of SHAPES) {
+  const found = SHAPES.flatMap((shape) => {
     const panels = all(content, shape.panel);
-    for (const list of all(content, shape.list)) {
-      const tabs = all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list);
-      const pairs = paired(tabs, panels, panelsInOrder(list, shape, content));
-      for (const [panel, tab] of pairs) claims.set(panel, (claims.get(panel) ?? new Set()).add(tab));
-      lists.push({ list, tabs, pairs });
-    }
+    return all(content, shape.list).map((list) => ({ shape, list, panels, tabs: all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list) }));
+  });
+  const claims = new Map<Element, Set<Element>>();
+  const claim = (panel: Element, tab: Element) => void claims.set(panel, (claims.get(panel) ?? new Set()).add(tab));
+  for (const { panels, tabs } of found) {
+    for (const panel of panels) for (const tab of tabs) if (names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel)) claim(panel, tab);
+  }
+  // By their place only where the page names nothing of theirs, which could say otherwise.
+  const named = new Set([...claims].flatMap(([panel, tabs]) => [panel, ...tabs]));
+  for (const { shape, list, tabs } of found) {
+    const panels = panelsOfSet(list, shape, content);
+    const says = (element: Element) => named.has(element) || element.hasAttribute("aria-controls") || element.hasAttribute("aria-labelledby");
+    if (panels.length === tabs.length && ![...panels, ...tabs].some(says)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
   }
   // All of them are paired before any is written: a panel's new text could be read as part of another's label.
   const labels = new Map<Element, string>();
-  for (const [panel, tabs] of claims) {
-    const [tab] = tabs;
+  const written = new Set<Element>();
+  for (const [panel, [tab, ...others]] of claims) {
     const label = labelOf(tab!);
     // Inside a code block, a label would read as part of the code: those are left without one.
-    if (tabs.size === 1 && label !== "" && panel.parentElement!.closest("pre") === null) labels.set(panel, label);
+    if (others.length > 0 || label === "" || panel.parentElement!.closest("pre") !== null) continue;
+    labels.set(panel, label);
+    written.add(tab!);
   }
   const told = SHAPES.every((shape) => {
     const filled = all(content, shape.panel).filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
     return filled.length < 2 || filled.every((panel) => labels.has(panel));
   });
-  for (const { list, tabs, pairs } of lists) {
-    const written = new Set([...pairs].filter(([panel]) => labels.has(panel)).map(([, tab]) => tab));
-    if (tabs.length > 0 && written.size === tabs.length) list.remove();
-  }
+  for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab))) list.remove();
   for (const [panel, label] of labels) panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
   return told;
 }
 
-/** The panels that go with `list`'s tabs by their place: only where its generator writes a set, and no other list is in it. */
-function panelsInOrder(list: Element, { set, list: lists, panel }: Shape, content: Element): ReadonlyArray<Element> {
+/** The panels in the set that `list`'s generator writes, if it's one that does and no other list is in it. */
+function panelsOfSet(list: Element, { set, list: lists, panel }: Shape, content: Element): ReadonlyArray<Element> {
   const container = set === undefined ? null : list.closest(set);
   if (container === null) return [];
   // A set inside another's panel ends there.
   const around = (element: Element) => element.parentElement!.closest(panel) ?? content;
   const own = (selector: string) => all(container, selector).filter((element) => around(element) === around(list));
   return own(lists).length === 1 ? own(panel) : [];
-}
-
-/** Each panel's tab: the one the page names and, only where it contradicts nothing it names, the one in its place. */
-function paired(tabs: ReadonlyArray<Element>, panels: ReadonlyArray<Element>, ordered: ReadonlyArray<Element>): ReadonlyMap<Element, Element> {
-  const inOrder = tabs.length === ordered.length
-    && ordered.every((panel, i) => tabs.every((tab, j) => i === j || !(names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel))));
-  return new Map(panels.flatMap((panel) => {
-    const labelling = tabs.filter((tab) => names(panel, "aria-labelledby", tab));
-    const named = labelling.length > 0 ? labelling : tabs.filter((tab) => names(tab, "aria-controls", panel));
-    const tab = named.length === 1 ? named[0] : inOrder ? tabs[ordered.indexOf(panel)] : undefined;
-    return tab === undefined ? [] : [[panel, tab] as const];
-  }));
 }
 
 function names(element: Element, attribute: string, other: Element): boolean {

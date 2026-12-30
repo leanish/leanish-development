@@ -24,7 +24,8 @@ export class CodingAgentExitError extends RuntimeError {
 
   constructor(message: string, reason: string) {
     super(message);
-    this.reason = reason.slice(-500);
+    // Without the half of a character that the cut can leave first.
+    this.reason = reason.slice(-500).replace(/^[\uDC00-\uDFFF]/, "");
   }
 }
 

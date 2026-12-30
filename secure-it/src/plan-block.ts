@@ -33,8 +33,9 @@ const WARNING_END = "<!-- /secure-it cooldown warning -->";
 /**
  * Identity includes version targets, or exact removed floor records and the jointly resolved npm bytes. As canonical
  * JSON, whatever order a body's keys come in: the signature on a PR's state reads its plan the same way, so a plan it
- * vouches for is never a different plan here. A required version that base already has changes nothing: 0.13.0 wrote it
- * as a move to itself and without `retained`, and its PRs still have the same plan.
+ * vouches for is never a different plan here. Moves to the same version and `retained` are left out on purpose: 0.13.0
+ * wrote a required version that base already has as the first and without the second, and its open PRs are used again.
+ * One of them can keep the edit that such a move made to a declaration.
  */
 export function planDigest(plan: ChangePlan): string {
   const moves = plan.moves.filter((move) => move.from !== move.to)
