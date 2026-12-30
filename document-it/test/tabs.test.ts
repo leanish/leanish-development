@@ -1,4 +1,4 @@
-// The markup of each case is what the generator publishes, cut down to its structure.
+// The markup of each generator is a page of its own site, cut down to its structure.
 import { describe, expect, it } from "vitest";
 
 import { readHtml } from "../src/website.ts";
@@ -17,6 +17,8 @@ describe("a website's tabs", () => {
     ["Sphinx Tabs", '<div><div role="tablist"><button role="tab" id="t0" aria-controls="p0">npm</button><button role="tab" id="t1" aria-controls="p1">Yarn</button></div><div role="tabpanel" id="p0">npm install widget</div><div role="tabpanel" id="p1">yarn add widget</div></div>'],
     ["Mintlify", '<div><div><div><div role="tablist"><button role="tab" id="npm-tab">npm</button><button role="tab" id="yarn-tab">Yarn</button></div></div></div><div role="tabpanel">npm install widget</div><div role="tabpanel">yarn add widget</div></div>'],
     ["Material for MkDocs", '<div class="tabbed-set tabbed-alternate"><input id="a" type="radio"><input id="b" type="radio"><div class="tabbed-labels"><label for="a">npm</label><label for="b">Yarn</label></div><div class="tabbed-content"><div class="tabbed-block">npm install widget</div><div class="tabbed-block">yarn add widget</div></div></div>'],
+    ["Bootstrap", '<div><nav><div role="tablist"><button role="tab" id="t0" aria-controls="p0">npm</button><button role="tab" id="t1" aria-controls="p1">Yarn</button></div></nav><div><div role="tabpanel" id="p0">npm install widget</div><div role="tabpanel" id="p1">yarn add widget</div></div></div>'],
+    ["each panel in its own container", '<div><div role="tablist"><b role="tab">npm</b><b role="tab">Yarn</b></div><section><div role="tabpanel">npm install widget</div></section><section><div role="tabpanel">yarn add widget</div></section></div>'],
     ["VitePress", '<div class="vp-code-group"><div class="tabs"><input type="radio" id="a"><label for="a">npm</label><input type="radio" id="b"><label for="b">Yarn</label></div><div class="blocks"><div class="language-sh active">npm install widget</div><div class="language-sh">yarn add widget</div></div></div>'],
   ])("start with their label: %s", (_, html) => {
     expect(read(html)).toMatchObject({ text: LABELLED });
@@ -26,6 +28,32 @@ describe("a website's tabs", () => {
   it("go by the label the page names for each, whatever their order", () => {
     const html = '<div><div role="tablist"><button role="tab" id="y" aria-controls="py">Yarn</button><button role="tab" id="n" aria-controls="pn">npm</button></div><div role="tabpanel" id="pn">npm install widget</div><div role="tabpanel" id="py">yarn add widget</div></div>';
     expect(read(html).text).toBe(LABELLED);
+  });
+
+  it.each([
+    ["first", ["n", "y"]],
+    ["last", ["y", "n"]],
+  ])("can't be told apart when two name the same panel, with the wrong one %s", (_, order) => {
+    const tabs = { n: '<button role="tab" id="n" aria-controls="p">npm</button>', y: '<button role="tab" id="y">Yarn</button>' };
+    const { text, problem } = read(`<div><div role="tablist">${order.map((id) => tabs[id as "n" | "y"]).join("")}</div><div role="tabpanel">npm install widget</div><div role="tabpanel" id="p" aria-labelledby="y">yarn add widget</div></div>`);
+    expect(problem).toBeDefined();
+    expect(text).toContain("**Yarn**\n\nyarn add widget");
+    expect(text).not.toContain("**npm**");
+  });
+
+  it.each([
+    ["Material for MkDocs", '<div class="tabbed-set"><div class="tabbed-labels"><label>Windows</label><label>Linux</label></div></div><div class="tabbed-set"><div class="tabbed-content"><div class="tabbed-block">a</div><div class="tabbed-block">b</div></div></div>'],
+    ["roles", '<div><h2>Systems</h2><div role="tablist"><span role="tab">Windows</span><span role="tab">Linux</span></div><p>Pick one.</p><div><div role="tabpanel">a</div><div role="tabpanel">b</div></div></div>'],
+    ["roles, straight in the page", '<div><div role="tablist"><span role="tab">Windows</span><span role="tab">Linux</span></div></div><div><div role="tabpanel">a</div><div role="tabpanel">b</div></div>'],
+  ])("never take another set's labels: %s", (_, html) => {
+    const { text, problem } = read(html);
+    expect(problem).toBeDefined();
+    expect(text).not.toContain("**");
+  });
+
+  it("don't count in the navigation, which the export leaves out", () => {
+    const { text, problem } = read('<nav><div role="tabpanel">a</div><div role="tabpanel">b</div></nav><p>Install widget.</p>');
+    expect({ text, problem }).toEqual({ text: "Install widget.", problem: undefined });
   });
 
   it("keep each set's labels apart when one is inside another's panel", () => {
@@ -39,6 +67,8 @@ describe("a website's tabs", () => {
     ["the page names one of them out of its place, and not the others", '<div><div role="tablist"><button role="tab" id="n">npm</button><button role="tab">Yarn</button><button role="tab">pnpm</button></div><div role="tabpanel">a</div><div role="tabpanel" aria-labelledby="n">b</div><div role="tabpanel">c</div></div>'],
     ["two lists could be theirs", '<div><div role="tablist"><button role="tab">npm</button><button role="tab">Yarn</button></div><div role="tablist"><button role="tab">macOS</button><button role="tab">Linux</button></div><div role="tabpanel">a</div><div role="tabpanel">b</div></div>'],
     ["their labels have no text", '<div><div role="tablist"><button role="tab"><svg></svg></button><button role="tab"><svg></svg></button></div><div role="tabpanel">a</div><div role="tabpanel">b</div></div>'],
+    ["one of them has none, though the other does", '<div><div role="tablist"><button role="tab" id="n">npm</button><button role="tab">Yarn</button></div><div role="tabpanel">a</div><div role="tabpanel" aria-labelledby="n">b</div></div>'],
+    ["each is in its own container, with fewer labels", '<div><div role="tablist"><b role="tab">npm</b></div><section><div role="tabpanel">a</div></section><section><div role="tabpanel">b</div></section></div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");
