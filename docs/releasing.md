@@ -1,6 +1,6 @@
 # Releasing
 
-Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md): the reviews come first, by someone who didn't implement the changes, on a fixed commit of main. Only a commit that passed them is tagged as a candidate. This page has only what is specific to this repository.
+Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/main/skills/wip/release-flow/SKILL.md). This page has only what is specific to this repository.
 
 - **The root version is the release.** Every workspace package stays private, and adopters use a reviewed commit.
 - **One package goes to npm:** [`@leanish/agent-runtime`](#publishing-leanishagent-runtime), staged from each stable release.
@@ -8,15 +8,13 @@ Releases follow [release-flow](https://github.com/leanish/leanish-skills/blob/ma
 
 ## Candidates
 
-A candidate has already passed its reviews and this repository's CI. What's left is to try it for real:
-
 **1. Publish the tag as a prerelease,** so that the guided installer can install it by name: `gh release create v<version>-rc.<n> --prerelease --verify-tag`. This repository's settings make it immutable, and the installer refuses one that isn't.
 
 **2. If guided setup changed, install the candidate for real:** `release --candidate v<version>-rc.<n>`, then that tag as `--release`, with the fixture repositories opted in. Go through adopting the gate, a test run, the scheduled task, its readback and one unattended run. A candidate can touch only fixture repositories: `gate`, `batch`, `test-run` and `schedule` refuse any other. After the stable release, move the task to it (`schedule ... --release v<version>`) or delete it.
 
 **3. If the gate changed, get its CI evidence from Actions,** with a PR (compare) and a push to the default branch (scan) in repositories pinned to the candidate. Running the tools doesn't move those pins.
 
-**4. Last, the benchmark: run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs. Do it only when every other check of the candidate found no blocker, and just the final release is left. If any of these steps finds a blocker, the fix makes a new commit, which goes through the reviews before it gets a new candidate.
+**4. Last, the benchmark: run the fixture repositories once per agent,** Claude Code first and then Codex, with nothing else writing their configs. Do it only when the candidate is approved and just the final release is left: every other check found no blocker.
 
 ```bash
 node core/setup/src/cli.ts release --candidate v<version>-rc.<n>
