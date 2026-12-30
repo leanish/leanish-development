@@ -13,6 +13,7 @@ import { type RepositoryOverrides, repositoryOverrides } from "@leanish/tool-run
 
 import { withGradleParents } from "./gradle-parents.ts";
 import { withParents } from "./npm-parents.ts";
+import { bringsYoung } from "./npm-required-plan.ts";
 import { type ChangePlan, type FixWork, youngUnits, packageKey, planFor, type SecurityUnit, withUnsupportedCarriers } from "./plan.ts";
 import { asError, type Execution, type PlanBase } from "./execution.ts";
 
@@ -115,11 +116,11 @@ export async function withRequiredYoung(execution: Execution, units: ReadonlyArr
       : undefined;
     return { ...unchanged, failures: new Map([[aged, failure]]), ...(ungrouped === undefined ? {} : { ungrouped }) };
   }
-  const moved = new Set((plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => `npm|${target.root.name}`));
+  const moved = new Set((plan.requiredNpm ?? []).filter(bringsYoung).map((target) => `npm|${target.root.name}`));
   if (moved.size === 0) return unchanged;
   // requiredNpmPlan's coupled sets keep only moved packages: each young requirement joins its root and target here
   // instead, so roots requiring one young companion move together. An aged companion joins nothing: it holds no one.
-  const bridges = (plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => [`npm|${target.root.name}`, `npm|${target.name}`]);
+  const bridges = (plan.requiredNpm ?? []).filter(bringsYoung).map((target) => [`npm|${target.root.name}`, `npm|${target.name}`]);
   for (;;) {
     const size = moved.size;
     for (const set of [...(plan.coupled ?? []), ...bridges]) if (set.some((key) => moved.has(key))) for (const key of set) moved.add(key);

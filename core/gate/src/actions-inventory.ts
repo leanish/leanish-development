@@ -110,7 +110,7 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
     }
   };
   const record = (value: string, comment: string | undefined) => {
-    if (value.startsWith("./")) local.push(value);
+    if (isLocal(value)) local.push(value);
     else if (value.startsWith("docker://")) docker.push(`${value} (${file})`);
     else {
       const match = remoteAction(value);
@@ -124,7 +124,12 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
 
 /** Whether a value outside a job or step reads as an action reference, so counting it errs toward checking more. */
 function readsAsAction(value: string): boolean {
-  return value.startsWith("./") || value.startsWith("docker://") || remoteAction(value) !== undefined;
+  return isLocal(value) || value.startsWith("docker://") || remoteAction(value) !== undefined;
+}
+
+/** A path in the same repository. GitHub reads `$/` from the repository and commit of the file that has it, which here is the tree itself. */
+function isLocal(value: string): boolean {
+  return value.startsWith("./") || value.startsWith("$/");
 }
 
 /** Every `uses:` in the tree's workflows and actions, local actions followed. */
@@ -158,7 +163,7 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
       docker.push(...parsed.docker);
       for (const local of parsed.local) {
         // `(?<!\/)`: starting only at the run's first slash, a long run isn't rescanned from each slash.
-        const path = posix.normalize(local.replace(/(?<!\/)\/+$/, ""));
+        const path = posix.normalize(local.replace(/^\$\//, "./").replace(/(?<!\/)\/+$/, ""));
         // A working tree would read it from outside the checkout, a commit can't: refused before any read, the same on both.
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
         queue.push(

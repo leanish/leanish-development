@@ -95,12 +95,20 @@ async function auditDirectory(directory: string, run: AuditRun): Promise<{ name:
 async function auditExternal({ external, config }: { external: string; config: string }, run: AuditRun): Promise<{ name: string; audit: ExternalAudit }> {
   const { directory, covers } = await sourceNamed(external, config);
   // By their real paths, so that a link can't list a checkout twice.
-  const projects = await Promise.all(covers.map(async (path) => checkoutAt(await realpath(path))));
+  const projects = await Promise.all(covers.map(async (path) => checkoutAt(await coveredPath(external, path))));
   projectNames(projects.map(({ path }) => path));
   // The agent reads the whole project, so it would also get the pages that are kept from it, and take the others for the project's own.
   const around = projects.find(({ path }) => isAtOrInside(realPath(directory), realPath(path)));
   if (around !== undefined) throw new Error(`${external}: its directory, ${directory}, is inside ${around.path}, one of the projects it covers; export the pages somewhere else`);
   return { name: external, audit: await withExternalDocs(external, directory, isolation(run.readDeny).readDenied, (docs) => auditExternalDocs(docs, projects, run)) };
+}
+
+async function coveredPath(external: string, path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch (err) {
+    throw new Error(`${external}: can't open ${path}, one of the projects it covers: ${(err as Error).message}`, { cause: err });
+  }
 }
 
 async function sourceNamed(name: string, config: string): Promise<ExternalDocsSource> {
@@ -226,8 +234,9 @@ function write(stream: NodeJS.WritableStream, text: string): Promise<void> {
 
 async function checkoutAt(directory: string): Promise<WorkingCopy> {
   const env = { ...process.env, ...await noOtherRepository() };
-  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "HEAD", "--abbrev-ref", "HEAD"], { env });
-  const [headSha, branch] = stdout.trim().split("\n") as [string, string];
+  const { stdout } = await promisify(execFile)("git", ["-C", directory, "rev-parse", "--is-inside-work-tree", "HEAD", "--abbrev-ref", "HEAD"], { env });
+  const [inWorkTree, headSha, branch] = stdout.trim().split("\n") as [string, string, string];
+  if (inWorkTree !== "true") throw new Error(`${directory} has Git's own data and no files of the project; give its checkout`);
   return { projectId: basename(directory), path: directory, branch, headSha };
 }
 

@@ -16,7 +16,7 @@ function git(directory: string, ...args: string[]): string {
 }
 
 /** The address of a wiki with `pages`, and symbolic links from the names in `links`. */
-export function wikiWith(pages: Readonly<Record<string, string | Buffer>>, links: Readonly<Record<string, string>> = {}): string {
+export function wikiWith(pages: Readonly<Record<string, string | Buffer>>, links: Readonly<Record<string, string>> = {}, submodules: ReadonlyArray<string> = []): string {
   const root = tempDir();
   const wiki = join(root, "widget.wiki.git");
   git(root, "init", "-q", "--bare", "-b", "master", wiki);
@@ -25,6 +25,7 @@ export function wikiWith(pages: Readonly<Record<string, string | Buffer>>, links
     git(wiki, "update-index", "--add", "--cacheinfo", `${mode},${git(wiki, "hash-object", "-w", put(join(root, "blob"), content))},${path}`);
   for (const [path, content] of Object.entries(pages)) add("100644", path, content);
   for (const [path, target] of Object.entries(links)) add("120000", path, target);
+  for (const path of submodules) git(wiki, "update-index", "--add", "--cacheinfo", `160000,${"a".repeat(40)},${path}`);
   if (Object.keys(pages).length > 0) git(wiki, "update-ref", "refs/heads/master", git(wiki, "commit-tree", git(wiki, "write-tree"), "-m", "pages"));
   return wiki;
 }

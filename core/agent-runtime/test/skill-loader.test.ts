@@ -86,6 +86,11 @@ describe("parseSkillFile", () => {
     expect(parseSkillFile(raw, "support", "/path")).toEqual({ name: "support", body: raw.trim(), path: "/path" });
   });
 
+  it.each(["\n", "\r\n"])("rejects a skill's broken frontmatter after a blank line, instead of taking it for its text (%j)", (end) => {
+    const raw = ["", "---", "description: one: two", "inputSchema:", "  type: object", "---", "Body"].join(end);
+    expect(() => parseSkillFile(raw, "ask", "/path")).toThrowError(/frontmatter YAML failed to parse/);
+  });
+
   it("reads a file that starts with a byte order mark as body only", () => {
     expect(parseSkillFile(`\uFEFF${ASK_SKILL}`, "ask", "/path")).toEqual({ name: "ask", body: ASK_SKILL.trim(), path: "/path" });
   });

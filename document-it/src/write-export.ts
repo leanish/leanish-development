@@ -1,5 +1,5 @@
 /** Exports documentation to a directory that `document-it --external` can audit. */
-import { mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -103,6 +103,8 @@ function restore(previous: string, target: string, cause: Error): void {
 function checkReplaceable(directory: string, target: string): void {
   let entries: ReadonlyArray<string>;
   try {
+    // Replacing it would leave the export it leads to where it is, and out of date.
+    if (lstatSync(directory).isSymbolicLink()) throw new Error(`${target} is a link, so it won't be replaced; give the directory it leads to`);
     entries = readdirSync(directory);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return;

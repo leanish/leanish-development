@@ -122,6 +122,19 @@ describe("temporary exact npm declarations", () => {
     expect(restored).toBe(outcome === "success");
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe(original);
   });
+  it("installs an alias's package under the alias's name, and leaves its declaration as it was", async () => {
+    const dir = await mkdtemp(join(process.cwd(), ".exact-test-"));
+    dirs.push(dir);
+    const manifest = { dependencies: { lib: "npm:real-lib@^1.0.0" } };
+    const graph = new NpmGraph({ packages: { "": manifest, "node_modules/lib": { name: "real-lib", version: "1.0.0" } } });
+    const pinned = pinnedManifests(graph, [{ copy: graph.copies()[0]!, target: "1.1.0" }], new Map([["", manifest]]), repositoryOverrides(manifest));
+    await writeFile(join(dir, "package.json"), json(manifest));
+    const seen: unknown[] = [];
+    const read = async () => void seen.push(JSON.parse(await readFile(join(dir, "package.json"), "utf8")));
+    await resolveExact(dir, new Map([["", json(manifest)]]), pinned, read, read);
+    expect(seen).toEqual([{ dependencies: { lib: "npm:real-lib@1.1.0" } }, manifest]);
+  });
+
   it("keeps a plain root override consistent with its temporary direct spec", () => {
     const manifest = { dependencies: { lib: "^1.0.0" }, overrides: { lib: "^1.0.0" } };
     const graph = new NpmGraph({ packages: { "": manifest, "node_modules/lib": { version: "1.0.0" } } });

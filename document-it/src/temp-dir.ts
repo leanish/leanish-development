@@ -38,7 +38,10 @@ export async function withTempDir<T>(parent: string, prefix: string, use: (direc
     directory = mkdtempSync(join(realpathSync(parent), prefix));
     return await use(directory);
   } finally {
-    if (directory !== undefined) await rm(directory, { recursive: true, force: true });
-    if (!handling) stop();
+    try {
+      if (directory !== undefined) await rm(directory, { recursive: true, force: true });
+    } finally {
+      if (!handling) stop();
+    }
   }
 }

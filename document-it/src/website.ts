@@ -93,7 +93,7 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
       agent.destroy();
     }
     if (queue.length > 0) pages.skip(`${queue.length} more links under ${source}`, pages.full ? `beyond the first ${pages.written.length} pages` : `not reached in ${siteTimeoutMs / 60_000} minutes`);
-    if (dropped > 0) pages.skip(`${dropped} links under ${source}`, "too many or too long to follow");
+    if (dropped > 0) pages.skip(`${dropped} link occurrences under ${source}`, "too many or too long to follow");
     return {};
   };
 }
@@ -171,7 +171,7 @@ async function body(response: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-const NOT_PUBLIC_IPV4 = blockList("ipv4", ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3"]);
+const NOT_PUBLIC_IPV4 = blockList("ipv4", ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3"]);
 const GLOBAL_IPV6 = blockList("ipv6", ["2000::/3"]);
 // Within it: protocols and benchmarks, documentation, and a way to reach an IPv4 address.
 const NOT_PUBLIC_IPV6 = blockList("ipv6", ["2001::/23", "2001:db8::/32", "3fff::/20", "2002::/16"]);

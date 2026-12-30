@@ -458,6 +458,20 @@ jobs:
     expect(root.uses.map((use) => use.name)).toEqual(["actions/setup-node"]);
   });
 
+  it("reads `$/` as a path in the same repository, wherever the file that has it is", async () => {
+    const setup = "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n";
+    const { files, uses, gaps } = await readActionsInventory(tree({
+      ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/tools/build\n      - uses: $/gone\n  b:\n    uses: $/.github/workflows/shared.yml\n",
+      ".github/workflows/shared.yml": "on: workflow_call\njobs: {}\n",
+      "tools/build/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: $/tools/setup\n",
+      "tools/setup/action.yml": setup,
+    }));
+    expect([...files].sort()).toEqual([".github/workflows/ci.yml", ".github/workflows/shared.yml", "tools/build/action.yml", "tools/setup/action.yml"]);
+    expect(uses.map((use) => use.name)).toEqual(["actions/setup-node"]);
+    expect(gaps).toEqual(["GitHub Actions local action $/gone (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"]);
+    await expect(readActionsInventory(tree({ ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/../x\n" }))).rejects.toThrow("points outside the repository");
+  });
+
   it("reads a local reusable workflow once, as the workflow it is, and reports one that doesn't exist", async () => {
     const caller = `on: push
 jobs:

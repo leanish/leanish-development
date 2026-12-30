@@ -12,6 +12,7 @@ import type { Ecosystem } from "@leanish/gate/versions";
 import { uniqueVersions, versionKey } from "@leanish/gate/package-version";
 
 import type { Assessment, DecisionMove, ObservedFinding, PackageVersion, SubjectAssessment, YoungVersion } from "./issue-model.ts";
+import { bringsYoung } from "./npm-required-plan.ts";
 import { type ChangePlan, packageKey, type SecurityUnit, type Selection } from "./plan.ts";
 import { youngAt } from "./young-at.ts";
 
@@ -26,6 +27,7 @@ export interface AssessmentInputs {
   readonly sha: string;
   /** No inventory problem and no coverage gap: only then may a finding be concluded gone. */
   readonly complete: boolean;
+  readonly scanComplete: boolean;
   readonly observations: ReadonlyArray<ObservedFinding>;
   readonly units: ReadonlyArray<PlannedUnit>;
   readonly blocked: Selection["blocked"];
@@ -89,7 +91,7 @@ export async function assessmentOf(inputs: AssessmentInputs): Promise<Assessment
             : `no fix was planned for it this run: ${cause}` };
     subjects.push({ subject: { kind: "package", ecosystem, name }, findings, status });
   }
-  return { base: inputs.base, sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, subjects };
+  return { base: inputs.base, sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, scanComplete: inputs.scanComplete, subjects };
 }
 
 /**
@@ -121,7 +123,7 @@ export function decisionMoves(plan: ChangePlan): DecisionMove[] {
 export async function youngOf(unit: SecurityUnit, plan: ChangePlan, inputs: Pick<AssessmentInputs, "trusted" | "eligibleAt" | "now">): Promise<YoungVersion[]> {
   const young: PackageVersion[] = [
     ...unit.work.filter((fix) => fix.to !== undefined && !fix.to.aged && !inputs.trusted(fix)).map((fix) => ({ ecosystem: fix.ecosystem, name: fix.name, version: fix.to!.version })),
-    ...(plan.requiredNpm ?? []).filter((target) => target.exempt).map((target) => ({ ecosystem: "npm" as const, name: target.name, version: target.version })),
+    ...(plan.requiredNpm ?? []).filter(bringsYoung).map((target) => ({ ecosystem: "npm" as const, name: target.name, version: target.version })),
   ];
   const induced = unit.work.flatMap((fix) => (fix.induced ?? []).map((entry) => ({ ecosystem: "Maven" as const, ...entry })))
     .filter((pkg) => !inputs.trusted(pkg));

@@ -10,6 +10,7 @@
  */
 import { unexcusedProblem, type Exceptions } from "./exceptions.ts";
 import type { Comparison, Finding } from "./findings.ts";
+import { versionKey } from "./package-version.ts";
 import type { Snapshot } from "./snapshot.ts";
 
 export interface FindingVerdict {
@@ -18,7 +19,8 @@ export interface FindingVerdict {
   readonly notes: ReadonlyArray<string>;
 }
 
-export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions, snapshot: Snapshot, today: string): FindingVerdict {
+/** `unread`: the versions head may still have where it no longer checks (`versionKey`). */
+export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions, snapshot: Snapshot, today: string, unread: ReadonlySet<string> = new Set()): FindingVerdict {
   const failures: string[] = [];
   const warnings: string[] = [];
   for (const finding of comparison.added) {
@@ -35,7 +37,7 @@ export function comparisonVerdict(comparison: Comparison, exceptions: Exceptions
     else if (finding.repositoryOnly) warnings.push(repositoryOnly(problem));
     else failures.push(finding.reviewed ? problem : unchecked(problem));
   }
-  const notes = comparison.fixed.map((finding) => `fixed: ${describe(finding)}`);
+  const notes = comparison.fixed.map((finding) => `${unread.has(versionKey(finding)) ? "no longer checked" : "fixed"}: ${describe(finding)}`);
   return { failures, warnings, notes };
 }
 

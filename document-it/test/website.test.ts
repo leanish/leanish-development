@@ -151,7 +151,7 @@ describe("gatherWebsite", () => {
   it("counts the links that are too many or too long to follow", async () => {
     const links = Array.from({ length: 5001 }, (_, i) => `<a href="${i}">x</a>`).join("");
     const { skipped } = await copy({ "/docs/": page(`<a href="${"a".repeat(3000)}">x</a>${links}`) }, { siteTimeoutMs: 300 });
-    expect(skipped.at(-1)).toBe(`2 links under ${SITE}/docs/: too many or too long to follow`);
+    expect(skipped.at(-1)).toBe(`2 link occurrences under ${SITE}/docs/: too many or too long to follow`);
   });
 
   it("doesn't resolve links from a base that is too long", async () => {
@@ -267,7 +267,7 @@ it.each(["8.8.8.8", "172.15.0.1", "172.32.0.1", "2606:4700::1111"])("takes %s as
   expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(true);
 });
 
-it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1", "2001:2::1", "3fff::1"])("doesn't take %s as public", (address) => {
+it.each(["127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "192.88.99.1", "0.0.0.0", "224.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::a00:1", "2002:a00:1::", "2001:db8::1", "2001:2::1", "3fff::1"])("doesn't take %s as public", (address) => {
   expect(isPublic({ address, family: address.includes(":") ? 6 : 4 })).toBe(false);
 });
 

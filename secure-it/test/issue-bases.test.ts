@@ -24,7 +24,7 @@ const FINDING: ObservedFinding = { ecosystem: "npm", name: "lib", ids: ["GHSA-1"
 const MOVES = [{ ecosystem: "npm" as const, name: "lib", from: "1.0.0", to: "1.0.1" }];
 const FIX: SubjectAssessment = { subject: { kind: "decision", moves: MOVES }, findings: [FINDING], status: { kind: "eligible", trusted: [] } };
 
-const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, subjects });
+const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, scanComplete: true, subjects });
 const run = (issues: FakeIssues, assessment: Assessment) => syncIssues({ issues, repo: REPO, base: assessment.base, trust: TEST_TRUST, clean: (body) => body }, assessment);
 const numbersOf = (result: Awaited<ReturnType<typeof run>>) => result.tracked.map((issue) => issue.number);
 
@@ -179,18 +179,35 @@ describe("an early attempt whose PR targets another base branch", () => {
   it.each([{ how: "attached before it moved", attempt: { pr: 7 } }, { how: "never attached", attempt: {} }])("ends it as interrupted, not as merged, when its PR ($how) was merged there", async ({ attempt }) => {
     const { issues, client, assessment, tracked } = await attempting(attempt, RELEASE);
     const notes = await recoverAttempts(client, tracked, assessment);
-    expect(notes).toEqual([`#1: attempt a1 ended (interrupted)${attempt.pr === undefined ? "" : `: #7 now targets ${RELEASE}`}`]);
+    expect(notes).toEqual([`#1: attempt a1 has PR #7 and ended (interrupted): #7 now targets ${RELEASE}`]);
     const body = issues.issues.get(1)!.body;
-    expect(recordOf(body, sealFor(REPO))!.attempts).toMatchObject([{ id: "a1", outcome: "interrupted" }]);
+    expect(recordOf(body, sealFor(REPO))!.attempts).toMatchObject([{ id: "a1", pr: 7, outcome: "interrupted" }]);
     expect(body).toContain("**Waiting for the release-age wait.**");
   });
 
-  it("ends it as failed, without that PR, when its unit fails", async () => {
+  it("ends it as interrupted, with that PR, when its unit fails after publishing it", async () => {
     const { issues, client, assessment } = await attempting({}, RELEASE);
+    await endAttempt(client, 1, "a1", assessment);
+    expect(recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts).toMatchObject([{ pr: 7, outcome: "interrupted" }]);
+  });
+
+  it.each(["none", "several"])("names no PR when %s could be its own", async (count) => {
+    const { issues, client, assessment } = await attempting({}, RELEASE);
+    if (count === "none") client.github.prs.clear();
+    else client.github.prs.set(8, ownPr({ number: 8, headRef: BRANCH, baseRef: RELEASE }));
     await endAttempt(client, 1, "a1", assessment);
     const [attempt] = recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts;
     expect(attempt).toMatchObject({ outcome: "failed" });
     expect(attempt!.pr).toBeUndefined();
+  });
+
+  it("takes the one into its own branch before one that was moved", async () => {
+    const { issues, client, assessment } = await attempting({}, RELEASE);
+    client.github.prs.set(8, ownPr({ number: 8, headRef: BRANCH, baseRef: "main" }));
+    await endAttempt(client, 1, "a1", assessment);
+    const [attempt] = recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts;
+    expect(attempt).toMatchObject({ pr: 8 });
+    expect(attempt!.outcome).toBeUndefined();
   });
 
   it("still takes one merged into its own branch for its fix", async () => {

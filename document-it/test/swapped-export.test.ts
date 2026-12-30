@@ -1,8 +1,8 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { withExternalDocs } from "../src/external-docs.ts";
 import { readOwnFile, realPath } from "../src/own-file.ts";
@@ -10,6 +10,7 @@ import { exportWith, filesIn, put, tempDir } from "./fixtures.ts";
 
 /** What another process does right before a file whose path ends like `path` is opened, after every check on it. */
 const swap = vi.hoisted(() => ({ path: "", run: () => {} }));
+const withoutProc = vi.hoisted(() => ({ is: false }));
 
 vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
@@ -21,6 +22,10 @@ vi.mock("node:fs", async (original) => {
         swap.run();
       }
       return fs.openSync(path, flags);
+    },
+    readlinkSync: (path: string) => {
+      if (withoutProc.is) throw new Error(`ENOENT: ${path}`);
+      return fs.readlinkSync(path);
     },
   };
 });
@@ -50,6 +55,32 @@ describe("an export that changes while it's read", () => {
     const directory = exportWith({ "Home.md": "x" });
     before("/Home.md", () => replaceWithLink(join(directory, "Home.md"), join(outsideWith("Home.md"), "Home.md")));
     await expect(used(directory)).rejects.toThrow("ELOOP");
+  });
+
+  it("leaves out a page that grew past the limit, and reads no more of it than that", async () => {
+    const limit = 1024 * 1024;
+    const directory = exportWith({ "Grew.md": "x", "Largest.md": "x" });
+    before("/Grew.md", () => writeFileSync(join(directory, "Grew.md"), "x".repeat(3 * limit)));
+    await withExternalDocs("docs", directory, [], async (docs) => {
+      expect(filesIn(docs.workingCopy.path)).toEqual(["Largest.md"]);
+      expect(docs.skipped).toEqual(["Grew.md: larger than 1 MiB"]);
+    });
+    before("/Largest.md", () => writeFileSync(join(directory, "Largest.md"), "x".repeat(limit)));
+    writeFileSync(join(directory, "Grew.md"), "x");
+    expect((await used(directory)).map((text) => text.length)).toEqual([1, limit]);
+    expect(readOwnFile(join(realPath(directory), "Largest.md"), 10)).toHaveLength(10);
+  });
+
+  it("says what's missing where it can't tell what it opened", async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+    const directory = exportWith({ "Home.md": "x" });
+    onTestFinished(() => {
+      withoutProc.is = false;
+      Object.defineProperty(process, "platform", platform);
+    });
+    withoutProc.is = true;
+    Object.defineProperty(process, "platform", { ...platform, value: "linux" });
+    await expect(used(directory)).rejects.toThrow("an export can only be read where /proc is mounted");
   });
 
   it.each(["guide", "guide/deep"])("doesn't follow %s, a folder that became a link", async (folder) => {

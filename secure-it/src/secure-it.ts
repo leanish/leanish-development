@@ -552,7 +552,7 @@ async function trackIssues(execution: Execution, inputs: TrackingInputs): Promis
   const { context } = execution;
   const { config } = inputs.scanned.settings;
   // A unit whose planning fails is left out, and the assessment is incomplete: its findings stay tracked (as
-  // unassessed) and no issue is retired for it. The unit plans again when it runs: it fails there only if the error
+  // unassessed) and no issue is retired for it, only those whose advisories the scan no longer finds. The unit plans again when it runs: it fails there only if the error
   // persists, so a transient one leaves just this warning and the unassessed issue.
   const planned: PlannedUnit[] = [];
   const planningCauses = new Map<string, string>();
@@ -589,6 +589,7 @@ async function trackIssues(execution: Execution, inputs: TrackingInputs): Promis
     sha: inputs.tree.id,
     now: context.now,
     complete,
+    scanComplete: inputs.complete,
     observations: observationsOf(inputs.scanned.packages, inputs.scanned.snapshot),
     units: planned,
     blocked: inputs.blocked,

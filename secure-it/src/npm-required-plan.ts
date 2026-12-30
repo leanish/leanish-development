@@ -25,6 +25,8 @@ import { type ChangePlan, lockfileOf } from "./plan.ts";
 export interface PlannedRequirement extends RequiredTarget {
   readonly lockfile: string;
   readonly root: RequiredNode;
+  /** Present when base has this very version at that path, so the change doesn't bring it: young or not, it waits for nothing. */
+  readonly retained?: true;
 }
 
 export async function requiredNpmPlan(base: Tree, plan: ChangePlan, env: GateEnvironment): Promise<ChangePlan> {
@@ -109,11 +111,20 @@ async function collectRequirements(base: Tree, plan: ChangePlan, locks: Readonly
         });
         if (proof.problems.length > 0) throw new Error(proof.problems.join("; "));
         proofs.push(proof);
-        targets.push(...proof.targets.map((target) => ({ ...target, lockfile, root: proof.root })));
+        targets.push(...proof.targets.map((target) => ({ ...target, lockfile, root: proof.root, ...(isRetained(lock, target) ? { retained: true as const } : {}) })));
       }
     }
   }
   return { proofs, targets };
+}
+
+function isRetained(lock: unknown, target: Pick<RequiredTarget, "path" | "name" | "version">): boolean {
+  return lockedPackages(lock).some((copy) => copy.path === target.path && copy.name === target.name && copy.version === target.version);
+}
+
+/** Whether carrying out the plan takes a version that is still too new for it. */
+export function bringsYoung(target: PlannedRequirement): boolean {
+  return target.exempt && target.retained !== true;
 }
 
 function assertConsistentTargets(targets: ReadonlyArray<PlannedRequirement>): void {
@@ -179,7 +190,7 @@ function companionMoves(targets: ReadonlyArray<PlannedRequirement>, plan: Change
   const additions = targets.flatMap((target) => {
     const graph = new NpmGraph(locks.get(target.lockfile));
     const copy = graph.copies().find((copy) => copy.path === target.path);
-    if (copy === undefined || !graph.edgesTo(target.path).some((edge) => edge.declared) || plan.moves.some((move) => move.name === target.name && move.locations.includes(requirementLocation(target)))) return [];
+    if (copy === undefined || copy.version === target.version || !graph.edgesTo(target.path).some((edge) => edge.declared) || plan.moves.some((move) => move.name === target.name && move.locations.includes(requirementLocation(target)))) return [];
     return [{ ecosystem: "npm" as const, name: target.name, from: copy.version, to: target.version, mechanism: "npm-direct" as const,
       locations: [requirementLocation(target)], advisories: [], major: false, commitSha: undefined, declaredAs: copy.installedAs === copy.name ? undefined : copy.installedAs }];
   });

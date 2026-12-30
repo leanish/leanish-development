@@ -2500,6 +2500,7 @@ describe("secure-it floor-removal units", () => {
     const h = harness({ fixes: [], observations: [], files: f.base, prs: [await removalPr(f)] });
     h.github.checks = RED;
     expect(await secureIt({ ...h.deps, floorProbe: f.probe }).review(h.context)).toMatchObject({ reviewed: [{ outcome: "ci-unadaptable" }] });
+    expect([...h.github.prs.values()].map((pr) => [pr.state, stateOf(pr.body)?.adaptations])).toEqual([["open", 0]]);
     expect(h.agentCalls).toEqual([]);
     expect(h.workspace.publications).toEqual([]);
   });
@@ -3614,7 +3615,7 @@ describe("the cooldown hold", () => {
     expect(aged.github.calls.some((call) => call.startsWith("headChecks"))).toBe(false);
     expect(recordOf(issues.issues.get(1)!.body, SEAL)!.attempts).toMatchObject([{ pr: 7, outcome: "pr-closed" }]);
     // Recovery retries the label cleanup after graduation recorded the attempt's end. No subject assessed: only records change.
-    const NO_SUBJECTS = { base: "main", sha: "f".repeat(40), at: "2026-10-07T06:00:00.000Z", complete: true, subjects: [] };
+    const NO_SUBJECTS = { base: "main", sha: "f".repeat(40), at: "2026-10-07T06:00:00.000Z", complete: true, scanComplete: true, subjects: [] };
     const client = { issues, github: aged.github, repo: REPO, base: "main", trust: TEST_TRUST, clean: (body: string) => body, ours: () => true };
     // The label's removal fails the first time: the attempt's end is recorded anyway, and the next recovery returns it.
     await recoverAttempts(client, await syncedIssues(aged), NO_SUBJECTS);

@@ -174,7 +174,10 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     }
     const merge: BaseMerge =
       merged.kind === "prepared" ? { kind: "merged", prepared: merged.prepared } : { kind: "conflicted", prepared: merged.prepared, conflicted: merged.conflicted };
-    const outcome = await steps.rebase(pr, merge, publication);
+    const outcome = await steps.rebase(pr, merge, publication).catch((err: unknown) => {
+      if (err instanceof AgentUnavailableError) return "deferred" as const;
+      throw err;
+    });
     return result(outcome, `base moved from ${state.base.slice(0, 12)} to ${checkedOut.prepared.baseSha.slice(0, 12)}`);
   }
 
