@@ -8,8 +8,9 @@ interface Shape {
   readonly panel: string;
 }
 
-// The last two, Material for MkDocs and VitePress, use no roles.
+// Those with a set, Docusaurus, Material for MkDocs and VitePress, name no tab's panel: they write both in the same order.
 const SHAPES: ReadonlyArray<Shape> = [
+  { set: ".theme-tabs-container, .tabs-container", list: "[role=tablist]", tab: "[role=tab]", panel: "[role=tabpanel]" },
   { list: "[role=tablist]", tab: "[role=tab]", panel: "[role=tabpanel]" },
   { set: ".tabbed-set", list: ".tabbed-labels", tab: "label", panel: ".tabbed-block" },
   { set: ".vp-code-group", list: ".vp-code-group > .tabs", tab: "label", panel: ".vp-code-group > .blocks > *" },
@@ -19,14 +20,14 @@ interface TabSet {
   readonly panels: ReadonlyArray<Element>;
   /** Whether no other list could be theirs. */
   readonly alone: boolean;
-  /** Whether nothing else is in it, so a tab and a panel in the same place go together. */
+  /** Whether a tab and a panel in the same place go together, as its generator writes them. */
   readonly ordered: boolean;
 }
 
 const NO_SET: TabSet = { panels: [], alone: false, ordered: false };
 
 /**
- * Starts each panel in `content` with its tab's label. False when one of several panels of a set is left without its
+ * Writes above each panel in `content` its tab's label. False when one of several panels of a set is left without its
  * own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
@@ -38,7 +39,8 @@ export function labelTabs(content: Element): boolean {
     for (const list of all(content, shape.list)) {
       const tabs = all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list);
       const set = setOf(list, shape, content);
-      const pairs = paired(tabs, set);
+      // Inside a code block, a label would read as part of the code: those are left without one.
+      const pairs = new Map([...paired(tabs, set)].filter(([panel]) => panel.parentElement!.closest("pre") === null));
       for (const [panel, tab] of pairs) labels.set(panel, labelOf(tab));
       if (set.alone) groups.push(set.panels);
       if (tabs.length > 0 && new Set(pairs.values()).size === tabs.length && tabs.every((tab) => labelOf(tab) !== "")) transferred.push(list);
@@ -52,7 +54,7 @@ export function labelTabs(content: Element): boolean {
     return filled.length < 2 || filled.every((panel) => (labels.get(panel) ?? "") !== "");
   });
   for (const list of transferred) list.remove();
-  for (const [panel, label] of labels) if (label !== "") panel.insertBefore(paragraph(label, panel.ownerDocument), panel.firstChild);
+  for (const [panel, label] of labels) if (label !== "") panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
   return told;
 }
 
@@ -66,16 +68,7 @@ function setOf(list: Element, { set, list: lists, panel }: Shape, content: Eleme
   if (container === null) return NO_SET;
   const own = (selector: string) => all(container, selector).filter((element) => (around(element) ?? content) === limit);
   const alone = own(lists).length === 1;
-  const ordered = alone && (set !== undefined || (container !== limit && !container.matches("main, article, section") && holdsOnly(container, `${lists}, ${panel}`)));
-  return { panels: own(panel), alone, ordered };
-}
-
-/** Whether all the text in `element` is inside something that matches `selector`. */
-function holdsOnly(element: Element, selector: string): boolean {
-  return Array.from(element.childNodes).every((node) => {
-    if (node.textContent!.trim() === "" || node.nodeType === node.COMMENT_NODE) return true;
-    return node.nodeType === node.ELEMENT_NODE && ((node as Element).matches(selector) || holdsOnly(node as Element, selector));
-  });
+  return { panels: own(panel), alone, ordered: alone && set !== undefined };
 }
 
 /** Each panel's tab: the one the page names and, only where it contradicts nothing it names, the one in its place. */

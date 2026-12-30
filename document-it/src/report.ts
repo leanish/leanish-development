@@ -1,4 +1,5 @@
 import type { Origin } from "./export-record.ts";
+import { HIDDEN } from "./terminal.ts";
 
 /** What a finding can do to a reader, worst first; the skill's SKILL.md defines each. */
 const IMPACTS = ["unsafe", "breaks", "misleads", "detail"] as const;
@@ -91,13 +92,13 @@ function findingSection(finding: Finding, index: number): string {
 
 /** `text` in one line of prose, shown as it is: what Markdown would act on is escaped, and nothing else, as people read it in a terminal too. */
 function inline(text: string): string {
-  return reordersShown(withoutControls(text)).replace(/\s+/g, " ").trim()
+  return marked(withoutControls(text)).replace(/\s+/g, " ").trim()
     .replace(/[\\`*~[]|<(?=\S)|&(?=#?\w+;)|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])|#$/gu, String.raw`\$&`);
 }
 
 /** `text` in a block of its own, line by line. */
 function quoted(text: string): string {
-  return fenced(reordersShown(text));
+  return fenced(marked(text));
 }
 
 export function fenced(text: string): string {
@@ -113,7 +114,10 @@ function withoutControls(text: string): string {
   return text.replace(/\r\n?/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "");
 }
 
-/** The characters that show text in another order than it's written, by their codes: they can make a path or an address pass for another. */
-function reordersShown(text: string): string {
-  return text.replace(/[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, (character) => `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+/** The characters that show text in another order than it's written, or that nobody sees: they can make a path or an address pass for another. */
+const MARKED = new RegExp(String.raw`[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069${HIDDEN}]`, "gu");
+
+/** `text` with those by their codes. */
+function marked(text: string): string {
+  return text.replace(MARKED, (character) => `[U+${character.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}]`);
 }

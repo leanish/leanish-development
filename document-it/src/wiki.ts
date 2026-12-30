@@ -43,6 +43,8 @@ export const gatherWiki: Gather = async (source, pages, scratch) => {
   if (commit === "") throw new Error(`${source} has no pages`);
   for (const entry of String(await git("ls-tree", "-r", "-z", "-l", "HEAD")).split("\0")) {
     const [, mode, object, size, file] = /^(\d+) blob (\w+) +(\d+)\t(.+)$/s.exec(entry) ?? [];
+    const submodule = /^160000 commit [^\t]+\t(.+)$/s.exec(entry)?.[1];
+    if (submodule !== undefined) pages.skip(submodule, "a submodule, which is another repository");
     if (file === undefined || !isPage(file)) continue;
     if (mode!.startsWith("100")) await pages.add({ file }, Number(size), () => git("cat-file", "blob", object!));
     else pages.skip(file, "a link, not a file");

@@ -6,7 +6,7 @@ import { RECORD } from "./export-record.ts";
 
 const AGENT_INSTRUCTIONS = /^(claude(\.local)?|agents(\.override)?)\.md$/i;
 const MAX_PAGES = 500;
-const MAX_PAGE_BYTES = 1024 * 1024;
+export const MAX_PAGE_BYTES = 1024 * 1024;
 
 export interface Page {
   /** Its path in the directory that has the pages, with `/`. */
@@ -57,6 +57,8 @@ export class PageWriter {
   }
 }
 
+const TOO_LARGE = "larger than 1 MiB";
+
 function whyNot(file: string, size: number): string | undefined {
   const parts = file.split("/");
   // Also keeps out `..`.
@@ -66,12 +68,14 @@ function whyNot(file: string, size: number): string | undefined {
   if (AGENT_INSTRUCTIONS.test(parts.at(-1)!)) return "instructions for coding agents";
   // Names can be bytes, decoded by now: two different ones could look the same.
   if (file.includes("\uFFFD")) return "its name isn't UTF-8";
-  if (size > MAX_PAGE_BYTES) return "larger than 1 MiB";
+  if (size > MAX_PAGE_BYTES) return TOO_LARGE;
   return undefined;
 }
 
 // Synchronous, so that no write is under way when a signal has the directory removed.
 function write(content: Buffer, target: string): string | undefined {
+  // Again: it can have grown since its size was read.
+  if (content.length > MAX_PAGE_BYTES) return TOO_LARGE;
   try {
     new TextDecoder("utf-8", { fatal: true }).decode(content);
   } catch {

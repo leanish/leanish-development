@@ -16,9 +16,15 @@ describe("terminal", () => {
     expect(String(stream.read())).toBe("a\tb\nc\\u000d\\u001b[2J\\u007f\\u009b\\u0000é\\u202e\\u2066\\u200f\\u061c\\u2028\n");
   });
 
+  it("shows what nobody would see, but for the joiners that text and emoji need", () => {
+    const stream = new PassThrough();
+    terminal(stream).write("a\u200B\u2060\uFEFF\u{E0041}b \u0646\u200C\u0647 👩\u200D💻");
+    expect(String(stream.read())).toBe("a\\u200b\\u2060\\ufeff\\udb40\\udc41b \u0646\u200C\u0647 👩\u200D💻");
+  });
+
   it("leaves JSON with the same value", () => {
     const stream = new PassThrough();
-    const value = { name: "a\u001b\u007f\u009b\r\nb" };
+    const value = { name: "a\u001b\u007f\u009b\r\nb\u200B\u{E0041}" };
     terminal(stream).write(JSON.stringify(value));
     expect(JSON.parse(String(stream.read()))).toEqual(value);
   });

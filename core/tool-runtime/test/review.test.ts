@@ -223,6 +223,16 @@ describe("reviewOpenPullRequests", () => {
     expect(stateOf(failed.prs.get(7)!.body)?.adaptations).toBe(1);
   });
 
+  it("defers a rebase whose agent can't run, writes nothing to its PR, and goes on to the next", async () => {
+    const prs = () => new FakeGitHub(ownPr(), ownPr({ number: 8, nodeId: "PR_node8", url: "u8" }));
+    const failing = (error: Error) => ({ ...steps(), rebase: async () => { throw error; } });
+    const github = prs();
+    const before = structuredClone([...github.prs]);
+    expect((await reviewOpenPullRequests(context(github, undefined, workingCopy(NEW_BASE)), failing(new AgentUnavailableError("out of credits")))).map((entry) => [entry.outcome, entry.detail])).toEqual([1, 2].map(() => ["deferred", expect.stringMatching(/^base moved from .*: the coding agent wasn't started again.*\(out of credits\)$/)]));
+    expect([...github.prs]).toEqual(before);
+    expect((await reviewOpenPullRequests(context(prs(), undefined, workingCopy(NEW_BASE)), failing(new Error("npm failed")))).map((entry) => entry.outcome)).toEqual(["error", "error"]);
+  });
+
   it("reports one PR's error and goes on to the next", async () => {
     const github = new FakeGitHub(ownPr(), ownPr({ number: 8, nodeId: "PR_node8", url: "u8" }));
     let headChecks = 0;

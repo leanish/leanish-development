@@ -113,7 +113,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
    | npm | Otherwise | A lasting override and a floor entry. The PR says why no parent could move |
    | npm | A copy its parent bundles | The carrier, to the version [the gate's carrier rule](../core/gate/reference.md#a-young-carrier-with-a-bundled-fix-npm) picks. One that would need an override is reported instead |
    | Gradle | A dependency the repository's sources declare | Its version |
-   | Gradle | A transitive one, or one only a plugin declares, that a declared dependency brings in every affected configuration. Never for malware | That declaration, to its lowest version old enough, in its line, that brings the fix. Gradle proves it, in at most 6 resolutions per vulnerable module |
+   | Gradle | A transitive one, or one only a plugin declares, that a declared dependency brings in every affected configuration. Never for malware | That declaration, to its lowest version old enough, in its line, that brings the fix. Gradle proves it, in at most 6 resolutions per fix |
    | Gradle | Otherwise | A floor: an explicit dependency with `because(...)` and its entry in `.github/dependency-floors.json` |
    | Actions | Any | The pin, to the tag's commit |
 
@@ -150,7 +150,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
    **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware, majors and fixes taken early are never reduced.
 
-7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run.
+7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run ([what to do](../docs/adopting-tools.md#troubleshooting-real-runs)). In a `review`, so do the adaptations and the PRs whose move to a newer base needs it.
 
    | Branch | For |
    | --- | --- |
@@ -171,7 +171,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
 After the fixes, unless malware remains, a run checks which **security** floors are no longer needed, and removes those in a draft PR of their own. It never touches compatibility floors, nor mixes this with version fixes.
 
-A floor goes only with proof: without it, every advisory it recorded stays absent from every resolved copy of the package. Each one is tried alone, then all of them together. If the joint result fails, it drops one floor from the set and tries again. An incomplete inventory, or missing advisory data for those packages, proves nothing. Kept floors and their reasons appear in the report and the PR.
+A floor goes only with proof: without it, every advisory it recorded stays absent from every resolved copy of the package. Each one is tried alone, then all of them together. If the joint result fails, it drops the first floor whose findings came back, or the last one when none did, and tries again. An incomplete inventory, or missing advisory data for those packages, proves nothing. Kept floors and their reasons appear in the report and the PR.
 
 - **npm.** In a scratch copy without the overrides, `npm install --package-lock-only --ignore-scripts` runs twice: on base's lockfile, which gives the files to publish, and without one, only to judge. The second matters because a lockfile can keep a fixed copy that npm wouldn't pick by itself. The floor also stays if that resolution brings a version base doesn't have with an unexcepted finding. No agent is involved.
 - **Gradle.** An init script removes only the selected declarations, and the sandboxed inventory resolves again without dependency locks. A floor stays, with a reason, if its configuration was already resolved before the floor could be removed, if it's `strictly(...)`, or if any configuration fails to resolve. The agent then removes just those declarations from the build files.
@@ -194,7 +194,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 | Something can't be decided, because a check failed | Keeps the PR as it is and reports an `error` |
 | New malware on base | Other PRs can't verify until it's fixed |
 
-**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing.
+**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the pull request is closed. A floor removal has nothing to adapt, so it stays open.
 
 **Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. Review goes by what those checks reported, even if an exception they relied on has expired since: when a PR relies on one, run the whole workflow again before merging it after that date.
 
@@ -209,7 +209,7 @@ When a PR brings young versions, its description opens with a warning that the c
 - each version, when it was published, until when it's held, and why it came early;
 - for npm, its provenance, publisher changes and new install scripts, for information;
 - that passing every check doesn't rule out malware;
-- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can;
+- how a person can take it earlier: every other check green, the reason written on the PR, then the merge. Where the `cooldown` check is required, only someone allowed to bypass it can. Where no ruleset requires it, no bypass is needed;
 - granted versions the gate doesn't hold, because it sees them elsewhere in base. If only those are young, the `cooldown` check can be green, and merging early is still a person's call.
 
 **Where the advisories appear.** For every held version that fixes something, a table shows what the dependency's own repository, GitHub's database and OSV each say now: the fix they declare, and whether they list the old and new versions as affected. Rows that no reviewed source backs any more are marked ⚠ and come first. A failed lookup reads "couldn't be fully checked", never "not found". This informs people; the comparison's verdict doesn't change.

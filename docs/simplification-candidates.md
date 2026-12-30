@@ -62,8 +62,8 @@ says what was tried or measured, so the analysis needn't be repeated unless what
   library was tried. Once adapters kept the callers' contracts it was the same size, and it changed verdicts on edge
   cases (parts above `Number.MAX_SAFE_INTEGER`, versions over 256 characters, leading zeros, `≤`, en dashes, `=<`),
   turning readable advisories into ones that can't be read.
-- **Floor removal** (`selectRemovals` in [`floor-removal.ts`](../secure-it/src/floor-removal.ts)): of about
-  650 lines, about 40 are the per-floor search with its drop-one-and-retry; the rest (the probe in a copy, the
+- **Floor removal** (`selectRemovals` in [`floor-removal.ts`](../secure-it/src/floor-removal.ts)):
+  about 40 lines are the per-floor search with its drop-one-and-retry; the rest, in several files (the probe in a copy, the
   removal edit's verification, the plan's validation) is needed to remove any floor safely. Removing all or none would
   save about 25 lines and let one floor still needed block every other removal. The owner kept automatic removal.
 - **Required-young peers** (`withRequiredYoung` in [`unit-planning.ts`](../secure-it/src/unit-planning.ts)): it moves a fix

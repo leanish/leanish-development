@@ -140,7 +140,7 @@ When the input has `projects`, your working directory isn't a repository: it hol
 - The projects' own documents aren't audited here, and like any other document they aren't evidence of what the code does.
 - In `location`, start with the page's path, e.g. `Home.md#install`.
 - In `evidence`, write a project's file as its `name` and the path in it, e.g. `widget-api/src/client.ts#RETRIES`, never with `directory`.
-- Give every page an entry of its own in `audited`, `notChecked` or `leftOut`, starting with its path, e.g. `Home.md, except Development`.
+- Give every page an entry of its own in `audited`, `notChecked` or `leftOut`, starting with its bare path, not a link, e.g. `Home.md, except Development`.
 - A website's pages are here as `.txt`, converted from HTML: what the conversion lost, such as a picture or a table's layout, isn't a finding.
 - `codeFound` is about the `projects`.
 

@@ -50,6 +50,7 @@ describe("gatherWiki", () => {
         "Large.md": "x".repeat(1024 * 1024 + 1),
       },
       { "Link.md": "/etc/hosts" },
+      ["shared", "sub/Module.md"],
     );
     const { directory, record } = await exported(url);
     expect(filesIn(directory)).toEqual(["Home.md", "document-it.json"]);
@@ -60,7 +61,9 @@ describe("gatherWiki", () => {
       "Large.md: larger than 1 MiB",
       "Latin.md: not UTF-8 text",
       "Link.md: a link, not a file",
+      "shared: a submodule, which is another repository",
       "sub/AGENTS.md: instructions for coding agents",
+      "sub/Module.md: a submodule, which is another repository",
     ]);
   });
 

@@ -7,7 +7,7 @@ import { runCompare } from "@leanish/gate/gate";
 import { type Advisory, Snapshot } from "@leanish/gate/snapshot";
 import { environment, files, FIXED, json, locked, metadata, NOW, OLD, postcss, tree, vite, YOUNG, securityBatch, bridgeBatch, chainBatch } from "@leanish/gate/test/required-fixture";
 import { materializeInCopy } from "../src/npm-materialize.ts";
-import { addedAdvisories, requiredNpmPlan } from "../src/npm-required-plan.ts";
+import { addedAdvisories, bringsYoung, requiredNpmPlan } from "../src/npm-required-plan.ts";
 import { npmWindowFor } from "../src/npm-window.ts";
 import { planDigest, planOf, planSection } from "../src/plan-block.ts";
 import { retryWithoutNamed } from "../src/retry.ts";
@@ -103,6 +103,12 @@ describe("security-required npm planning and exact materialization", () => {
     expect(computed.requiredNpm?.filter((target) => target.exempt).map((target) => [target.root.name, target.name, target.version]).sort())
       .toEqual([["a", "c", "1.0.1"], ["b", "c", "1.0.1"]]);
     expect((await runCompare(tree(batch.base), tree(batch.head, "head"), h.env)).failures).toEqual([]);
+  });
+
+  it.each([["8.5.28", true], ["8.5.29", false]])("counts a young companion as brought by the fix unless base already has it there (%s)", async (existing, brings) => {
+    const computed = await requiredNpmPlan(tree(files("8.3.2", existing)), plan, environment().env);
+    expect(computed.requiredNpm?.map((target) => [target.version, bringsYoung(target)])).toEqual([["8.5.29", brings]]);
+    expect(planOf(planSection(computed))).toEqual(computed);
   });
 
   it("does not exempt PostCSS when an aged version satisfies the security root", async () => {

@@ -11,7 +11,7 @@ import { FakeCodingAgentRunner } from "@leanish/agent-runtime/skill/fake-runner"
 
 import { documentIt } from "../src/document-it.ts";
 import type { Audit } from "../src/report.ts";
-import { exportWith, put } from "./fixtures.ts";
+import { exportWith, put, wikiWith } from "./fixtures.ts";
 
 const AUDIT: Audit = {
   summary: "Checked README.md.",
@@ -222,6 +222,9 @@ describe("documentIt --external", () => {
       const project = checkout();
       return config([project], "widget-docs", project);
     }, "one of the projects it covers"],
+    ["a covered project isn't there", () => config([checkout(), "/nowhere/widget"]), "widget-docs: can't open /nowhere/widget, one of the projects it covers"],
+    ["a covered path is Git's own data", () => config([join(checkout(), ".git")]), "has Git's own data and no files of the project; give its checkout"],
+    ["a covered path is a bare repository", () => config([wikiWith({ "Home.md": "x" })]), "has Git's own data and no files of the project; give its checkout"],
     ["the export isn't finished", () => config([checkout()], "widget-docs", tempDir()), "isn't a finished export"],
   ])("starts no agent when %s", async (_, configPath, error) => {
     const { exitCode, final, agent } = await run(["--external", "widget-docs", "--config", configPath()]);

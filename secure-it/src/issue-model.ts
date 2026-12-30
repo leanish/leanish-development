@@ -95,8 +95,10 @@ export interface Assessment {
    * round to that round's clock, taken after it read the issues back, plus a skew margin.
    */
   readonly at: string;
-  /** Whether the inventory and every advisory lookup completed: only a complete one may conclude that a finding is gone. */
+  /** Whether the scan completed (`scanComplete`) and every unit could be planned: only then is each decision settled. */
   readonly complete: boolean;
+  /** Whether the inventory and every advisory lookup completed: only then may it conclude that a finding is gone. */
+  readonly scanComplete: boolean;
   readonly subjects: ReadonlyArray<SubjectAssessment>;
 }
 
@@ -148,7 +150,7 @@ export interface PendingClose {
   readonly afterEvent?: number;
 }
 
-/** A finding seen absent by a complete assessment while this issue tracked it: its episode ended. */
+/** A finding seen absent by a complete scan while this issue tracked it: its episode ended. */
 export interface Absence {
   readonly finding: FindingKey;
   readonly at: string;

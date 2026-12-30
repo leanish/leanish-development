@@ -28,7 +28,7 @@ function informational(name: string, findings: ObservedFinding[]): SubjectAssess
   return { subject: { kind: "package", ecosystem: "npm", name }, findings, status: { kind: "informational" } };
 }
 
-const assessed = (subjects: SubjectAssessment[], complete = true, sha = SHA): Assessment => ({ base: "main", sha, at: "2026-11-03T00:00:00.000Z", complete, subjects });
+const assessed = (subjects: SubjectAssessment[], complete = true, sha = SHA, scanComplete = complete): Assessment => ({ base: "main", sha, at: "2026-11-03T00:00:00.000Z", complete, scanComplete, subjects });
 
 /** Runs `reconcile` to completion against fake issues, applying each operation as GitHub would. */
 function converge(assessment: Assessment, issues: TrackedIssue[] = [], rounds = 5): { issues: TrackedIssue[]; operations: IssueOperation[][]; notes: string[] } {
@@ -256,6 +256,24 @@ describe("reconcile", () => {
     const after = converge(assessed([], false, LATER), [early]).issues[0]!;
     expect(after.record).toEqual(record);
     expect(after.body).toContain("**Blocked:** the fix couldn't be assessed this run.");
+  });
+
+  it("resolves an issue whose advisories a complete scan no longer finds, though a unit couldn't be planned, and leaves the others open", () => {
+    const issues = converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])]), decision([move("app")], [finding("app", ["GHSA-2"])])])).issues;
+    // The scan still finds app's advisory, under no decision: its planning is what failed.
+    const app: SubjectAssessment = { subject: { kind: "package", ecosystem: "npm", name: "app" }, findings: [finding("app", ["GHSA-2"])], status: { kind: "blocked", reason: "unassessed", detail: "x" } };
+    const after = converge(assessed([app], false, LATER, true), issues).issues;
+    expect(after.map((issue) => [issue.number, issue.state])).toEqual([[1, "closed"], [2, "open"], [3, "open"]]);
+    expect(after[0]!.record).toMatchObject({ pendingClose: { reason: "resolved", at: LATER }, absences: [{ at: LATER }] });
+    expect(after[1]!.record.absences).toEqual([]);
+  });
+
+  it("keeps a dismissal when its finding is missing only from a run where a unit couldn't be planned", () => {
+    const [issue] = converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])])])).issues;
+    const dismissed: TrackedIssue = { ...issue!, state: "closed", closedByPerson: true };
+    const missing = converge(assessed([], false, LATER, true), [dismissed]);
+    expect(missing.operations).toEqual([]);
+    expect(converge(assessed([decision([move("lib")], [finding("lib", ["GHSA-1"])])]), missing.issues).operations).toEqual([]);
   });
 
   it("resolves an issue only on a complete assessment, recording where its findings went away", () => {

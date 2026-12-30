@@ -70,6 +70,8 @@ describe("symbolic links leading outside", () => {
     const tree = workingTree(repo);
     await expect(tree.read("actions/file-out.yml")).rejects.toThrow("actions/file-out.yml leads outside the repository");
     await expect(tree.read("actions/dir-out/action.yml")).rejects.toThrow("actions/dir-out/action.yml leads outside the repository");
+    await expect(tree.list("actions/dir-out")).rejects.toThrow("actions/dir-out leads outside the repository");
+    expect(await tree.list("actions")).not.toContain("actions/dir-out/action.yml");
     expect(await tree.read("actions/dir-in/action.yml")).toBe("runs: inside\n");
     expect(await tree.read("actions/broken.yml")).toBeUndefined();
     expect(await workingTree(join(fixture, "linked-repo")).read("actions/dir-in/action.yml")).toBe("runs: inside\n");

@@ -110,7 +110,7 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
     }
   };
   const record = (value: string, comment: string | undefined) => {
-    if (value.startsWith("./")) local.push(value);
+    if (isLocal(value)) local.push(value);
     else if (value.startsWith("docker://")) docker.push(`${value} (${file})`);
     else {
       const match = remoteAction(value);
@@ -124,13 +124,22 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
 
 /** Whether a value outside a job or step reads as an action reference, so counting it errs toward checking more. */
 function readsAsAction(value: string): boolean {
-  return value.startsWith("./") || value.startsWith("docker://") || remoteAction(value) !== undefined;
+  return isLocal(value) || value.startsWith("docker://") || remoteAction(value) !== undefined;
 }
 
-/** Every `uses:` in the tree's workflows and actions, local actions followed. */
-export async function readActionsInventory(tree: Tree): Promise<ActionsInventory> {
-  // `missing`: the gap to report when none of `files` exists (only for files a `uses:` points at).
-  const queue: Array<{ files: string[]; missing: string | undefined }> = [
+/** A path in the same repository. GitHub reads `$/` from the repository and commit of the file that has it, which here is the tree itself, so it takes no `@ref`. */
+function isLocal(value: string): boolean {
+  return value.startsWith("./") || (value.startsWith("$/") && !value.startsWith("$//") && !value.includes("@") && !["", "."].includes(posix.normalize(value.slice(2)).replace(/\/$/, "")));
+}
+
+/**
+ * Every `uses:` in the tree's workflows and actions, local actions followed. One that isn't there is a gap for `./`,
+ * which a job can make before it's used. `$/` names a file of this very commit, so it fails; `missingAreGaps` is for a
+ * base, which a PR may be repairing.
+ */
+export async function readActionsInventory(tree: Tree, { missingAreGaps = false }: { readonly missingAreGaps?: boolean } = {}): Promise<ActionsInventory> {
+  // `missing`: what to say when none of `files` exists (only for files a `uses:` points at), and whether it fails.
+  const queue: Array<{ files: string[]; missing: string | undefined; fails?: boolean }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -141,7 +150,7 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
   const files: string[] = [];
   const gaps: string[] = [];
   while (queue.length > 0) {
-    const { files: candidates, missing } = queue.shift()!;
+    const { files: candidates, missing, fails } = queue.shift()!;
     let found = false;
     for (const file of candidates) {
       if (seen.has(file)) {
@@ -158,17 +167,20 @@ export async function readActionsInventory(tree: Tree): Promise<ActionsInventory
       docker.push(...parsed.docker);
       for (const local of parsed.local) {
         // `(?<!\/)`: starting only at the run's first slash, a long run isn't rescanned from each slash.
-        const path = posix.normalize(local.replace(/(?<!\/)\/+$/, ""));
+        const path = posix.normalize(local.replace(/^\$\//, "./").replace(/(?<!\/)\/+$/, ""));
         // A working tree would read it from outside the checkout, a commit can't: refused before any read, the same on both.
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
+        const fails = local.startsWith("$/") && !missingAreGaps;
         queue.push(
           LOCAL_WORKFLOW.test(path)
-            ? { files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            ? { fails, files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+            : { fails, files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
-    if (!found && missing !== undefined) gaps.push(missing);
+    if (found || missing === undefined) continue;
+    if (fails === true) throw new Error(missing);
+    gaps.push(missing);
   }
   return { uses, docker, files, gaps };
 }

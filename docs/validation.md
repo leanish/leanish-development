@@ -258,6 +258,7 @@ with the file fail the comparison, so the repair could never pass, where 0.5.1 c
 before (a commit gives a link's target path, with no uses), so head's uses count as changes; head stays strict. From
 this candidate on, Astra's pass runs only on a candidate Sol finds clean, as the final validation. Making the base
 strict again failed the repair test; the source was restored byte for byte.
+
 ## Fixture coverage
 
 What the fixture repositories exercise, by evidence state. Case identifiers refer to the expectations
@@ -306,8 +307,7 @@ Keep these records outside the tool agent's workspace when running fixture trial
 ## Automated checks and skips
 
 `npm run check` runs the root tests, the regex lint and all workspace typechecks and tests. Some suites skip unless
-their environment allows them;
-report these skips separately from passed tests:
+their environment allows them. Report these skips separately from passed tests:
 
 - **Real Gradle** (the gate's inventory coverage, reference and rate-limit tests, secure-it's floor-removal,
   parent-search and young-fix tests): only with `SUPPLY_CHAIN_GRADLE_TESTS=1`, which CI sets.

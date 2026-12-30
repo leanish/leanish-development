@@ -28,7 +28,7 @@ node core/setup/src/cli.ts release --candidate v0.7.0-rc.1
 Stdout is JSONL, one result per check:
 
 ```json
-{"schemaVersion":1,"command":"doctor","step":"agent","status":"already-done","message":"Use codex","data":{"agent":"codex","agents":[]}}
+{"schemaVersion":1,"command":"doctor","step":"agent","status":"already-done","message":"Use codex","data":{"agent":"codex","version":"0.180.0","appPath":"/Applications/Codex.app","agents":[{"agent":"codex","desktop":true,"appPath":"/Applications/Codex.app","cli":true,"version":"0.180.0","login":true}]}}
 ```
 
 | Status | Meaning | Exit code |
@@ -163,7 +163,7 @@ Each command gives one JSON line:
 
 `attention` holds only these outcomes: `closed` (after failing CI), `adaptation-unchanged` (the agent tried and changed nothing), `ci-unadaptable` (CI failed and the tool has nothing to adapt, so it tried nothing), `left-alone` (the tool didn't touch the PR; its own result says why), `no-checks` and `held`, which just mean waiting, and `ready-missing-required`: marked ready before a required check reported, which needs a person if that check never starts.
 
-The last line is `action: "summary"`: the commands, failures, gaps, PRs and attention, and `completed` or `partial-failure`. A missing report, or a repository locked by another run, counts as a failure. A batch that couldn't start names the `phase` (`configuration`, `release`, `repository-selection`, `candidate-scope` or `scanner`) and a fixed reason. It exits 0 when complete and 1 otherwise.
+The last line is `action: "summary"`: the commands, failures, gaps, PRs and attention, and `completed` or `partial-failure`. A missing report, or a repository locked by another run, counts as a failure. A batch that couldn't start has the outcome `error`, and names the `phase` (`configuration`, `release`, `repository-selection`, `candidate-scope` or `scanner`) and a fixed reason. It exits 0 when complete and 1 otherwise.
 
 **Why something failed is in your log,** `<dirs.state>/logs/batch-YYYY-MM-DD.jsonl`: everything the tools printed, line by line. The scheduled agent sees neither the log nor its path, only `logFailed: true` if it couldn't be written, which never stops a batch. Only your user can read it, it masks nothing, lines are cut at 100,000 characters, and, when opening the log, the batch tries to remove daily log files from before the last 30 calendar days, including today in that count.
 

@@ -1,4 +1,4 @@
-import fs, { readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import fs, { readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -67,6 +67,29 @@ describe("writeExport", () => {
     await expect(writeExport(SOURCE, target, gather)).rejects.toThrow(error);
     expect(gather).not.toHaveBeenCalled();
     expect(readdirSync(dirname(target), { recursive: true })).toEqual(before);
+  });
+
+  it.each(["export", "missing"])("doesn't replace a link, whether what it leads to exists or not: %s", async (name) => {
+    const parent = tempDir();
+    await writeExport(SOURCE, join(parent, "export"), gatherOf("old"));
+    const link = join(parent, "link");
+    symlinkSync(name, link);
+    const gather = vi.fn<Gather>();
+    await expect(writeExport(SOURCE, link, gather)).rejects.toThrow(`${link} is a link, so it won't be replaced`);
+    expect(gather).not.toHaveBeenCalled();
+    expect(readlinkSync(link)).toBe(name);
+    expect(readFileSync(join(parent, "export", "Home.md"), "utf8")).toBe("old");
+  });
+
+  it("puts back a link that took the directory's place during the export", async () => {
+    const parent = tempDir();
+    const directory = join(parent, "widget");
+    await writeExport(SOURCE, join(parent, "other"), gatherOf("other"));
+    await expect(writeExport(SOURCE, directory, async (...args) => {
+      symlinkSync("other", directory);
+      return gatherOf("new")(...args);
+    })).rejects.toThrow("is a link");
+    expect(readlinkSync(directory)).toBe("other");
   });
 
   it("doesn't delete a file that someone adds during the export", async () => {

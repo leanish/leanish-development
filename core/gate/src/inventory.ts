@@ -10,7 +10,7 @@
  * configuration. Base and head each have their own: head may add the first
  * Gradle build, or remove the last one.
  */
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, posix } from "node:path";
 
 import { type ActionsInventory, readActionsInventory } from "./actions-inventory.ts";
 import type { Config } from "./config.ts";
@@ -65,16 +65,24 @@ async function hasGradleFiles(tree: Tree, build: string): Promise<boolean> {
   return found.some(Boolean);
 }
 
+/** A build's folder as `Tree.list` writes its paths: a setting can say `./buildSrc/`. */
+export function buildPath(build: string): string {
+  return posix.normalize(build).replace(/\/$/, "");
+}
+
 /** Whether `tree` has a Gradle build in the folder `build`. A `buildSrc` needs no Gradle files, only sources. */
 export async function hasGradleBuild(tree: Tree, build: string): Promise<boolean> {
   if (await hasGradleFiles(tree, build)) return true;
   // Listed from the build, so that a `src` that is a link, maybe out of the repository, isn't followed.
-  return basename(build) === "buildSrc" && (await tree.list(build)).some((path) => path.startsWith(`${build}/src/`));
+  const directory = buildPath(build);
+  return basename(directory) === "buildSrc" && (await tree.list(directory)).some((path) => path.startsWith(`${directory}/src/`));
 }
 
 export interface ReadOptions {
   /** Base may predate a lockfile head adds: it reads as empty there. */
   readonly missingLockfilesAreEmpty?: boolean;
+  /** A base may name with `$/` an action it doesn't have, which head repairs: a gap there. */
+  readonly missingActionsAreGaps?: boolean;
   /** The Gradle inventory made from this tree; required when the sources list builds. */
   readonly gradle?: GradleInventory | undefined;
 }
@@ -99,7 +107,7 @@ export async function readInventory(tree: Tree, sources: Sources, options: ReadO
   if (sources.gradleBuilds.length > 0 && options.gradle === undefined) {
     throw new Error(`${tree.id} has Gradle builds (${sources.gradleBuilds.join(", ")}), but no Gradle inventory was given for it`);
   }
-  return { tree: tree.id, npm, gradle: sources.gradleBuilds.length > 0 ? options.gradle : undefined, actions: await readActionsInventory(tree) };
+  return { tree: tree.id, npm, gradle: sources.gradleBuilds.length > 0 ? options.gradle : undefined, actions: await readActionsInventory(tree, { missingAreGaps: options.missingActionsAreGaps === true }) };
 }
 
 /** Lockfile paths as locations: `node_modules/x` for the root lockfile, `tools/cli/node_modules/x` for one in `tools/cli`. */

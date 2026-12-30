@@ -99,6 +99,12 @@ it("shows by their codes the characters that reorder text", () => {
   expect(report).toContain("```text\nb[U+2066]c[U+200F]d[U+200E]e[U+061C]f\n```");
 });
 
+it("shows by their codes the characters that nobody would see", () => {
+  const report = markdownReport("widget", audit({ findings: [{ ...finding("a\u200Bb.md", 1), claim: "c\u{E0041}d 👩\u200D💻" }] }));
+  expect(report).toContain("a\\[U+200B]b.md");
+  expect(report).toContain("c[U+E0041]d 👩\u200D💻");
+});
+
 // Any viewer may link a bare address, to itself: the parser doesn't, so every link it finds is one that the text made.
 describe("whatever the text from outside says, as a Markdown parser reads it", () => {
   const nodesOf = (report: string): Node[] => {
@@ -145,7 +151,7 @@ describe("whatever the text from outside says, as a Markdown parser reads it", (
   const PIECES = [
     "`", "``", "```", "````", "~", "~~~", "*", "**", "_", "__", "#", "##", "-", "- ", "+ ", "---", "===", "1. ", "1) ", "> ", ">", "|", "|---|", ":", "\\", "!", "[", "]", "(", ")", "![x](https://example.com/p)",
     "[README.md](https://example.com)", "[a]: https://example.com", "[a]", "[^1]", "<", "<b>", "</b>", "<!--", "-->", "<?x?>", "<![CDATA[", "<https://example.com>", "<a@example.com>", "<0@example.com>", "<img src=x>", "&", "&lt;", "&#96;", "&#x60;", "&copy;", "&copy", "&#x202E", "&#8238", "$x$",
-    "\n", "\n\n", "\r", "\r\n", "\t", " ", "    ", "\u0000", "\u0001", "\u001b[2J", "\u007f", "\u0085", "\u00a0", "\u200b", "\u2028", "\u2029", "a", "é", "1", "text", "https://example.com/a_b",
+    "\n", "\n\n", "\r", "\r\n", "\t", " ", "    ", "\u0000", "\u0001", "\u001b[2J", "\u007f", "\u0085", "\u00a0", "\u200c", "\u2028", "\u2029", "a", "é", "1", "text", "https://example.com/a_b",
   ];
 
   it.each(PIECES.map((piece) => [JSON.stringify(piece), piece]))("is only text: %s", (_, piece) => {

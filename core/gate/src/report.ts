@@ -48,12 +48,12 @@ export interface ReportSinks {
 }
 
 export async function emitReport(report: Report, sinks: ReportSinks): Promise<void> {
-  const escape = (text: string) => text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
-  for (const failure of report.failures) sinks.log(sinks.annotations ? `::error::${escape(failure)}` : `✗ ${failure}`);
-  if (report.error !== undefined) sinks.log(sinks.annotations ? `::error::${escape(report.error)}` : `✗ ${report.error}`);
-  for (const warning of report.warnings) sinks.log(sinks.annotations ? `::warning::${escape(warning)}` : `! ${warning}`);
+  const escape = (text: string) => visible(text).replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+  for (const failure of report.failures) sinks.log(sinks.annotations ? `::error::${escape(failure)}` : `✗ ${indented(failure)}`);
+  if (report.error !== undefined) sinks.log(sinks.annotations ? `::error::${escape(report.error)}` : `✗ ${indented(report.error)}`);
+  for (const warning of report.warnings) sinks.log(sinks.annotations ? `::warning::${escape(warning)}` : `! ${indented(warning)}`);
   // On one line: Actions could read the rest as a command or an entry of its own.
-  const oneLine = (text: string) => text.replace(/\s+/g, " ");
+  const oneLine = (text: string) => visible(text.replace(/\s+/g, " "));
   for (const gap of report.gaps) sinks.log(`? gap: ${oneLine(gap)}`);
   for (const note of report.notes) sinks.log(`· ${oneLine(note)}`);
   sinks.log(`supply-chain ${report.mode}: ${report.verdict}${report.completed ? "" : " (didn't complete)"}`);
@@ -61,9 +61,26 @@ export async function emitReport(report: Report, sinks: ReportSinks): Promise<vo
   if (sinks.summaryPath !== undefined) await appendFile(sinks.summaryPath, markdownSummary(report));
 }
 
+/** `text` with its control characters written out, but for line breaks and tabs: names from the PR are in it, and mustn't act on a terminal. */
+function visible(text: string): string {
+  return text.replace(/[^\P{Cc}\r\n\t]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** For a terminal: no later line of `text` can pass for one of the report's own. */
+function indented(text: string): string {
+  return visible(text).replace(/\r\n?|\n/g, "\n  ");
+}
+
 /** `text` as Markdown shows it as is: names and settings from the PR are in it, and mustn't format the summary or hide part of it. */
 function literal(text: string): string {
-  return text.replace(/\s+/g, " ").replace(/[\\`*_{}[\]<>#|~&!]/g, "\\$&");
+  return visible(text.split(/[\r\n]/).map((line) => line.trim()).filter((line) => line !== "").join(" "))
+    .replaceAll("\t", " ")
+    .replace(/[\\`*_{}[\]<>#|~&!]/g, "\\$&")
+    // At its start, these would open a list inside this one, or draw a line.
+    .replace(/^(\d+)(?=[.)](?:\s|$))/, "$1\\")
+    .replace(/^(?:[-+](?=\s|$)|-(?=[-\s]*$))/, "\\$&")
+    // HTML shows several spaces as one, and a path with two isn't the one with one.
+    .replace(/ {2,}/g, (spaces) => ` ${"&nbsp;".repeat(spaces.length - 1)}`);
 }
 
 export function markdownSummary(report: Report): string {

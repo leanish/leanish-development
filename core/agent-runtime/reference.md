@@ -24,12 +24,12 @@ Most of it came from leanish-development-incubator (private), whose runtime now 
 
 ## Claude Code settings
 
-The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://github.com/leanish/leanish-development/blob/main/docs/adopting-tools.md#prerequisites)).
+The runner needs the `claude` CLI 2.1.312 or later, and doesn't check it; in this repository, setup's `doctor` does ([prerequisites](https://github.com/leanish/leanish-development/blob/main/docs/adopting-tools.md#prerequisites)).
 
 | Confinement | The agent can |
 | --- | --- |
 | `sandbox` | Run commands in Claude Code's sandbox and edit only the working copies. The run fails if the sandbox isn't available |
-| `restricted` | Only read, without shell or edit tools. A run that needs to write is refused before anything is staged |
+| `restricted` | Only read and use the skills it's given, without shell or edit tools. A run that needs to write is refused before anything is staged |
 
 **What a call may change** is its `access`. A `read-only` call can't edit the working copies, and its commands have no network. A `write` call can edit them and reach any host. It needs `sandbox` and at least one working copy, and each one's git metadata must be outside it, as `LocalGitWorkspace` leaves it.
 
@@ -38,7 +38,7 @@ The runner needs the `claude` CLI 2.1.312 or later ([prerequisites](https://gith
 - **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
-**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It can be empty. Starting the agent again would usually fail the same way. If Codex also replaced its linked login during that run, the error says where the new login was kept, and the `CodingAgentExitError` is its `cause`: check both.
+**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It keeps its last 500 characters, and can be empty. Starting the agent again would usually fail the same way. If Codex also replaced its linked login during that run, the error says where the new login was kept, and the `CodingAgentExitError` is its `cause`: check both.
 
 ## Credentials
 
@@ -65,7 +65,7 @@ Pass it to a runner through `codexRunnerOptions(policy, tuning?)` or `claudeCode
 
 ## Run report
 
-Every command ends with one `run finished` JSON line: its status and exit code, what it did, each skill run's usage and the totals. It's written on every exit path, SIGINT, SIGTERM and SIGHUP included; the signal is then raised again.
+Every command ends with one `run finished` JSON line: its status and exit code, what it did, each skill run's usage and the totals. It's written on every exit path, SIGINT, SIGTERM and SIGHUP included, but not after a SIGKILL; the signal is then raised again.
 
 **A command that owns its process** calls `startRunReport({ stream, marker?, extra?, beforeFinalLine? })`:
 

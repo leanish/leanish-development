@@ -17,7 +17,7 @@ import { checkFloors, type Floor, FLOORS_PATH, parseFloors } from "./floors.ts";
 import { type GradleInventory, gradleResolutionProblems } from "./gradle.ts";
 import type { Fetch } from "./http.ts";
 import type { RepositoryAdvisoryCache } from "./repository-advisories.ts";
-import { hasGradleBuild, type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
+import { buildPath, hasGradleBuild, type Inventory, isEmpty, located, readInventory, type Sources, sourcesOf } from "./inventory.ts";
 import { ActionsCatalog, actionChanges, actionGaps, actionsLocated, resolveUses } from "./actions-changes.ts";
 import type { Resolution } from "./actions-inventory.ts";
 import { ActionsGitHub } from "./actions-github.ts";
@@ -186,12 +186,19 @@ interface CheckedSide {
   readonly inventory: Inventory;
 }
 
+interface ChecksLess {
+  readonly warnings: ReadonlyArray<string>;
+  /** The versions (`versionKey`) in what head still has and no longer checks: not finding one there doesn't mean it's gone. */
+  readonly unread: ReadonlySet<string>;
+}
+
 /**
  * What base checked, head still has and head no longer checks, and the resolution failures head newly allows.
  * It only informs: what it can't read becomes a warning too, never an error.
  */
-async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: Config): Promise<ReadonlyArray<string>> {
-  const dropped: string[] = [];
+async function checksLess(base: CheckedSide, head: CheckedSide, config: Config): Promise<ChecksLess> {
+  const builds: string[] = [];
+  const npm: string[] = [];
   const ignored: string[] = [];
   const unknown: string[] = [];
   // Each on its own: one that can't be read doesn't hide the others.
@@ -203,15 +210,17 @@ async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: 
     }
   };
   // From the inventories, not the lists: they include the nested builds Gradle reached.
-  const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => build));
+  const headBuilds = new Set(head.inventory.gradle?.builds.map(({ build }) => buildPath(build)));
   for (const { build } of base.inventory.gradle?.builds ?? []) {
     await attempt(async () => {
-      if (!headBuilds.has(build) && await hasGradleBuild(head.tree, build)) dropped.push(`Gradle build ${JSON.stringify(build)}`);
+      if (!headBuilds.has(buildPath(build)) && await hasGradleBuild(head.tree, build)) builds.push(build);
     });
   }
   await attempt(async () => {
     // All of base's settings: if any doesn't parse, its inventory was made with the defaults (`lenientSources`).
-    const { config: before } = await readSettings(base.tree);
+    const { config: before } = await readSettings(base.tree).catch((err: Error) => {
+      throw new Error(`whether it adds to gradle.ignoreConfigurations, because of base's settings: ${err.message}`);
+    });
     ignored.push(...config.gradle.ignoreConfigurations.filter((entry) => !before.gradle.ignoreConfigurations.includes(entry)));
   });
   await attempt(async () => {
@@ -220,15 +229,22 @@ async function checksLessWarnings(base: CheckedSide, head: CheckedSide, config: 
     const headLockfiles = new Set(head.inventory.npm.map(({ path }) => posix.normalize(path)));
     for (const path of lockfiles.filter((file) => !headLockfiles.has(posix.normalize(file)))) {
       await attempt(async () => {
-        if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) dropped.push(`npm lockfile ${JSON.stringify(path)}`);
+        if (await base.tree.read(path) !== undefined && await head.tree.read(path) !== undefined) npm.push(posix.normalize(path));
       });
     }
   });
-  return [
+  const dropped = [...builds.map((build) => `Gradle build ${JSON.stringify(build)}`), ...npm.map((path) => `npm lockfile ${JSON.stringify(path)}`)];
+  const warnings = [
     ...(dropped.length === 0 ? [] : [`This PR makes the gate stop checking what base checked and head still has: ${dropped.sort().join(", ")}.`]),
     ...(ignored.length === 0 ? [] : [`This PR adds to gradle.ignoreConfigurations in ${CONFIG_PATH}: ${ignored.sort().map((entry) => JSON.stringify(entry)).join(", ")}. A failure to resolve there no longer fails the check.`]),
     ...(unknown.length === 0 ? [] : [`The comparison couldn't tell everything this PR makes the gate stop checking: ${unknown.join("; ")}`]),
   ];
+  const unread = located({
+    ...base.inventory,
+    npm: base.inventory.npm.filter(({ path }) => npm.includes(posix.normalize(path))),
+    gradle: undefined,
+  });
+  return { warnings, unread: new Set(unread.map(versionKey)) };
 }
 
 export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, gradle: GradleInputs = {}): Promise<CompareOutcome> {
@@ -237,7 +253,7 @@ export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, g
   const sources = await sourcesOf(head, config);
   const headInventory = await readInventory(head, sources, { gradle: gradle.head });
   if (isEmpty(headInventory)) throw new Error(`${head.id} has no lockfile, Gradle build or workflow for the gate to check`);
-  const baseInventory = await readInventory(base, await baseSources(base, sources), { missingLockfilesAreEmpty: true, gradle: gradle.base });
+  const baseInventory = await readInventory(base, await baseSources(base, sources), { missingLockfilesAreEmpty: true, missingActionsAreGaps: true, gradle: gradle.base });
   const github = new ActionsGitHub(env.fetch, env.githubToken);
   const resolutions = await resolveUses([baseInventory.actions, headInventory.actions], github);
   const baseLocated = [...located(baseInventory), ...actionsLocated(baseInventory.actions, resolutions)];
@@ -279,14 +295,15 @@ export async function runCompare(base: Tree, head: Tree, env: GateEnvironment, g
   problems.push(...youngVersions.problems);
   const headFindings = findingsOf(headLocated, snapshot);
   const comparison = compareFindings(findingsOf(baseLocated, snapshot), headFindings);
-  const verdict = comparisonVerdict(comparison, exceptions, snapshot, today);
+  const less = await checksLess({ tree: base, inventory: baseInventory }, { tree: head, inventory: headInventory }, config);
+  const verdict = comparisonVerdict(comparison, exceptions, snapshot, today, less.unread);
   const floorCheck = await checkFloors(floors, headInventory, head);
   return {
     headFindings,
     cooldown: { evaluated: true, releaseAgeDays: config.releaseAgeDays, held: [...youngVersions.held] },
     failures: [...verdict.failures, ...problems, ...floorCheck.failures],
     // First: GitHub shows only a step's first annotations.
-    warnings: [...await checksLessWarnings({ tree: base, inventory: baseInventory }, { tree: head, inventory: headInventory }, config), ...verdict.warnings],
+    warnings: [...less.warnings, ...verdict.warnings],
     notes: [...new Set([...verdict.notes, ...snapshot.notes, ...floorCheck.notes, ...youngVersions.notes, ...await agePolicyNotes(base, config, configText)])],
     gaps: [...snapshot.gaps, ...actions.gaps],
     osvScannerVersion: version,

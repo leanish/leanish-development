@@ -359,6 +359,13 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
     });
   });
 
+  it("gives the end of a long stderr as the reason", async () => {
+    const failed = await makeStub([init()], { exitCode: 1, stderr: `${"a".repeat(600)} the cause` });
+    const error = await new ClaudeCodeRunner({ confinement: "sandbox", bin: failed.bin }).run(call()).catch((err: Error) => err) as CodingAgentExitError;
+    expect(error.reason).toHaveLength(500);
+    expect(error.reason).toMatch(/^a+ the cause$/);
+  });
+
   it("keeps a proxy credential out of the reason and the message, wherever they're cut", async () => {
     const at = (before: number, after: number) => ["a".repeat(before), "http://srt.abc:s3cret@localhost:1", "b".repeat(after)].join(" ");
     // The reason ends inside the credential in the first, and the stderr tail starts inside it in the second.

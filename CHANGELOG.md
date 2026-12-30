@@ -10,19 +10,49 @@
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
   `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
   Scripts that look for the old outcome must look for both.
-- The scheduled task's report starts with how many PRs need a person, beside the verdict. For a task you already have,
-  run [`schedule`](core/setup/commands.md#local-app-schedules) again and put its new prompt in the task.
+- The scheduled task's new prompt asks for a report that starts with how many PRs have a failed CI that needs a person,
+  beside the verdict. A task you already have keeps running the release it names. For each one, run
+  [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`, put the prompt it gives in the task
+  and its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release
+  doesn't let this one run.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
+- document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
+  `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
+  project's. Give the directory the link leads to, and the project's checkout.
+- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories in it. They said
+  `fixed`, though the vulnerable versions could still be there.
 
 ### Fixed
 
 - A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those with the usual ARIA roles. If it can't tell the label of one of several tabs, the page goes to "Not checked".
+  and those that name each tab's panel with ARIA attributes. If it can't tell the label of one of several tabs, the page goes to "Not checked".
 - secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
   where the CLI usually says why, instead of the first.
+- secure-it closes an issue whose advisories are gone even when another fix couldn't be planned in that run. It waited
+  for a run where every fix could.
+- secure-it no longer holds an npm fix, or lists a young version in its issue, for a companion that the base already has
+  at that same version and place.
+- When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
+  `interrupted` and keeps its number.
+  It could end as `failed`, with no link to the PR.
+- Once the coding agent's CLI has failed in a `review`, the later PRs that need it to move to a newer base end as
+  `deferred`, with the reason, as those that need adapting do. They were an `error`.
+- The gate reads actions and reusable workflows of the same repository written with `$/`, which GitHub accepts as it does `./`. It
+  failed because it took them for something it couldn't pin. It still fails when the file isn't in the repository.
+- The gate's log shows control characters other than tabs as text, and indents what follows a line break inside a finding.
+  In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
+- When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
+  to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
+- document-it shows as codes the characters that nobody would see, such as zero-width spaces and Unicode tags. A page could
+  use them to hide text in the report. The joiners that some languages and emoji need stay.
+- document-it lists a wiki's submodules as skipped, skips a page of an export that grows past 1 MiB while it's being
+  copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
+- document-it says which `covers` path doesn't exist, and on Linux that it needs `/proc/self/fd`, instead of only the system's error.
+- `@leanish/agent-runtime` reports broken YAML in a skill's frontmatter after blank lines when it has an unindented
+  `inputSchema` or `outputSchema`. It took the frontmatter for the skill's text.
 
 ## 0.13.0 - 2026-12-30
 
@@ -80,7 +110,7 @@
   override for packages it only reaches through a workspace or another local link. bump-it now declares the package in the root while it computes the
   lockfile, and the declaration never reaches the PR. [Some copies](docs/coverage-gaps.md#choosing-versions) can still fail it.
 - secure-it and bump-it no longer delete a branch that has the name they need and no open PR: it could have someone's
-  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
+  commits. They add a suffix to the name instead, such as `-2`, or, when the name was reserved for a `take-early` attempt, end that attempt as failed, with the reason in the run's report. So a branch left by a run that stopped halfway, or by a
   PR closed by hand, stays until you delete it. `@leanish/agent-runtime`'s `Workspace` has a new
   required method, `remoteHead`, which returns `null` when the branch doesn't exist: add it to your own implementations.
 - secure-it and bump-it deny sandboxed commands whatever is directly in the home when the run starts and has a name that
@@ -96,7 +126,7 @@
   the start of the `codex app-server` that reads the quota.
 - When Gradle reports dependencies it couldn't resolve because a Maven repository answered 429 (too many requests), the gate says so in
   one line per inventory, with what to do: run it again later, and in GitHub Actions the whole workflow. It had a line per
-  dependency and configuration, without the reason. A POM lookup that gets a 429 also says to run it again later. The gate
+  dependency and configuration, without saying it was a 429. A POM lookup that gets a 429 also says to run it again later. The gate
   still fails in both cases.
 - When an npm package doesn't come from an allowed registry, the gate no longer prints its URL, which could have a password
   or a signature. The message still names the package and its place in the lockfile, where the URL is.

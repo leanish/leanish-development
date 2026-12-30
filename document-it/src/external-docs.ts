@@ -8,7 +8,7 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { type ExportRecord, type Origin, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
 import { readOwnFile, realPath } from "./own-file.ts";
-import { type Page, PageWriter, type SkippedPage } from "./pages.ts";
+import { MAX_PAGE_BYTES, type Page, PageWriter, type SkippedPage } from "./pages.ts";
 import { withTempDir } from "./temp-dir.ts";
 
 /** One source's pages, copied. */
@@ -76,7 +76,7 @@ async function copyPage(page: Page, root: string, denied: ReadonlyArray<string>,
   else if (!stat.isFile()) pages.skip(page.address ?? page.file, "not a file");
   // The agent's own limits can't: it reads a copy, at another path.
   else if (denied.some((parent) => isAtOrInside(real, parent))) pages.skip(page.address ?? page.file, "in a place the agent may not read");
-  else await pages.add(page, stat.size, () => readOwnFile(path));
+  else await pages.add(page, stat.size, () => readOwnFile(path, MAX_PAGE_BYTES + 1));
 }
 
 /** What tells a path from another: macOS usually ignores capitals, and always how an accent is written. */

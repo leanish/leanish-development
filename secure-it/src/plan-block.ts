@@ -33,14 +33,15 @@ const WARNING_END = "<!-- /secure-it cooldown warning -->";
 /**
  * Identity includes version targets, or exact removed floor records and the jointly resolved npm bytes. As canonical
  * JSON, whatever order a body's keys come in: the signature on a PR's state reads its plan the same way, so a plan it
- * vouches for is never a different plan here.
+ * vouches for is never a different plan here. A required version that base already has changes nothing: 0.13.0 wrote it
+ * as a move to itself and without `retained`, and its PRs still have the same plan.
  */
 export function planDigest(plan: ChangePlan): string {
-  const moves = [...plan.moves]
+  const moves = plan.moves.filter((move) => move.from !== move.to)
     .map((move) => ({ ...move, locations: [...move.locations].sort(), advisories: [...move.advisories].sort() }))
     .sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b)));
   const removal = plan.floorRemoval;
-  const identity = removal === undefined ? { moves, requiredNpm: [...plan.requiredNpm ?? []].sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b))) } : {
+  const identity = removal === undefined ? { moves, requiredNpm: (plan.requiredNpm ?? []).map(({ retained: _, ...target }) => target).sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b))) } : {
     floors: removal.floors.map(floorIdentity).sort(),
     files: [...removal.files].sort((a, b) => a.path.localeCompare(b.path)),
   };

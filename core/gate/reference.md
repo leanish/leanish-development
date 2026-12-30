@@ -144,7 +144,8 @@ The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.gi
 | Case | Result |
 | --- | --- |
 | A new or changed `uses:` that doesn't resolve: a tag or branch, no comment, or a comment whose tag points elsewhere | Fails |
-| An unchanged `uses:` that doesn't resolve; `docker://`; a local action or reusable workflow that doesn't exist | Coverage gap: the PR didn't make it worse |
+| An unchanged `uses:` that doesn't resolve; `docker://`; a local action or reusable workflow named with `./` that doesn't exist | Coverage gap: the PR didn't make it worse |
+| A `$/` target missing from the checked tree | Fails. In a PR comparison, one missing on base alone doesn't stop a repair from passing |
 | A local path that leaves the repository (`uses: ./../x`) or, in the working tree, a symbolic link that leads outside | The read fails |
 
 - **Changed** means anything but the same file, action, ref and comment as in base, and no more copies than base had. Dropping a comment, or copying an unpinned ref into another step, is a change.
@@ -331,7 +332,7 @@ Each entry names a package and version, a `reason` and an `expires` date, valid 
 
 ## How the workflow runs
 
-[Adopting the gate](README.md#adopting-the-gate) has the workflow to copy. It calls the reusable [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml), whose jobs all run on GitHub-hosted `ubuntu-26.04`. Pin it to a full commit SHA of v0.4.0 or later: the gate is checked out from that same commit, so it's the only pin, and bump-it updates it like any other action.
+[Adopting the gate](README.md#adopting-the-gate) has the workflow to copy. It calls the reusable [`.github/workflows/supply-chain.yml`](../../.github/workflows/supply-chain.yml), whose jobs all run on GitHub-hosted `ubuntu-26.04`. Pin it to the full commit SHA of the current release: the gate is checked out from that same commit, so it's the only pin, and bump-it updates it like any other action.
 
 | Input or output | Meaning |
 | --- | --- |
