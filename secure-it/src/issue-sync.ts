@@ -18,7 +18,7 @@ import { issueWrite } from "./issue-access.ts";
 import type { Assessment, PendingClose } from "./issue-model.ts";
 import { postNotice } from "./issue-notices.ts";
 import { type IssueOperation, reconcile, type TrackedIssue } from "./issue-reconcile.ts";
-import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, readRecord, recordOf } from "./issue-text.ts";
+import { hasLabel, ISSUE_LABEL, type IssueSeal, type IssueWriter, issueWriter, readRecord, recordOf, titleOnBranch } from "./issue-text.ts";
 
 export interface IssueSync extends IssueSeal {
   readonly issues: GitHubIssues;
@@ -26,6 +26,8 @@ export interface IssueSync extends IssueSeal {
   readonly clean: (body: string) => string;
   /** The wall clock, read just before each round's writes; the system's by default. */
   readonly clock?: () => Date;
+  /** The branch the titles of new issues name: the configured one. Absent, for the default branch, they name none. */
+  readonly titleBranch?: string;
 }
 
 export interface SyncResult {
@@ -34,6 +36,8 @@ export interface SyncResult {
   /** Open issues of the tool whose record can't be read, so neither can their base branch. */
   readonly unreadable: ReadonlyArray<number>;
   readonly notes: ReadonlyArray<string>;
+  /** The `notes` that ask a person to do something, for the run's result. */
+  readonly reminders: ReadonlyArray<string>;
   /** Whether a round found nothing left to do; false when the rounds ran out first. */
   readonly settled: boolean;
 }
@@ -61,10 +65,10 @@ export async function syncIssues(sync: IssueSync, assessment: Assessment): Promi
     const result = reconcile({ ...assessment, at: shownFrom }, read.tracked, writer, read.unreadable);
     if (result.operations.length === 0 || round === ROUNDS) {
       notes.push(...result.notes);
-      if (read.branchless.length > 0) {
-        notes.push(`${read.branchless.map((number) => `#${number}`).join(", ")}: opened before secure-it's issues named their base branch; no run updates or closes them any more, so a person does`);
-      }
-      return { tracked: read.tracked, unreadable: read.unreadable, notes: [...new Set(notes)], settled: result.operations.length === 0 };
+      const reminders = read.branchless.length === 0 ? [] : [
+        `${read.branchless.map((number) => `#${number}`).join(", ")}: opened before secure-it's issues named their base branch; no run updates or closes them any more, so a person does`,
+      ];
+      return { tracked: read.tracked, unreadable: read.unreadable, notes: [...new Set([...notes, ...reminders])], reminders, settled: result.operations.length === 0 };
     }
     const seen = new Map(read.tracked.map((issue) => [issue.number, issue]));
     for (const operation of result.operations) {
@@ -185,7 +189,7 @@ async function apply(sync: IssueSync, operation: IssueOperation): Promise<number
   return issueWrite(async () => {
     switch (operation.kind) {
       case "create":
-        return (await issues.createIssue({ repo, title: operation.title, body: operation.body, labels: [ISSUE_LABEL] })).number;
+        return (await issues.createIssue({ repo, title: sync.titleBranch === undefined ? operation.title : titleOnBranch(operation.title, sync.titleBranch), body: operation.body, labels: [ISSUE_LABEL] })).number;
       case "update":
         await issues.updateIssue({ repo, number: operation.number, body: operation.body });
         return operation.number;

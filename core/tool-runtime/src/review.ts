@@ -13,7 +13,7 @@
  *   4. CI failed → `steps.adapt` (the agent), at most `MAX_ADAPTATIONS` times
  *      per PR, each attempt counted in its body before the agent starts (a
  *      failed attempt counts too); after that, close it with a comment. A PR
- *      with nothing to adapt (`steps.unadaptable`) is only reported.
+ *      with nothing to adapt (`steps.unadaptable`) is only reported, as `ci-unadaptable`.
  *
  * A tool may keep a PR a draft through its disposition, until the display time it supplies. A person who marked
  * that PR ready owns it: the tick leaves it alone. The tool also reports any graduation it completed there, before
@@ -49,6 +49,7 @@ export type ReviewOutcome =
   | "ready-missing-required"
   | "adapted"
   | "adaptation-unchanged"
+  | "ci-unadaptable"
   | "closed"
   | "held"
   | "graduated"
@@ -203,7 +204,7 @@ async function reviewOne(context: ReviewContext, steps: ReviewSteps, pr: GitHubP
     return result("marked-ready", unseen);
   }
   const unadaptable = steps.unadaptable?.(pr);
-  if (unadaptable !== undefined) return result("adaptation-unchanged", unadaptable);
+  if (unadaptable !== undefined) return result("ci-unadaptable", unadaptable);
   if (state.adaptations >= MAX_ADAPTATIONS) {
     await closeAndDelete(
       publication,

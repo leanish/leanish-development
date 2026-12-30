@@ -36,8 +36,9 @@ import { fakeFetch } from "@leanish/gate/test/fake-fetch";
 import { archive, manifest, serving } from "@leanish/gate/test/tarballs";
 import { parseToolConfig } from "@leanish/tool-runtime/config";
 import { branchFor, stateOf, verifiedStateOf } from "@leanish/tool-runtime/own-pr";
-import { planBlock } from "@leanish/tool-runtime/plan-blocks";
-import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, ownPr, PUSHED_SHA, marked, RED, SIGNED, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
+import { planBlock, planSection as section } from "@leanish/tool-runtime/plan-blocks";
+import { recordSignature } from "@leanish/tool-runtime/record-signature";
+import { BASE_SHA, FakeGitHub, GREEN, HEAD_SHA, ownPr, PUSHED_SHA, marked, RED, SIGNED, TEST_SIGNING_KEY, TOOL_LOGIN } from "@leanish/tool-runtime/test/fake-github";
 import { FakeIssues } from "@leanish/tool-runtime/test/fake-issues";
 import { cooldownWarning, planOf, planSection, withPlanSection } from "../src/plan-block.ts";
 import { EVIDENCE_DIFFERS, EVIDENCE_LEFT_OUT } from "../src/advisory-notice.ts";
@@ -545,6 +546,8 @@ describe("secure-it run", () => {
     expect(prs.map((pr) => trackedIssueOf(pr.body))).toEqual([1, 2]);
     expect(recordOf(issues.get(1)!.body, SEAL)?.base).toBe("main");
     expect(recordOf(issues.get(2)!.body, sealFor(REPO, "release/1.x"))?.base).toBe("release/1.x");
+    // Only a configured branch is in the title: with one branch, naming it would only be noise.
+    expect(issues.get(2)!.title).toBe(`${issues.get(1)!.title} on release/1.x`);
     // Each run finds only its own, and writes nothing.
     calls.length = 0;
     expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "already-open" });
@@ -657,6 +660,19 @@ describe("secure-it run", () => {
     expect(await secureIt(h.deps).run(h.context)).toMatchObject({ outcome: "published" });
     expect(h.github.prs.get(42)?.headRef).toBe("secure-it/2026-10-07-security-2");
     expect(h.github.prs.get(7)?.headSha).toBe("9".repeat(40));
+  });
+
+  it("asks in its result, with nothing to fix too, that a person closes the issues from before they named their branch", async () => {
+    for (const fixes of [[], [vite()]]) {
+      const h = harness({ fixes, ...(fixes.length === 0 ? { observations: [] } : {}) });
+      const record = { version: 1, subject: { kind: "package", ecosystem: "npm", name: "vite" }, openedAt: "a".repeat(40), findings: [], absences: [], attempts: [] };
+      const signature = recordSignature(TEST_SIGNING_KEY, "issue-record", { format: 1, tool: "secure-it", repo: REPO, record });
+      const body = `${section({ heading: "## secure-it", people: "**Ready.**", payload: record, name: "record" })}\n\n<!-- leanish:record-sig ${signature} -->`;
+      await h.context.issues.createIssue({ repo: REPO, title: "secure-it: fixing vite (npm)", body, labels: [ISSUE_LABEL] });
+      expect(await secureIt(h.deps).run(h.context)).toMatchObject({
+        outcome: fixes.length === 0 ? "nothing-to-fix" : "published", notes: [expect.stringMatching(/^#1: opened before .* so a person does$/)],
+      });
+    }
   });
 
   it("reports reconciliation notes when the reviewed ranges leave nothing to fix", async () => {
@@ -2483,7 +2499,7 @@ describe("secure-it floor-removal units", () => {
     const f = removalFixture();
     const h = harness({ fixes: [], observations: [], files: f.base, prs: [await removalPr(f)] });
     h.github.checks = RED;
-    expect(await secureIt({ ...h.deps, floorProbe: f.probe }).review(h.context)).toMatchObject({ reviewed: [{ outcome: "adaptation-unchanged" }] });
+    expect(await secureIt({ ...h.deps, floorProbe: f.probe }).review(h.context)).toMatchObject({ reviewed: [{ outcome: "ci-unadaptable" }] });
     expect(h.agentCalls).toEqual([]);
     expect(h.workspace.publications).toEqual([]);
   });

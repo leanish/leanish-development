@@ -138,6 +138,7 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
   // that broke. One that didn't settle is retryable state: a note, so a summary still shows nothing executed.
   const unsynced = tracking instanceof Error ? `the issues couldn't be synced: ${tracking.message}` : undefined;
   const unsettled = !(tracking instanceof Error) && !tracking.sync.settled ? UNSETTLED : undefined;
+  const trackingNotes = [...(tracking instanceof Error ? [] : tracking.sync.reminders), ...(unsettled === undefined ? [] : [unsettled])];
   const errors = errorsOf([...failedChecks, ...(unsynced === undefined ? [] : [unsynced])]);
   // A PR taken early whose granted versions all aged is retired before any unit runs, as review would: this run plans
   // that work afresh, so no second PR for it opens beside it.
@@ -183,12 +184,12 @@ async function run(context: ToolRunContext, deps: SecureItDeps): Promise<Readonl
     }
   }
   if (results.length === 0) {
-    const notes = [...new Set([...(found.notes ?? []), ...(unsettled === undefined ? [] : [unsettled])])];
+    const notes = [...new Set([...(found.notes ?? []), ...trackingNotes])];
     return { ...report, outcome: "nothing-to-fix", ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: [], ...errors };
   }
   const outcome = results.length === 1 ? results[0]! : { outcome: "completed" };
   const unitNotes = Array.isArray(outcome["notes"]) ? outcome["notes"] : [];
-  const notes = [...new Set([...(found.notes ?? []), ...unitNotes, ...(unsettled === undefined ? [] : [unsettled])])];
+  const notes = [...new Set([...(found.notes ?? []), ...unitNotes, ...trackingNotes])];
   return { ...report, ...outcome, ...(notes.length === 0 ? {} : { notes }), waiting, blocked: selection.blocked, units: results, ...errors };
 }
 
@@ -600,7 +601,7 @@ async function trackIssues(execution: Execution, inputs: TrackingInputs): Promis
       return found === undefined ? undefined : { number: found.pr.number, url: found.pr.url };
     },
   });
-  const sync = await syncIssues({ issues: context.issues, repo: context.repo.repo, base: context.base, trust: context.trust, clean: issueCleaner(context), ...(execution.deps.clock === undefined ? {} : { clock: execution.deps.clock }) }, assessment);
+  const sync = await syncIssues({ issues: context.issues, repo: context.repo.repo, base: context.base, trust: context.trust, clean: issueCleaner(context), ...(context.repo.branch === undefined ? {} : { titleBranch: context.repo.branch }), ...(execution.deps.clock === undefined ? {} : { clock: execution.deps.clock }) }, assessment);
   // Before any disposition: an attempt a previous run left running is settled from its PR, or ends as interrupted.
   const recovered = await recoverAttempts(attemptClient(execution), sync.tracked, assessment);
   // Recovery can attach a PR to its attempt: execution must not reuse assessment's earlier ownership answer.

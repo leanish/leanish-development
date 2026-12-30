@@ -67,7 +67,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
-- **An issue's title doesn't name its base branch,** so the same finding on two branches looks the same in the list. The text names it.
+- **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only since the release that added it: titles already there don't change. The text always names it.
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
 - **A retargeted early PR may be missing from the issue's attempt history.** Check the PR's current base on GitHub before deciding what to do next.
 - **The upgrade reminder for open issues from before 0.13.0 appears in the run log.** If you use the scheduled summary, follow the changelog's upgrade steps to identify which issues to close.
@@ -124,7 +124,6 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### Reviews of PRs
 
-- **`adaptation-unchanged` can mean that nothing was tried.** It's also the outcome of a failed CI that the tools can't adapt, as in bump-it's routine PRs and secure-it's floor removals. The PR stays open for a person.
 - **Check `attention` even when the scheduled summary says the commands succeeded.** It includes PRs that are waiting and PRs that need a person.
 
 ### document-it

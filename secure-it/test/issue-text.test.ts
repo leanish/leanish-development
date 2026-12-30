@@ -5,7 +5,7 @@ import { recordSignature } from "@leanish/tool-runtime/record-signature";
 import { cleanBody } from "@leanish/tool-runtime/publication-text";
 
 import type { IssueRecord, SubjectAssessment } from "../src/issue-model.ts";
-import { CLOSING_LINE, detailLimits, issueWriter, recordOf, trackingContent, withoutClosingKeywords } from "../src/issue-text.ts";
+import { CLOSING_LINE, detailLimits, issueWriter, recordOf, titleOnBranch, trackingContent, withoutClosingKeywords } from "../src/issue-text.ts";
 import { sealFor, TEST_TRUST, writerFor } from "./issue-seal.ts";
 
 /** Issue records as the tool signs them for this file's repository. */
@@ -232,6 +232,16 @@ function blockedLine(body: string): string {
   if (line === undefined) throw new Error("the body has no blocked line");
   return line;
 }
+
+describe("titleOnBranch", () => {
+  it("keeps a title within GitHub's limit however long the branch is, and as plain as the packages' names", () => {
+    expect(titleOnBranch("secure-it: fixing lib (npm)", "release/1.x")).toBe("secure-it: fixing lib (npm) on release/1.x");
+    expect(titleOnBranch("secure-it: fixing lib (npm)", "fix/#12-@someone")).toBe("secure-it: fixing lib (npm) on fix/12-someone");
+    const long = titleOnBranch(`secure-it: advisories on ${"x".repeat(160)} (npm)`, "b".repeat(200));
+    expect(long).toHaveLength(256);
+    expect(long).toMatch(/ on b+\.\.\.$/);
+  });
+});
 
 describe("detailLimits", () => {
   it("halves a blocked detail's cut down to 500 characters itself, and leaves other statuses one try", () => {

@@ -147,6 +147,7 @@ describe("issues from before records named their branch", () => {
     expect(numbersOf(result)).toEqual([2]);
     expect(result.unreadable).toEqual([]);
     expect(result.notes).toEqual([expect.stringContaining("#1: opened before secure-it's issues named their base branch")]);
+    expect(result.reminders).toEqual(result.notes);
     expect(issues.issues.get(1)).toEqual(before);
   });
 

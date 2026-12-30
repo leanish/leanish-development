@@ -12,7 +12,7 @@ describe("errors", () => {
   });
 
   it("keeps a failed CLI's reason short", () => {
-    expect(new CodingAgentExitError("exited with code 1", "x".repeat(4000)).reason).toBe("x".repeat(500));
+    expect(new CodingAgentExitError("exited with code 1", `started${"x".repeat(4000)}no credits`).reason).toBe(`${"x".repeat(490)}no credits`);
   });
 
   it("carries the entrypoint errors' details as own fields", () => {
