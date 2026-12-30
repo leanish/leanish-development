@@ -484,6 +484,14 @@ jobs:
     }
   });
 
+  it("doesn't take a `$/` path for an action outside a job or step", async () => {
+    const { files, uses, gaps } = await readActionsInventory(tree({
+      ".github/workflows/ci.yml": "on: push\nenv:\n  uses: $/assets/theme\njobs:\n  a:\n    steps:\n      - run: build\n        env:\n          uses: $/assets/theme\n      - uses: $/tools/build\n        with:\n          uses: $/assets/theme\n",
+      "tools/build/action.yml": "runs:\n  using: composite\n  steps:\n    - run: build\n      env:\n        uses: $/assets/theme\n",
+    }));
+    expect({ files, uses, gaps }).toEqual({ files: [".github/workflows/ci.yml", "tools/build/action.yml"], uses: [], gaps: [] });
+  });
+
   it("reads a local reusable workflow once, as the workflow it is, and reports one that doesn't exist", async () => {
     const caller = `on: push
 jobs:

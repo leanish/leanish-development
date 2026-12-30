@@ -137,7 +137,7 @@ The rules around it:
 
 ## GitHub Actions
 
-The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use (`.yaml` too). Each YAML alias of a step counts as another use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action.
+The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use (`.yaml` too). Each YAML alias of a step counts as another use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action, and never for a `$/` path.
 
 **To resolve to a version**, a use needs a full commit SHA and a comment with the full release tag (`# v7.0.1` or `# tag=v7.0.1`; `# v7` doesn't say what's pinned), and GitHub must say that the tag points at that commit.
 

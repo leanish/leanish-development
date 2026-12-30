@@ -81,7 +81,8 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
   const resolve = (node: unknown): unknown => (isAlias(node) ? node.resolve(doc) : node);
   // `ancestors` only stops cycles: an alias reached again elsewhere is another occurrence. `place` is where GitHub runs
   // a `uses:`: a job (`jobs.<id>`) or a step (`steps[]`, a composite action's too); its `uses:` must be an action.
-  // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone.
+  // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone, like
+  // a `$/` path, which fails when nothing is there.
   // Kept as is on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
   const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "runner" | "other" = "other"): void => {
     const node = resolve(start);
@@ -124,7 +125,7 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
 
 /** Whether a value outside a job or step reads as an action reference, so counting it errs toward checking more. */
 function readsAsAction(value: string): boolean {
-  return isLocal(value) || value.startsWith("docker://") || remoteAction(value) !== undefined;
+  return value.startsWith("./") || value.startsWith("docker://") || remoteAction(value) !== undefined;
 }
 
 /** A path in the same repository. GitHub reads `$/` from the repository and commit of the file that has it, which here is the tree itself, so it takes no `@ref`. */

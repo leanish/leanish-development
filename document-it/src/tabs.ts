@@ -16,69 +16,60 @@ const SHAPES: ReadonlyArray<Shape> = [
   { set: ".vp-code-group", list: ".vp-code-group > .tabs", tab: "label", panel: ".vp-code-group > .blocks > *" },
 ];
 
-interface TabSet {
-  readonly panels: ReadonlyArray<Element>;
-  /** Whether no other list could be theirs. */
-  readonly alone: boolean;
-  /** Whether a tab and a panel in the same place go together, as its generator writes them. */
-  readonly ordered: boolean;
-}
-
-const NO_SET: TabSet = { panels: [], alone: false, ordered: false };
-
 /**
- * Writes above each panel in `content` its tab's label. False when one of several panels of a set is left without its
+ * Writes above each panel in `content` its tab's label. False when a page with several panels leaves one without its
  * own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
-  const labels = new Map<Element, string>();
-  const groups: ReadonlyArray<Element>[] = [];
-  // All of them are paired before any is written: a panel's new text could be read as part of another's label.
-  const transferred: Element[] = [];
+  const lists: Array<{ readonly list: Element; readonly tabs: ReadonlyArray<Element>; readonly pairs: ReadonlyMap<Element, Element> }> = [];
+  const claims = new Map<Element, Set<Element>>();
   for (const shape of SHAPES) {
+    const panels = all(content, shape.panel);
     for (const list of all(content, shape.list)) {
       const tabs = all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list);
-      const set = setOf(list, shape, content);
-      // Inside a code block, a label would read as part of the code: those are left without one.
-      const pairs = new Map([...paired(tabs, set)].filter(([panel]) => panel.parentElement!.closest("pre") === null));
-      for (const [panel, tab] of pairs) labels.set(panel, labelOf(tab));
-      if (set.alone) groups.push(set.panels);
-      if (tabs.length > 0 && new Set(pairs.values()).size === tabs.length && tabs.every((tab) => labelOf(tab) !== "")) transferred.push(list);
-    }
-    for (const parent of new Set(all(content, shape.panel).map((panel) => panel.parentElement!))) {
-      groups.push(Array.from(parent.children).filter((element) => element.matches(shape.panel)));
+      const pairs = paired(tabs, panels, panelsInOrder(list, shape, content));
+      for (const [panel, tab] of pairs) claims.set(panel, (claims.get(panel) ?? new Set()).add(tab));
+      lists.push({ list, tabs, pairs });
     }
   }
-  const told = groups.every((panels) => {
-    const filled = panels.filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
-    return filled.length < 2 || filled.every((panel) => (labels.get(panel) ?? "") !== "");
+  // All of them are paired before any is written: a panel's new text could be read as part of another's label.
+  const labels = new Map<Element, string>();
+  for (const [panel, tabs] of claims) {
+    const [tab] = tabs;
+    const label = labelOf(tab!);
+    // Inside a code block, a label would read as part of the code: those are left without one.
+    if (tabs.size === 1 && label !== "" && panel.parentElement!.closest("pre") === null) labels.set(panel, label);
+  }
+  const told = SHAPES.every((shape) => {
+    const filled = all(content, shape.panel).filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
+    return filled.length < 2 || filled.every((panel) => labels.has(panel));
   });
-  for (const list of transferred) list.remove();
-  for (const [panel, label] of labels) if (label !== "") panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
+  for (const { list, tabs, pairs } of lists) {
+    const written = new Set([...pairs].filter(([panel]) => labels.has(panel)).map(([, tab]) => tab));
+    if (tabs.length > 0 && written.size === tabs.length) list.remove();
+  }
+  for (const [panel, label] of labels) panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
   return told;
 }
 
-/** The panels that `list` can be for: in its set or, if the markup names none, in the nearest container that has any. */
-function setOf(list: Element, { set, list: lists, panel }: Shape, content: Element): TabSet {
+/** The panels that go with `list`'s tabs by their place: only where its generator writes a set, and no other list is in it. */
+function panelsInOrder(list: Element, { set, list: lists, panel }: Shape, content: Element): ReadonlyArray<Element> {
+  const container = set === undefined ? null : list.closest(set);
+  if (container === null) return [];
   // A set inside another's panel ends there.
-  const around = (element: Element) => element.parentElement!.closest(panel);
-  const limit = around(list) ?? content;
-  let container = set === undefined ? list.parentElement! : list.closest(set);
-  while (set === undefined && container !== limit && container!.querySelector(panel) === null) container = container!.parentElement!;
-  if (container === null) return NO_SET;
-  const own = (selector: string) => all(container, selector).filter((element) => (around(element) ?? content) === limit);
-  const alone = own(lists).length === 1;
-  return { panels: own(panel), alone, ordered: alone && set !== undefined };
+  const around = (element: Element) => element.parentElement!.closest(panel) ?? content;
+  const own = (selector: string) => all(container, selector).filter((element) => around(element) === around(list));
+  return own(lists).length === 1 ? own(panel) : [];
 }
 
 /** Each panel's tab: the one the page names and, only where it contradicts nothing it names, the one in its place. */
-function paired(tabs: ReadonlyArray<Element>, { panels, ordered }: TabSet): ReadonlyMap<Element, Element> {
-  const inOrder = ordered && tabs.length === panels.length
-    && panels.every((panel, i) => tabs.every((tab, j) => i === j || !(names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel))));
-  return new Map(panels.flatMap((panel, i) => {
+function paired(tabs: ReadonlyArray<Element>, panels: ReadonlyArray<Element>, ordered: ReadonlyArray<Element>): ReadonlyMap<Element, Element> {
+  const inOrder = tabs.length === ordered.length
+    && ordered.every((panel, i) => tabs.every((tab, j) => i === j || !(names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel))));
+  return new Map(panels.flatMap((panel) => {
     const labelling = tabs.filter((tab) => names(panel, "aria-labelledby", tab));
     const named = labelling.length > 0 ? labelling : tabs.filter((tab) => names(tab, "aria-controls", panel));
-    const tab = named.length === 1 ? named[0] : inOrder ? tabs[i] : undefined;
+    const tab = named.length === 1 ? named[0] : inOrder ? tabs[ordered.indexOf(panel)] : undefined;
     return tab === undefined ? [] : [[panel, tab] as const];
   }));
 }

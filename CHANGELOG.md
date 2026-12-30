@@ -26,7 +26,8 @@
 
 - A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those that name each tab's panel with ARIA attributes. If it can't tell the label of one of several tabs, the page goes to "Not checked".
+  and those that name each tab's panel with ARIA attributes. If a page has several and it can't tell the label of one,
+  the page goes to "Not checked".
 - secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,

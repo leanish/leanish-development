@@ -71,7 +71,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The text always names it.
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
 - **A failed lookup can cost you a `take-early` authorization.** When secure-it can't tell who published a version, or its Maven POM is missing, that run can replace the fix's issue with another that has no authorization. The findings stay tracked: when the fix appears again, give it its own reason and label.
-- **An early PR that was moved to another base branch is missing from the issue's attempts** if several PRs came from its branch and none targets the base any more, because nothing says which one it was.
+- **An early PR that was moved to another base branch is missing from the issue's attempts** if secure-it hadn't recorded the PR's number yet, several PRs came from its branch and none targets the base any more, because nothing says which one it was.
 - **The upgrade reminder for open issues from before 0.13.0 appears in the run's log and in the `notes` of its result.** The scheduled summary only counts it. If you use that one, follow the changelog's upgrade steps to identify which issues to close.
 
 **Closing an issue:**
@@ -131,7 +131,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### document-it
 
-- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. With roles that name none, the page goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
+- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. If a page has several panels and one can't be told, it goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
 - **Auditing an external export on Linux requires `/proc/self/fd`.**
 
 ### Publishing @leanish/agent-runtime
