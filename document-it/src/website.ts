@@ -11,6 +11,7 @@ import TurndownService from "turndown";
 
 import type { Page } from "./pages.ts";
 import { fenced } from "./report.ts";
+import { labelTabs } from "./tabs.ts";
 import type { Gather } from "./write-export.ts";
 
 const MAX_HTML_BYTES = 5 * 1024 * 1024;
@@ -69,8 +70,9 @@ export function gatherWebsite({ request = httpsRequest, siteTimeoutMs = SITE_TIM
           // Its query can tell it from the other pages at that address, and may not be for the report: it goes by the link that leads to it.
           const url = reached.search === "" ? reached : link;
           if (addresses.has(url.href)) continue;
-          const { text, links } = readHtml(html, reached);
+          const { text, links, problem } = readHtml(html, reached);
           for (const next of links) follow(next);
+          if (problem !== undefined) throw new Error(problem);
           if (text === "") throw new Error("it has no text; it may need JavaScript to show it");
           ready = { page: { file: fileOf(url.pathname.slice(scope.length)), address: url.href }, content: Buffer.from(text) };
         } catch (err) {
@@ -232,17 +234,24 @@ const LINE_NUMBERS = "pre .linenos, pre .lineno, pre .ln, pre .lnt, td.linenos, 
 
 const SHOWN = ":not([hidden]):not([hidden] *)";
 
-export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL> } {
+/** `problem`: why its text can't be relied on, though its links can be followed. */
+export function readHtml(html: string, url: URL): { text: string; links: Iterable<URL>; problem?: string } {
   const document = createDocument(html);
   const base = address(document.querySelector("base[href]")?.getAttribute("href") ?? "", url) ?? url;
   if (base.href.length > MAX_ADDRESS_LENGTH) throw new Error("its base address is too long");
   const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
   // A page can have several, such as one for each version, and hide all but one.
   const content = document.querySelector<HTMLElement>(`main${SHOWN}`) ?? document.querySelector<HTMLElement>(`[role=main]${SHOWN}`) ?? document.body;
-  for (const element of content.querySelectorAll("script, style, template, nav, svg, button, " + LINE_NUMBERS)) element.remove();
+  for (const element of content.querySelectorAll("script, style, template, " + LINE_NUMBERS)) element.remove();
+  // One with the labels of tabs outside it is needed until they're moved. Any other goes first, with its own tabs.
+  for (const nav of Array.from(content.querySelectorAll("nav"))) {
+    if (nav.querySelector("[role=tabpanel]") !== null || (!nav.matches("[role=tablist]") && nav.querySelector("[role=tablist]") === null)) nav.remove();
+  }
+  const told = labelTabs(content);
+  for (const element of content.querySelectorAll("nav, svg, button")) element.remove();
   removeCredentials(content, base);
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");
-  return { text: toMarkdown().turndown(content).trim(), links: resolved(hrefs, base) };
+  return { text: toMarkdown().turndown(content).trim(), links: resolved(hrefs, base), ...(told ? {} : { problem: "it has tabs, and which label is whose can't be told" }) };
 }
 
 /** From the addresses that the page's Markdown would keep. */

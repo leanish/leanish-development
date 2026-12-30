@@ -129,8 +129,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### document-it
 
-- **Keep external exports outside every checkout listed in `covers`.** A covered checkout is readable as a project, including its uncommitted and ignored files.
-- **Website export can lose tab labels.** Check that commands still have the right platform or version labels before relying on the audit.
+- **Website export knows tabs only by their usual markup:** ARIA roles, Material for MkDocs and VitePress. With any other, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
 - **Auditing an external export on Linux requires `/proc` to be mounted.**
 
 ### Publishing @leanish/agent-runtime
