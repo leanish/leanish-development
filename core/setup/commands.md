@@ -28,7 +28,7 @@ node core/setup/src/cli.ts release --candidate v0.7.0-rc.1
 Stdout is JSONL, one result per check:
 
 ```json
-{"schemaVersion":1,"command":"doctor","step":"agent","status":"already-done","message":"Use codex","data":{"agent":"codex","version":"…","appPath":"/Applications/Codex.app","agents":[…]}}
+{"schemaVersion":1,"command":"doctor","step":"agent","status":"already-done","message":"Use codex","data":{"agent":"codex","version":"0.180.0","appPath":"/Applications/Codex.app","agents":[{"agent":"codex","desktop":true,"appPath":"/Applications/Codex.app","cli":true,"version":"0.180.0","login":true}]}}
 ```
 
 | Status | Meaning | Exit code |

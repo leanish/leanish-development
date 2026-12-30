@@ -63,7 +63,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
 - **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. A fix that couldn't be planned isn't a gap: it doesn't keep open an issue whose advisories are gone.
-- **A run with an incomplete inventory, or that can't choose versions, changes no issue** and executes nothing, so new findings have none yet.
+- **A run with an incomplete inventory changes no issue** and executes nothing, so new findings have none yet. When only some fixes can't be chosen, the rest go on.
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
@@ -130,8 +130,8 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### document-it
 
-- **Website export knows tabs only by their usual markup:** ARIA roles, Material for MkDocs and VitePress. With any other, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
-- **Auditing an external export on Linux requires `/proc` to be mounted.**
+- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. With roles that name none, the page goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
+- **Auditing an external export on Linux requires `/proc/self/fd`.**
 
 ### Publishing @leanish/agent-runtime
 

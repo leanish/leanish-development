@@ -461,14 +461,23 @@ jobs:
   it("reads `$/` as a path in the same repository, wherever the file that has it is", async () => {
     const setup = "runs:\n  using: composite\n  steps:\n    - uses: actions/setup-node@v7\n";
     const { files, uses, gaps } = await readActionsInventory(tree({
-      ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/tools/build\n      - uses: $/gone\n  b:\n    uses: $/.github/workflows/shared.yml\n",
+      ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/tools/build\n  b:\n    uses: $/.github/workflows/shared.yml\n",
       ".github/workflows/shared.yml": "on: workflow_call\njobs: {}\n",
       "tools/build/action.yml": "runs:\n  using: composite\n  steps:\n    - uses: $/tools/setup\n",
       "tools/setup/action.yml": setup,
     }));
     expect([...files].sort()).toEqual([".github/workflows/ci.yml", ".github/workflows/shared.yml", "tools/build/action.yml", "tools/setup/action.yml"]);
     expect(uses.map((use) => use.name)).toEqual(["actions/setup-node"]);
-    expect(gaps).toEqual(["GitHub Actions local action $/gone (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"]);
+    expect(gaps).toEqual([]);
+    for (const [uses, missing] of [
+      ["$/gone", "GitHub Actions local action $/gone (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"],
+      ["$/.github/workflows/gone.yml", "GitHub Actions local workflow $/.github/workflows/gone.yml (.github/workflows/ci.yml) doesn't exist, so what it uses isn't read"],
+    ]) {
+      const broken = tree({ ".github/workflows/ci.yml": `on: push\njobs:\n  a:\n    steps:\n      - uses: ${uses}\n` });
+      await expect(readActionsInventory(broken)).rejects.toThrow(missing);
+      // The base of the PR that repairs it.
+      expect((await readActionsInventory(broken, { missingAreGaps: true })).gaps).toEqual([missing]);
+    }
     await expect(readActionsInventory(tree({ ".github/workflows/ci.yml": "on: push\njobs:\n  a:\n    steps:\n      - uses: $/../x\n" }))).rejects.toThrow("points outside the repository");
     for (const uses of ["$/", "$/.", "$/a/..", "$//tools/build", "$/tools/build@v1"]) {
       expect(() => parseUses(`jobs:\n  a:\n    steps:\n      - uses: ${uses}\n`, "ci.yml")).toThrow(`can't read \`uses: ${uses}\``);

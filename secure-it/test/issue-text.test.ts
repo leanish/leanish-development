@@ -249,7 +249,7 @@ describe("titleOnBranch", () => {
     ["release/v1hotfix", "release/v1hotfix"],
     ["fix/#12-@someone", "fix/%2312-%40someone"],
     ["a`b`<i>\u202E", "a%60b%60%3Ci%3E%E2%80%AE"],
-  ])("tells branch %s from any other, and writes nothing that renders or mentions", (branch, shown) => {
+  ])("writes branch %s in full, and nothing that renders or mentions", (branch, shown) => {
     expect(titleOnBranch("secure-it: fixing lib (npm)", branch)).toBe(`secure-it: fixing lib (npm) on ${shown}`);
   });
 });

@@ -208,6 +208,13 @@ describe("the advisory notice on a held PR", () => {
     const plan: ChangePlan = { topic: `security-young-Maven|${PKG}`, malware: false, severity: "CRITICAL", kind: "routine", moves: [], packages: [], granted };
     expect(planOf(withPlanSection("Description.", plan))).toEqual(plan);
     expect(planDigest(plan)).toBe(planDigest({ ...plan, granted: undefined }));
+    // A companion that base already has, as 0.13.0 wrote it: a PR of its own keeps being this plan's.
+    const required = { lockfile: "package-lock.json", path: "node_modules/peer", name: "peer", version: "3.1.0", exempt: true, reason: "required by lib" };
+    const move = { ecosystem: "npm", name: "lib", from: "1.0.0", to: "1.0.1", locations: [], advisories: ["GHSA-1"], mechanism: "npm-direct", major: false };
+    const before = { ...plan, moves: [move, { ...move, name: "peer", from: "3.1.0", to: "3.1.0", advisories: [] }], requiredNpm: [required] };
+    const now = { ...plan, moves: [move], requiredNpm: [{ ...required, retained: true }] };
+    expect(planDigest(before as unknown as ChangePlan)).toBe(planDigest(now as unknown as ChangePlan));
+    expect(planDigest(now as unknown as ChangePlan)).not.toBe(planDigest({ ...now, requiredNpm: [] } as unknown as ChangePlan));
     expect(planOf(withPlanSection("Description.", { ...plan, granted: [{ ...granted[0]!, eligibleAt: "soon" }] }))).toBeUndefined();
     expect(planOf(withPlanSection("Description.", { ...plan, granted: [{ ...granted[0]!, ecosystem: "pip" as never }] }))).toBeUndefined();
   });

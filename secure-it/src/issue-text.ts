@@ -255,7 +255,7 @@ const MAX_TITLE_CHARS = 256;
 
 /**
  * `title` naming the `branch` its issue belongs to, cut to fit. What a branch's name can have that renders, links,
- * mentions or can't be seen is written as in an address, so different branches stay different.
+ * mentions or can't be seen is written as in an address, so different branches stay different, unless they only differ after the cut.
  */
 export function titleOnBranch(title: string, branch: string): string {
   const plain = branch.replace(/[`@#<>&%\p{Cc}\p{Cf}]/gu, encodeURIComponent);

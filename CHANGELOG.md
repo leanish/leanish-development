@@ -10,8 +10,11 @@
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
   `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
   Scripts that look for the old outcome must look for both.
-- The scheduled task's report starts with how many PRs need a person, beside the verdict. For a task you already have,
-  run [`schedule`](core/setup/commands.md#local-app-schedules) again and put its new prompt in the task.
+- The scheduled task's report starts with how many PRs have a failed CI that needs a person, beside the verdict. A task
+  you already have keeps running the release it names. For each one, run
+  [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`, put the prompt it gives in the task
+  and its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release
+  doesn't let this one run.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
@@ -23,7 +26,7 @@
 
 - A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those with the usual ARIA roles. If it can't tell the label of one of several tabs, the page goes to "Not checked".
+  and those that name each tab's panel with ARIA attributes. If it can't tell the label of one of several tabs, the page goes to "Not checked".
 - secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
@@ -38,8 +41,8 @@
 - Once the coding agent's CLI has failed in a `review`, the later PRs that need it to move to a newer base end as
   `deferred`, with the reason, as those that need adapting do. They were an `error`.
 - The gate reads actions and reusable workflows of the same repository written with `$/`, which GitHub accepts as it does `./`. It
-  failed because it took them for something it couldn't pin.
-- The gate's log shows control characters other than tabs as text, and a line break inside a finding no longer starts a line of its own.
+  failed because it took them for something it couldn't pin. It still fails when the file isn't in the repository.
+- The gate's log shows control characters other than tabs as text, and indents what follows a line break inside a finding.
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
 - When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
   to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
