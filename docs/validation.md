@@ -1320,3 +1320,48 @@ such as one with several push URLs, a password in its push URL, or its own `http
 
 Released as v0.12.3 (a7f2ce7), rc.4 with only the CHANGELOG's date changed, and merged into main with #583. npm has
 `@leanish/agent-runtime` 0.12.3, with the integrity the workflow staged. The scheduled tools moved to it.
+
+## Release reviews and candidates of 0.13.0 — 2026-12-27 to 2026-12-30
+
+0.13.0 adds document-it, scopes secure-it issues to their base branch, and fixes the gate and the tools. It took 22
+candidates. Late in the cycle, a second blocker in the same feature prompted a decision about whether to keep, narrow or
+remove it.
+
+| Candidates | What changed before release |
+|---|---|
+| rc.1 to rc.8 | Fixed defects in the new features and corrected their documentation. rc.7 also included #606. |
+| rc.9 to rc.19 | Reworked and withdrew experimental changes to security decisions and draft review. Restored the earlier behavior for failed publish-date lookups. |
+| rc.20 | The next candidate clarified the website export's handling of link credentials. |
+| rc.21 | A newly reported minimatch advisory made the default-branch scan fail. rc.22 added a temporary exception through 2027-01-02. |
+
+rc.22 (2d53e6c), on macOS:
+
+- **Tests**: `npm run check` passed with 37 skips. A separate document-it run passed all 339 tests, including the four
+  opt-in tests with real Claude Code. The 14-test `runSandboxed` suite also passed on macOS, including its two tests
+  with real `codex sandbox`.
+- **Website export**: a real one-page site was exported, with nothing skipped.
+- **Gate**: pinned to rc.22, it passed the PRs of TEST_npm-actions and TEST_gradle, and its scan of their main branches failed only
+  for the vulnerable packages kept there on purpose. On two PRs that took checks out of `.github/supply-chain.json`, it gave
+  the new warning. The Gradle one also failed, because its floors had no build left to check, as with rc.1.
+- **Claude Code with Haiku medium**: 21 of 21 PRs green, none of the 18 skill runs failed, $0.25, 1,167 s.
+- **Codex with Terra medium**: 21 of 21 PRs green, none of the 18 skill runs failed, $0.65, 718 s.
+- **Compared with v0.12.2**, each model finished every update the same way, including the npm-bundles routine that bump-it refuses.
+- **Not exercised live**: a staggered upgrade with open 0.12.3 issues, retargeting an early PR, and running on several
+  branches of one repository. Automated tests cover how old issue records are handled, retargeted attempts, and separate
+  branch state. Linux verification came from CI.
+
+What each reviewer added:
+
+- **Haiku**, on every candidate, eight to eleven reviewers on most: many small mismatches between the docs and the code, and
+  no blocker from rc.13 on. Some of its claims were wrong, so each one was checked against the code.
+- **Sol**, on every candidate's fixes and on the whole of most candidates, found nearly all the blockers. Its rc.22
+  review initially raised three blockers. On reconsideration, it judged that none required a new candidate. The release
+  PR added the missing CHANGELOG entry about the `candidates --rule security` exit status. The other two findings went
+  to the next patch.
+- **Astra**, only on rc.6, unfinished: one lead, which wasn't a blocker. The owner waived its review of the final candidate because of its cost,
+  so Sol's was the last one.
+- **Usage**: a full review by Sol took about a third of a five-hour Codex window. Haiku's rounds on rc.20 to rc.22 used about
+  1.9M tokens in 44 passes.
+
+Released as v0.13.0 (ad1ffa9), rc.22 plus its release metadata and that CHANGELOG line (#593). The workflow staged
+`@leanish/agent-runtime` 0.13.0 on npm. The six fixtures moved to v0.13.0 in PRs whose checks were green.
