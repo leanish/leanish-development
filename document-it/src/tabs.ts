@@ -17,11 +17,13 @@ const SHAPES: ReadonlyArray<Shape> = [
 
 interface TabSet {
   readonly panels: ReadonlyArray<Element>;
+  /** Whether no other list could be theirs. */
+  readonly alone: boolean;
   /** Whether nothing else is in it, so a tab and a panel in the same place go together. */
   readonly ordered: boolean;
 }
 
-const NO_SET: TabSet = { panels: [], ordered: false };
+const NO_SET: TabSet = { panels: [], alone: false, ordered: false };
 
 /**
  * Starts each panel in `content` with its tab's label. False when one of several panels of a set is left without its
@@ -38,7 +40,7 @@ export function labelTabs(content: Element): boolean {
       const set = setOf(list, shape, content);
       const pairs = paired(tabs, set);
       for (const [panel, tab] of pairs) labels.set(panel, labelOf(tab));
-      if (set.ordered) groups.push(set.panels);
+      if (set.alone) groups.push(set.panels);
       if (tabs.length > 0 && new Set(pairs.values()).size === tabs.length && tabs.every((tab) => labelOf(tab) !== "")) transferred.push(list);
     }
     for (const parent of new Set(all(content, shape.panel).map((panel) => panel.parentElement!))) {
@@ -46,7 +48,7 @@ export function labelTabs(content: Element): boolean {
     }
   }
   const told = groups.every((panels) => {
-    const filled = panels.filter((panel) => panel.textContent!.trim() !== "");
+    const filled = panels.filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
     return filled.length < 2 || filled.every((panel) => (labels.get(panel) ?? "") !== "");
   });
   for (const list of transferred) list.remove();
@@ -65,7 +67,7 @@ function setOf(list: Element, { set, list: lists, panel }: Shape, content: Eleme
   const own = (selector: string) => all(container, selector).filter((element) => (around(element) ?? content) === limit);
   const alone = own(lists).length === 1;
   const ordered = alone && (set !== undefined || (container !== limit && !container.matches("main, article, section") && holdsOnly(container, `${lists}, ${panel}`)));
-  return { panels: own(panel), ordered };
+  return { panels: own(panel), alone, ordered };
 }
 
 /** Whether all the text in `element` is inside something that matches `selector`. */

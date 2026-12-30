@@ -69,6 +69,8 @@ describe("a website's tabs", () => {
     ["their labels have no text", '<div><div role="tablist"><button role="tab"><svg></svg></button><button role="tab"><svg></svg></button></div><div role="tabpanel">a</div><div role="tabpanel">b</div></div>'],
     ["one of them has none, though the other does", '<div><div role="tablist"><button role="tab" id="n">npm</button><button role="tab">Yarn</button></div><div role="tabpanel">a</div><div role="tabpanel" aria-labelledby="n">b</div></div>'],
     ["each is in its own container, with fewer labels", '<div><div role="tablist"><b role="tab">npm</b></div><section><div role="tabpanel">a</div></section><section><div role="tabpanel">b</div></section></div>'],
+    ["they're in a section, each in its own container", '<section><div role="tablist"><b role="tab">npm</b><b role="tab">Yarn</b></div><div><div role="tabpanel">a</div></div><div><div role="tabpanel">b</div></div></section>'],
+    ["only an image has one", '<div><div role="tablist"><button role="tab" id="n">npm</button><button role="tab">Yarn</button></div><div role="tabpanel">b</div><div role="tabpanel" aria-labelledby="n"><img src="a.png" alt="a"></div></div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");
