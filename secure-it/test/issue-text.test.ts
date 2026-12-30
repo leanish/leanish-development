@@ -234,12 +234,23 @@ function blockedLine(body: string): string {
 }
 
 describe("titleOnBranch", () => {
-  it("keeps a title within GitHub's limit however long the branch is, and as plain as the packages' names", () => {
+  it("keeps a title within GitHub's limit however long the branch is", () => {
     expect(titleOnBranch("secure-it: fixing lib (npm)", "release/1.x")).toBe("secure-it: fixing lib (npm) on release/1.x");
-    expect(titleOnBranch("secure-it: fixing lib (npm)", "fix/#12-@someone")).toBe("secure-it: fixing lib (npm) on fix/12-someone");
     const long = titleOnBranch(`secure-it: advisories on ${"x".repeat(160)} (npm)`, "b".repeat(200));
     expect(long).toHaveLength(256);
     expect(long).toMatch(/ on b+\.\.\.$/);
+    expect(titleOnBranch(`secure-it: advisories on ${"x".repeat(160)} (npm)`, `${"b".repeat(57)}${"😀".repeat(20)}`).isWellFormed()).toBe(true);
+    expect(titleOnBranch(`secure-it: advisories on ${"x".repeat(160)} (npm)`, `${"b".repeat(58)}${"😀".repeat(20)}`).isWellFormed()).toBe(true);
+  });
+
+  it.each([
+    ["日本語", "日本語"],
+    ["release/v1+hotfix", "release/v1+hotfix"],
+    ["release/v1hotfix", "release/v1hotfix"],
+    ["fix/#12-@someone", "fix/%2312-%40someone"],
+    ["a`b`<i>\u202E", "a%60b%60%3Ci%3E%E2%80%AE"],
+  ])("tells branch %s from any other, and writes nothing that renders or mentions", (branch, shown) => {
+    expect(titleOnBranch("secure-it: fixing lib (npm)", branch)).toBe(`secure-it: fixing lib (npm) on ${shown}`);
   });
 });
 

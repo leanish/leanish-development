@@ -253,11 +253,14 @@ function titleOf(assessment: SubjectAssessment): string {
 /** GitHub's limit for an issue's title. */
 const MAX_TITLE_CHARS = 256;
 
-/** `title` naming the `branch` its issue belongs to, cut to fit; as plain as the packages' names. */
+/**
+ * `title` naming the `branch` its issue belongs to, cut to fit. What a branch's name can have that renders, links,
+ * mentions or can't be seen is written as in an address, so different branches stay different.
+ */
 export function titleOnBranch(title: string, branch: string): string {
-  const plain = branch.replace(/[^A-Za-z0-9/._-]/g, "");
+  const plain = branch.replace(/[`@#<>&%\p{Cc}\p{Cf}]/gu, encodeURIComponent);
   const room = MAX_TITLE_CHARS - `${title} on `.length;
-  return `${title} on ${plain.length > room ? `${plain.slice(0, room - 3)}...` : plain}`;
+  return `${title} on ${plain.length > room ? `${plain.slice(0, room - 3).replace(/[\uD800-\uDBFF]$/, "")}...` : plain}`;
 }
 
 function essentialLines(assessment: SubjectAssessment, record: IssueRecord, detailLimit: number): string[] {
