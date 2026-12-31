@@ -79,7 +79,7 @@ describe("local task specifications", () => {
     }
     expect(value.data?.prompt).toContain("Never run another shell command to inspect output");
     expect(value.data?.prompt).toContain("all ok only when nothing failed, gaps is 0 and attentionOmitted is 0");
-    expect(value.data?.prompt).toContain('how many different PRs in the summary\'s "attention" have a failed CI that needs a person: those with ci-unadaptable, adaptation-unchanged or closed');
+    expect(value.data?.prompt).toContain('how many different PRs in the summary\'s "attention" had, when they were reviewed, a failed CI that needs a person: those with ci-unadaptable, adaptation-unchanged or closed');
     const launcher = join(home, ".local/share/leanish/releases/v0.7.0/core/setup/run.sh");
     expect(value.data?.commandRule).toEqual(agent === "claude-code"
       ? { file: "~/.claude/settings.json (permissions.allow)", entry: `Bash(${value.data?.command})`,
