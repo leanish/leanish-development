@@ -35,7 +35,7 @@ export function labelTabs(content: Element): boolean {
   for (const { shape, list, tabs } of found) {
     const panels = panelsOfSet(list, shape, content);
     const says = (element: Element) => named.has(element) || element.hasAttribute("aria-controls") || element.hasAttribute("aria-labelledby");
-    if (panels.length === tabs.length && ![...panels, ...tabs].some(says) && radiosAgree(list, shape, tabs, content)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
+    if (tabs.length > 0 && panels.length === tabs.length && ![...panels, ...tabs].some(says) && radiosAgree(list, shape, tabs, content)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
   }
   const repeated = new Set(found.flatMap(({ tabs }) => tabs.filter((tab) => tabs.some((other) => other !== tab && labelOf(other) === labelOf(tab)))));
   // All of them are paired before any is written: a panel's new text could be read as part of another's label.

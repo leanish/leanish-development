@@ -107,6 +107,10 @@ describe("a website's tabs", () => {
     expect(read('<div role="tabpanel">a</div><div role="tabpanel"></div>').problem).toBeUndefined();
   });
 
+  it("don't get in the way when a page has an empty list outside any set", () => {
+    expect(read('<div class="tabbed-labels"></div><p>Setup</p>')).toMatchObject({ text: "Setup" });
+  });
+
   it("leave a list of links that has no panels as it was", () => {
     expect(read('<ul role="tablist"><li><a role="tab" href="v1">v1</a></li></ul><p>Text</p>').text).toContain("[v1](v1)");
   });
