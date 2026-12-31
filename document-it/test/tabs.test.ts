@@ -87,9 +87,20 @@ describe("a website's tabs", () => {
   });
 
   it("can't be told apart in a table's cell, which is written in one line", () => {
-    const { text, problem } = read(`<table><tr><td>${NESTED}</td></tr></table>`);
-    expect(problem).toBeDefined();
-    expect(text).not.toContain("**");
+    const cells = '<div role="tablist"><span role="tab" id="n">npm</span><span role="tab" id="y">Yarn</span></div><table><tr><td role="tabpanel" aria-labelledby="n">a</td><td role="tabpanel" aria-labelledby="y">b</td></tr></table>';
+    for (const html of [`<table><tr><td>${NESTED}</td></tr></table>`, cells]) {
+      const { text, problem } = read(html);
+      expect(problem).toBeDefined();
+      expect(text).not.toContain("**");
+    }
+  });
+
+  it("keep their code as it is, with separators that only JavaScript takes for the end of a line", () => {
+    const code = '{\n  "text": "a\u2028b\u2029c"\n}';
+    const html = `<div><div role="tablist"><button role="tab" id="j">JSON</button></div><div role="tabpanel" aria-labelledby="j"><pre>${code}</pre></div></div>`;
+    const lines = read(html).text.split("\n");
+    expect(lines.every((line) => line.startsWith("> "))).toBe(true);
+    expect(lines.map((line) => line.slice(2)).join("\n")).toBe(`**JSON**\n\n\`\`\`text\n${code}\n\`\`\``);
   });
 
   it.each([

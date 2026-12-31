@@ -44,7 +44,7 @@ export function labelTabs(content: Element): boolean {
   for (const [panel, [tab, ...others]] of claims) {
     const label = labelOf(tab!);
     // A code block would show the label as code, and a table cell is written in one line, where nothing can be quoted.
-    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre, td, th") !== null) continue;
+    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
