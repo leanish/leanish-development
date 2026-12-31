@@ -41,7 +41,7 @@ Stdout is JSONL, one result per check:
 Check both the exit code and the rows; a blocked row wins over a pending choice. An agent that isn't available doesn't block when another one is, but the Codex CLI is always needed.
 
 - **Nothing secret comes out:** the output of child processes and credential values are never returned.
-- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, with the hooks it sets, and your credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`, except when it looks up releases: sign in with `gh auth login` for that.
+- **Children run without a shell,** with a short list of environment variables. Git ignores your global and system configuration, with the hooks it sets, and your credential helpers. Only `gh` also gets `GH_TOKEN`, `GITHUB_TOKEN`, `GH_HOST` and `GH_ENTERPRISE_TOKEN`, except when `doctor` checks your login and when it looks up releases: sign in with `gh auth login` for that.
 - **Flags:** only `configure --repo` can be repeated.
 - **`--release`** takes a stable `vX.Y.Z` or an installed candidate `vX.Y.Z-rc.N`; `fixture-repin`, only a stable one.
 
@@ -52,12 +52,12 @@ Check both the exit code and the rows; a blocked row wins over a pending choice.
 | Checks | Needs |
 | --- | --- |
 | Machine | macOS on Apple Silicon, `lockf` and `security` |
-| Tools | Node 24, npm 11.17 and git 2.42, or later; `gh` signed in |
+| Tools | Node 24, npm 11.17 and git 2.42, or later; `gh` signed in with `gh auth login`, because `release` ignores `GH_TOKEN` and `GITHUB_TOKEN` |
 | Codex CLI, always | 0.159 or later, and a working sandbox, tested with `/usr/bin/true` |
 | Codex as the agent | A login stored in a file under `CODEX_HOME` or `~/.codex` |
 | Claude Code as the agent | CLI 2.1.312 or later, signed in, and `CLAUDE_CONFIG_DIR` unset |
 | The agent's desktop app | Directly under `/Applications` or `~/Applications`, recognized by its bundle id, not its name |
-| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it has both, else the `PATH`'s. A `JAVA_HOME` with another version blocks, as Gradle would use it. One without both files is ignored here, though Gradle would still use it |
+| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it's set, else the `PATH`'s. A `JAVA_HOME` with another version, or without both files, blocks, as Gradle would use it |
 
 With one usable agent, it picks it; with two, pass `--agent`. A blocked check says what to install or repair, and `doctor` never does it for you. It reads only whether a login exists, never its contents. It doesn't check that the app can run scheduled tasks.
 

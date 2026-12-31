@@ -21,6 +21,10 @@
   project's. Give the directory the link leads to, and the project's checkout.
 - When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories in it. They said
   `fixed`, though the vulnerable versions could still be there.
+- `doctor` blocks when `JAVA_HOME` is set but lacks `bin/java` or `bin/javac`, and names what's missing. It checked the
+  `PATH`'s JDK instead, though Gradle uses `JAVA_HOME`. Point it to a JDK, or unset it.
+- `doctor` blocks without a stored `gh` login. `GH_TOKEN` or `GITHUB_TOKEN` was enough, but `release`, the next step,
+  ignores them. Unset them and run `gh auth login`.
 
 ### Fixed
 
