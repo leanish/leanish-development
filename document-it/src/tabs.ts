@@ -21,14 +21,14 @@ const SHAPES: ReadonlyArray<Shape> = [
  * own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
-  const found = SHAPES.flatMap((shape) => {
-    const panels = all(content, shape.panel);
-    return all(content, shape.list).map((list) => ({ shape, list, panels, tabs: all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list) }));
-  });
+  const found = SHAPES.flatMap((shape) =>
+    all(content, shape.list).map((list) => ({ shape, list, tabs: all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list) })));
+  // A page can mix kinds: a tab of one may name a panel of another.
+  const everyPanel = new Set(SHAPES.flatMap((shape) => all(content, shape.panel)));
   const claims = new Map<Element, Set<Element>>();
   const claim = (panel: Element, tab: Element) => void claims.set(panel, (claims.get(panel) ?? new Set()).add(tab));
-  for (const { panels, tabs } of found) {
-    for (const panel of panels) for (const tab of tabs) if (names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel)) claim(panel, tab);
+  for (const { tabs } of found) {
+    for (const panel of everyPanel) for (const tab of tabs) if (names(panel, "aria-labelledby", tab) || names(tab, "aria-controls", panel)) claim(panel, tab);
   }
   // By their place only where the page names nothing of theirs, which could say otherwise.
   const named = new Set([...claims].flatMap(([panel, tabs]) => [panel, ...tabs]));

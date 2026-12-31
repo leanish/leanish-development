@@ -84,6 +84,7 @@ describe("a website's tabs", () => {
     ["each panel names the other's tab", '<div role="tablist"><button role="tab" id="t0" aria-controls="p0">npm</button><button role="tab" id="t1" aria-controls="p1">Yarn</button></div><div role="tabpanel" id="p0" aria-labelledby="t1">a</div><div role="tabpanel" id="p1" aria-labelledby="t0">b</div>'],
     ["a generator's tab names a panel outside its set", '<div class="tabs-container"><ul role="tablist"><li role="tab" aria-controls="p">npm</li></ul><div><div role="tabpanel">a</div></div></div><div role="tabpanel" id="p">b</div>'],
     ["a panel outside its set names a generator's tab", '<div class="tabs-container"><ul role="tablist"><li role="tab" id="t">npm</li></ul><div><div role="tabpanel">a</div></div></div><div role="tabpanel" aria-labelledby="t">b</div>'],
+    ["another kind's tab names one of a generator's panels", '<div role="tablist"><button role="tab" aria-controls="y">Yarn</button></div><div class="tabbed-set"><div class="tabbed-labels"><label>npm</label><label>Yarn</label></div><div class="tabbed-content"><div class="tabbed-block" id="y">yarn add widget</div><div class="tabbed-block">npm install widget</div></div></div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");
