@@ -194,7 +194,7 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
         const isWorkflow = LOCAL_WORKFLOW.test(path);
         const action = [posix.join(path, "action.yml"), posix.join(path, "action.yaml")];
         queue.push(
-          // `$/` is held to what GitHub runs there; `./` goes by its name.
+          // `$/` is held to what GitHub runs there; `./` goes by its name, which a step's action can share with a workflow.
           (committed ? job : isWorkflow)
             ? { committed, files: !isWorkflow ? [] : job ? [path] : [path, ...action], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
             : { committed, files: action, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
