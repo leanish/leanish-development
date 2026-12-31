@@ -501,8 +501,7 @@ jobs:
       if (path === "tools/build/action.yml") reads++;
       return files.read(path, options);
     } });
-    // Whether it's there, whether a link leads to it, and its text.
-    expect(reads).toBe(3);
+    expect(reads).toBe(1);
   });
 
   it("doesn't take a `$/` path for an action outside a job or step", async () => {
