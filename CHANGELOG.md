@@ -10,12 +10,12 @@
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
   `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
   Scripts that look for the old outcome must look for both.
-- The scheduled task's new prompt asks for a report that starts with how many PRs had, when they were
-  reviewed, a failed CI that needs a person, beside the verdict. A task you already have keeps running the release it names. For each one, install v0.13.1 first and,
-  from that release's folder, run [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`: an
-  earlier release's `schedule` gives the old prompt. Put the prompt it gives in the task and its rule in the file that
-  `commandRule` names, and, with Codex, restart the app. The rule of an earlier release doesn't let this one run. Run
-  `schedule-check` from the same folder.
+- The scheduled task's new prompt asks for a report that starts with how many PRs had, when they were reviewed, a failed
+  CI that needs a person, beside the verdict. A task you already have keeps running the release it names. For each one,
+  install v0.13.1 first and, from that release's folder, run [`schedule`](core/setup/commands.md#local-app-schedules)
+  with `--release v0.13.1`: an earlier release's `schedule` gives the old prompt. Put the prompt it gives in the task and
+  its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release doesn't
+  let this one run. Run `schedule-check` from the same folder.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
