@@ -25,7 +25,7 @@ What each token and sandbox allows is in the [security model](../../docs/securit
 
 1. **Someone else pushed, or the state isn't the tool's:** leave it alone.
 2. **The tool has its own reason to stop:** stop. A reason to wait, such as a fix taken early, only keeps the draft from becoming ready: the next cases still apply.
-3. **The base moved:** recompute the plan on the new base. The agent runs only if code has to be adapted again, because of conflicts or because the plan changed, and to make a removal of Gradle floors again on the new base.
+3. **The base moved:** recompute the plan on the new base. Review can use the agent to adapt the change, reapply a Gradle floor removal, or retry a batch after verification fails.
 4. **CI is pending, and nothing failed:** wait. **It's green:** mark the draft ready. **There are no checks:** report it. **The only failure is the gate's cooldown holding a version:** keep the draft and wait.
 5. **CI failed:** the agent adapts secure-it's version fixes and bump-it's majors, twice at most. Other failures are only reported, and their pull requests stay open. When the attempts run out, the tool closes the pull request and says why.
 

@@ -31,8 +31,8 @@
   or two tabs side by side have the same label, the page goes to "Not checked".
 - secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
-- When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep at most its last 500 characters,
-  where the CLI usually says why, instead of the first.
+- When the coding agent's CLI fails with a long reason, `CodingAgentExitError.reason` keeps up to its last 500 UTF-16
+  code units, where the CLI usually says why, instead of the first.
 - secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
   at that same version and place. If that fix shared its waiting issue with others, theirs can
   be replaced by a new one, which needs its own `take-early` reason and label. A draft already taken early keeps its wait.
