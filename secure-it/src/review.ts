@@ -155,7 +155,9 @@ export async function review(context: ToolRunContext, deps: SecureItDeps): Promi
       }
       const { unit, plan } = selected;
       if (plan.notes !== undefined && plan.notes.length > 0) notes.push({ number: pr.number, notes: plan.notes });
-      const changed = planDigest(plan) !== planDigest(previous);
+      // A move to the same version is from 0.13.0, whose PR also edited that package's declaration and says so: the digest
+      // leaves it out, but the recomputed edit doesn't make it, so the PR needs a new description too.
+      const changed = planDigest(plan) !== planDigest(previous) || previous.moves.some((move) => move.from === move.to);
       // Re-applying or verifying the plan on the new base executes it: asked first, and a PR taken early only as the
       // decision its grant covered.
       // The young versions the recomputed unit takes, as a run assesses them: none may run without a grant.

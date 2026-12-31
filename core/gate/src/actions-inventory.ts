@@ -147,6 +147,7 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
     { files: ["action.yml", "action.yaml"], missing: undefined },
   ];
   const seen = new Set<string>();
+  const unlinked = new Set<string>();
   const uses: ActionUse[] = [];
   const docker: string[] = [];
   const files: string[] = [];
@@ -157,9 +158,12 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
     let linked: string | undefined;
     for (const file of candidates) {
       // Before `seen`: the file may have been read on its own, or for a `./`, which accept a link.
-      if (committed === true && await tree.read(file) !== undefined && await tree.read(file, { links: false }) === undefined) {
-        linked = `GitHub Actions file ${file}, which a \`$/\` path names, is behind a symbolic link, so what it uses isn't read`;
-        break;
+      if (committed === true && !unlinked.has(file)) {
+        if (await tree.read(file) !== undefined && await tree.read(file, { links: false }) === undefined) {
+          linked = `GitHub Actions file ${file}, which a \`$/\` path names, is behind a symbolic link, so what it uses isn't read`;
+          break;
+        }
+        unlinked.add(file);
       }
       if (seen.has(file)) {
         found = true;

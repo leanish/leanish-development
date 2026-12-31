@@ -2037,6 +2037,21 @@ describe("secure-it review", () => {
     expect(merged.agentCalls).toEqual([]);
   });
 
+  it("re-applies a 0.13.0 plan that moved a package to its same version, so the PR's text doesn't keep that edit", async () => {
+    const plan = planOf((await vitePr()).body)!;
+    const peer = { ...plan.moves[0]!, name: "peer", from: "3.1.0", to: "3.1.0", mechanism: "npm-direct", locations: ["package.json"], advisories: [] };
+    const old = withPlanSection("Tightens peer's range.", { ...plan, moves: [...plan.moves, peer] } as typeof plan);
+    const h = harness({ prs: [await vitePr({ body: marked(old, { head: HEAD_SHA, base: BASE_SHA, adaptations: 0 }) })], baseSha: NEW_BASE, answer: { ...APPLIED, publication: { title: "a title", body: "Moves vite.", commitMessage: "moving vite" } } });
+    await track(h);
+    h.workspace.setRemoteHead("secure-it/2026-10-05-security", HEAD_SHA);
+    expect(await secureIt(h.deps).review(h.context)).toMatchObject({ reviewed: [{ number: 7, outcome: "rebased" }] });
+    expect(h.agentCalls.map((call) => call.input["mode"])).toEqual(["apply"]);
+    const { body } = h.github.prs.get(7)!;
+    expect(body).toContain("Moves vite.");
+    expect(body).not.toContain("Tightens peer's range.");
+    expect(planOf(body)?.moves.map((move) => move.name)).toEqual(["vite"]);
+  });
+
   it("takes the base's side of a conflicted lockfile and has the agent re-apply, or resolve code conflicts", async () => {
     const h = harness({ prs: [await vitePr()], baseSha: NEW_BASE });
     await track(h);

@@ -484,6 +484,20 @@ jobs:
     }
   });
 
+  it("reads an action once however many steps name it with `$/`", async () => {
+    const files = tree({
+      ".github/workflows/ci.yml": `on: push\njobs:\n  a:\n    steps:\n${"      - uses: $/tools/build\n".repeat(20)}`,
+      "tools/build/action.yml": "runs:\n  using: composite\n  steps: []\n",
+    });
+    let reads = 0;
+    await readActionsInventory({ ...files, read: (path, options) => {
+      if (path === "tools/build/action.yml") reads++;
+      return files.read(path, options);
+    } });
+    // Whether it's there, whether a link leads to it, and its text.
+    expect(reads).toBe(3);
+  });
+
   it("doesn't take a `$/` path for an action outside a job or step", async () => {
     const { files, uses, gaps } = await readActionsInventory(tree({
       ".github/workflows/ci.yml": "on: push\nenv:\n  uses: $/assets/theme\njobs:\n  a:\n    steps:\n      - run: build\n        env:\n          uses: $/assets/theme\n      - uses: $/tools/build\n        with:\n          uses: $/assets/theme\n",

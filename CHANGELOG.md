@@ -25,7 +25,7 @@
 
 ### Fixed
 
-- When it can sync its issues, secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
+- When a run can track its issues, attempts included, secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `CodingAgentExitError.reason` keeps up to its last 500 UTF-16
   code units, where the CLI usually says why, instead of the first.
@@ -33,6 +33,7 @@
   at that same version and place. If that fix shared its waiting issue with others, theirs can
   be replaced by a new one, which needs its own `take-early` reason and label. Before you upgrade, merge or close every open PR taken
   early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one.
+  A PR that 0.13.0 opened with such a companion gets a new description when its base moves.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
@@ -46,7 +47,7 @@
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
 - When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
   to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
-- document-it shows as codes the zero-width marks and Unicode tags that a page could use to hide text in the report. The
+- document-it shows as codes more invisible characters that a page could use to hide text in the report: some zero-width marks and Unicode tags. The
   zero-width joiner and non-joiner, which some languages and emoji need, stay.
 - document-it lists a wiki's submodules as skipped, skips a page of an export that grows past 1 MiB while it's being
   copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
