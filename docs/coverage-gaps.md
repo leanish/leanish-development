@@ -21,6 +21,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Operating-system packages and container images.** Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 - **Code copied into a package.** JavaScript vendored without its own manifest and shaded Java classes aren't packages anywhere, so their advisories can't match.
 - **What a Gradle build hides or changes** in [the inventory](security-model.md#the-ci-gate), and its local files and JARs.
+- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes say `fixed` for its advisories, and no warning says that the gate checks less. Moved or not, list every lockfile you want checked.
 - **Whether the scheduled scan still runs.** GitHub can delay or skip it, and disables it after 60 days without activity in a public repository.
 
 ### Advisories
@@ -42,7 +43,6 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Gradle
 
 - **Strict pins that Gradle doesn't interpret aren't checked,** by choice: one in an inactive branch, an unused catalog entry, or a build left out of the inventory. The agent is told not to move them, and the diff shows it.
-- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes say `fixed` for its advisories, and no warning says that the gate checks less. Moved or not, list every lockfile you want checked.
 - **When a PR takes a Gradle build off the gate's list and leaves it in the repository,** the notes can say `fixed` for the advisories in it. The warning that the gate checks less names the build.
 - **A fix behind a `strictly(...)` pin is blocked** until the owner moves the pin, and the default branch's scan fails meanwhile.
 - **The comparison of an edit covers versions,** not `because(...)` reasons, graph edges, local files, artifacts, attributes or capabilities. secure-it checks the reasons of floors apart.
