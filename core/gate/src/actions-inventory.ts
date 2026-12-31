@@ -67,15 +67,21 @@ const LOCAL_WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/;
 /** YAML aliases can nest into exponentially many expansions; no real workflow comes near this. */
 const MAX_NODES = 100_000;
 
+/** A `uses:` of the same repository: `job` when a job has it, which calls a reusable workflow; a step runs an action. */
+interface LocalUse {
+  readonly value: string;
+  readonly job: boolean;
+}
+
 /**
  * The `uses:` of one workflow or action file, one per occurrence: YAML aliases are followed wherever they appear
  * (a step and its alias are two uses), keeping the anchor's comment.
  */
-export function parseUses(text: string, file: string): { uses: ActionUse[]; local: string[]; docker: string[] } {
+export function parseUses(text: string, file: string): { uses: ActionUse[]; local: LocalUse[]; docker: string[] } {
   const doc = parseDocument(text);
   if (doc.errors.length > 0) throw new Error(`${file} isn't valid YAML: ${doc.errors[0]!.message}`);
   const uses: ActionUse[] = [];
-  const local: string[] = [];
+  const local: LocalUse[] = [];
   const docker: string[] = [];
   let nodes = 0;
   const resolve = (node: unknown): unknown => (isAlias(node) ? node.resolve(doc) : node);
@@ -84,7 +90,7 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
   // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone. A `$/`
   // path is left alone there: it would fail the run when it isn't an action.
   // Kept as is on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
-  const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "runner" | "other" = "other"): void => {
+  const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "job" | "step" | "other" = "other"): void => {
     const node = resolve(start);
     if (ancestors.has(node)) return;
     if (++nodes > MAX_NODES) throw new Error(`${file}: too many YAML nodes once aliases are followed`);
@@ -97,21 +103,21 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
         if (key === "uses") {
           const value = resolve(pair.value);
           const comment = (isScalar(pair.value) ? pair.value.comment : undefined) ?? (isAlias(pair.value) ? pair.value.comment : undefined) ?? (isScalar(value) ? value.comment : undefined);
-          if (place === "runner") {
+          if (place === "job" || place === "step") {
             if (!isScalar(value) || typeof value.value !== "string") throw new Error(`${file}: a \`uses:\` isn't a string`);
-            record(value.value.trim(), comment?.trim() || undefined);
+            record(value.value.trim(), comment?.trim() || undefined, place === "job");
           } else if (isScalar(value) && typeof value.value === "string" && readsAsAction(value.value.trim())) {
-            record(value.value.trim(), comment?.trim() || undefined);
+            record(value.value.trim(), comment?.trim() || undefined, false);
           }
         }
-        walk(pair.value, inside, place === "jobs" ? "runner" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other");
+        walk(pair.value, inside, place === "jobs" ? "job" : key === "jobs" ? "jobs" : key === "steps" ? "steps" : "other");
       }
     } else if (isSeq(node)) {
-      for (const item of node.items) walk(item, inside, place === "steps" ? "runner" : "other");
+      for (const item of node.items) walk(item, inside, place === "steps" ? "step" : "other");
     }
   };
-  const record = (value: string, comment: string | undefined) => {
-    if (isLocal(value)) local.push(value);
+  const record = (value: string, comment: string | undefined, job: boolean) => {
+    if (isLocal(value)) local.push({ value, job });
     else if (value.startsWith("docker://")) docker.push(`${value} (${file})`);
     else {
       const match = remoteAction(value);
@@ -177,15 +183,17 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
       const parsed = parseUses(text, file);
       uses.push(...parsed.uses);
       docker.push(...parsed.docker);
-      for (const local of parsed.local) {
+      for (const { value: local, job } of parsed.local) {
         // `(?<!\/)`: starting only at the run's first slash, a long run isn't rescanned from each slash.
         const path = posix.normalize(local.replace(/^\$\//, "./").replace(/(?<!\/)\/+$/, ""));
         // A working tree would read it from outside the checkout, a commit can't: refused before any read, the same on both.
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
         const committed = local.startsWith("$/");
+        const isWorkflow = LOCAL_WORKFLOW.test(path);
         queue.push(
-          LOCAL_WORKFLOW.test(path)
-            ? { committed, files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+          // `$/` is held to what GitHub runs there; `./` goes by its name.
+          (committed ? job : isWorkflow)
+            ? { committed, files: isWorkflow ? [path] : [], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
             : { committed, files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }

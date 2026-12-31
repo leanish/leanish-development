@@ -138,7 +138,7 @@ describe("reading workflows", () => {
     ].join("\n");
     const parsed = parseUses(workflow, "ci.yml");
     expect(parsed.uses.map((use) => use.name)).toEqual(["acme/shadow", "acme/tool"]);
-    expect(parsed.local).toEqual(["./.github/workflows/reusable.yml"]);
+    expect(parsed.local).toEqual([{ value: "./.github/workflows/reusable.yml", job: true }]);
     // A `uses` key written as an alias still counts.
     expect(parseUses("x: &k uses\njobs:\n  a:\n    steps:\n      - { *k : acme/aliased@0123456789abcdef0123456789abcdef01234567, run: echo }\n", "ci.yml").uses.map((use) => use.name)).toEqual(["acme/aliased"]);
     expect(() => parseUses("jobs:\n  a:\n    steps:\n      - uses: production\n", "ci.yml")).toThrow("can't read `uses: production`");
@@ -193,7 +193,7 @@ jobs:
     }
     const read = parseUses("steps:\n  - uses: acme/.github/deploy@v1\n  - uses: ./.github/actions/build\n", "ci.yml");
     expect(read.uses.map((use) => [use.name, use.path])).toEqual([["acme/.github", "deploy"]]);
-    expect(read.local).toEqual(["./.github/actions/build"]);
+    expect(read.local).toEqual([{ value: "./.github/actions/build", job: false }]);
     // Outside a job or step such a value doesn't read as an action, so it isn't counted (nor looked up).
     expect(parseUses("env:\n  uses: acme/..@v1\nsteps:\n  - uses: acme/x@v1\n", "ci.yml").uses.map((use) => use.name)).toEqual(["acme/x"]);
   });
@@ -469,11 +469,18 @@ jobs:
     expect([...files].sort()).toEqual([".github/workflows/ci.yml", ".github/workflows/shared.yml", "tools/build/action.yml", "tools/setup/action.yml"]);
     expect(uses.map((use) => use.name)).toEqual(["actions/setup-node"]);
     expect(gaps).toEqual([]);
+    const step = (uses: string) => `steps:\n      - uses: ${uses}`;
+    const job = (uses: string) => `uses: ${uses}`;
+    const noAction = (uses: string) => `GitHub Actions local action ${uses} (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read`;
+    const noWorkflow = (uses: string) => `GitHub Actions local workflow ${uses} (.github/workflows/ci.yml) doesn't exist, so what it uses isn't read`;
     for (const [uses, missing] of [
-      ["$/gone", "GitHub Actions local action $/gone (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"],
-      ["$/.github/workflows/gone.yml", "GitHub Actions local workflow $/.github/workflows/gone.yml (.github/workflows/ci.yml) doesn't exist, so what it uses isn't read"],
-    ]) {
-      const broken = tree({ ".github/workflows/ci.yml": `on: push\njobs:\n  a:\n    steps:\n      - uses: ${uses}\n` });
+      [step("$/gone"), noAction("$/gone")],
+      [job("$/.github/workflows/gone.yml"), noWorkflow("$/.github/workflows/gone.yml")],
+      // There, but a job calls a workflow and a step runs an action.
+      [step("$/.github/workflows/shared.yml"), noAction("$/.github/workflows/shared.yml")],
+      [job("$/tools/setup"), noWorkflow("$/tools/setup")],
+    ] as const) {
+      const broken = tree({ ".github/workflows/ci.yml": `on: push\njobs:\n  a:\n    ${uses}\n`, ".github/workflows/shared.yml": "on: workflow_call\njobs: {}\n", "tools/setup/action.yml": setup });
       await expect(readActionsInventory(broken)).rejects.toThrow(missing);
       // The base of the PR that repairs it.
       expect((await readActionsInventory(broken, { missingAreGaps: true })).gaps).toEqual([missing]);

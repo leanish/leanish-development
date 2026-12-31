@@ -137,7 +137,7 @@ The rules around it:
 
 ## GitHub Actions
 
-The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use (`.yaml` too). Each YAML alias of a step counts as another use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action; in an `env` or an input, a `$/` path doesn't. GitHub reads `$/` from the repository and commit of the file that has it, and `./` in a step from the job's checkout ([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)).
+The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.github/actions/**/action.yml`, a root `action.yml`, and every local action or reusable workflow those use (`.yaml` too). Each YAML alias of a step counts as another use. Files are parsed as YAML, and one that doesn't parse fails. A key named `uses` anywhere else counts only when its value reads as an action; in an `env` or an input, a `$/` path doesn't. GitHub reads `$/`, which GitHub Enterprise Server doesn't have, from the repository and commit of the file that has it, and `./` in a step from the job's checkout ([docs](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)).
 
 **To resolve to a version**, a use needs a full commit SHA and a comment with the full release tag (`# v7.0.1` or `# tag=v7.0.1`; `# v7` doesn't say what's pinned), and GitHub must say that the tag points at that commit.
 
@@ -145,7 +145,7 @@ The gate reads every `uses:` of a job or step in `.github/workflows/*.yml`, `.gi
 | --- | --- |
 | A new or changed `uses:` that doesn't resolve: a tag or branch, no comment, or a comment whose tag points elsewhere | Fails |
 | An unchanged `uses:` that doesn't resolve; `docker://`; a local action or reusable workflow named with `./` that doesn't exist | Coverage gap: the PR didn't make it worse |
-| A `$/` target missing from the checked tree, or behind a symbolic link | Fails. In a PR comparison, one on base alone doesn't stop a repair from passing |
+| A `$/` target missing from the checked tree, or behind a symbolic link: for a job, a workflow in `.github/workflows`; for a step, an action | Fails. In a PR comparison, one on base alone doesn't stop a repair from passing |
 | A local path that leaves the repository (`uses: ./../x`) or, in the working tree, a symbolic link that leads outside | The read fails |
 
 - **Changed** means anything but the same file, action, ref and comment as in base, and no more copies than base had. Dropping a comment, or copying an unpinned ref into another step, is a change.
