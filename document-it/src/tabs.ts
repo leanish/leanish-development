@@ -78,10 +78,12 @@ function names(element: Element, attribute: string, other: Element): boolean {
   return other.id !== "" && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
 }
 
-/** An explicit `aria-label` when there is one, then the tab's text. None for a tab that takes its name from another element, which isn't read. */
+/** An explicit `aria-label` when there is one, then the tab's text, without what's only decoration. None for a tab that takes its name from another element, which isn't read. */
 function labelOf(tab: Element): string {
   if ((tab.getAttribute("aria-labelledby") ?? "").trim() !== "") return "";
-  return (tab.getAttribute("aria-label")?.trim() || tab.textContent!).replace(/\s+/g, " ").trim();
+  const shown = tab.cloneNode(true) as Element;
+  for (const element of all(shown, "[aria-hidden=true]")) element.remove();
+  return (tab.getAttribute("aria-label")?.trim() || shown.textContent!).replace(/\s+/g, " ").trim();
 }
 
 function quote(panel: Element, label: string): void {

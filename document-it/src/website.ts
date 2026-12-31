@@ -242,13 +242,13 @@ export function readHtml(html: string, url: URL): { text: string; links: Iterabl
   const hrefs = [...document.querySelectorAll("a[href]")].map((link) => link.getAttribute("href")!);
   // A page can have several, such as one for each version, and hide all but one.
   const content = document.querySelector<HTMLElement>(`main${SHOWN}`) ?? document.querySelector<HTMLElement>(`[role=main]${SHOWN}`) ?? document.body;
-  for (const element of content.querySelectorAll("script, style, template, " + LINE_NUMBERS)) element.remove();
+  for (const element of content.querySelectorAll("script, style, template, svg, " + LINE_NUMBERS)) element.remove();
   // One with the labels of tabs outside it is needed until they're moved. Any other goes first, with its own tabs.
   for (const nav of Array.from(content.querySelectorAll("nav"))) {
     if (nav.querySelector("[role=tabpanel]") !== null || (!nav.matches("[role=tablist]") && nav.querySelector("[role=tablist]") === null)) nav.remove();
   }
   const told = labelTabs(content);
-  for (const element of content.querySelectorAll("nav, svg, button")) element.remove();
+  for (const element of content.querySelectorAll("nav, button")) element.remove();
   removeCredentials(content, base);
   for (const lineBreak of content.querySelectorAll("pre br")) lineBreak.replaceWith("\n");
   return { text: toMarkdown().turndown(content).trim(), links: resolved(hrefs, base), ...(told ? {} : { problem: "it has tabs, and which label is whose can't be told" }) };

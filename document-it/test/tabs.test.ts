@@ -41,6 +41,15 @@ describe("a website's tabs", () => {
     expect(read(html)).toMatchObject({ text: quoted(["Install on Linux", "a"], ["Install on macOS", "b"]) });
   });
 
+  it.each([
+    ["an icon's title", "<svg><title>Computer</title></svg>", "<svg><title>Cloud</title></svg>"],
+    ["an icon that is text", '<i aria-hidden="true">computer</i>', '<i aria-hidden="true">cloud</i>'],
+  ])("don't take %s for part of their label", (_, first, second) => {
+    const html = (a: string, b: string) => `<div role="tablist"><button role="tab" aria-controls="p0">${first}${a}</button><button role="tab" aria-controls="p1">${second}${b}</button></div><div role="tabpanel" id="p0">npm install widget</div><div role="tabpanel" id="p1">yarn add widget</div>`;
+    expect(read(html("npm", "Yarn")).text).toBe(LABELLED);
+    expect(read(html("Install", "Install")).problem).toBeDefined();
+  });
+
   it("go by the label the page names for each, whatever their order", () => {
     const html = '<div><div role="tablist"><button role="tab" id="y" aria-controls="py">Yarn</button><button role="tab" id="n" aria-controls="pn">npm</button></div><div role="tabpanel" id="pn">npm install widget</div><div role="tabpanel" id="py">yarn add widget</div></div>';
     expect(read(html).text).toBe(LABELLED);
