@@ -54,15 +54,18 @@ describe("isolationPolicy", () => {
   });
 
   it("denies the logins of every Codex and Claude account in the home, whatever follows their name", async () => {
-    const home = await mkdtemp(join(tmpdir(), "agent-logins-"));
+    const home = await realpath(await mkdtemp(join(tmpdir(), "agent-logins-")));
     try {
       const logins = [".claude", ".claude-work", ".claude.json.backup", ".codex", ".codex-work", ".Codex-Old"];
       for (const name of [...logins, ".cache", "claude", "codex-notes"]) {
         if (name.endsWith(".backup")) await writeFile(join(home, name), "test fixture only");
         else await mkdir(join(home, name));
       }
-      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: "/synthetic/codex-home" } });
-      expect(readDenied.filter((path) => path.startsWith(home)).sort()).toEqual(logins.map((name) => join(home, name)).sort());
+      const loginHome = join(home, ".codex-work");
+      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: loginHome } });
+      expect([...readDenied].sort()).toEqual(
+        [...logins.map((name) => join(home, name)), join(loginHome, "auth.json"), join(loginHome, "auth.json.agent-runtime")].sort(),
+      );
     } finally {
       await rm(home, { recursive: true, force: true });
     }

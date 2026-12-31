@@ -23,8 +23,8 @@
 - `@leanish/agent-runtime` improves Codex login recovery. Follow the runner's message if it asks you to recover a login.
   A `CodexRunner` no longer runs when the path of its `loginHome` has `*`, `?`, `[` or `]`, or when it or its `auth.json`
   is a link to a path that has them: before you upgrade, move what's there to a path without them. The error names it.
-  The agent's commands could read the login
-  ([GHSA-5f8q-xrff-9f7g](https://github.com/leanish/leanish-development/security/advisories/GHSA-5f8q-xrff-9f7g)).
+  The runner now adds read denials for the source login and its resolved path. Direct callers previously had to supply an
+  effective denial ([GHSA-5f8q-xrff-9f7g](https://github.com/leanish/leanish-development/security/advisories/GHSA-5f8q-xrff-9f7g)).
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the

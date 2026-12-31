@@ -15,7 +15,7 @@ import { join } from "node:path";
  */
 const AUTH_FILE = "auth.json";
 
-/** What a runner's rules for denied paths would read as a pattern. */
+/** Characters in saved login names that warrant denying the whole login directory. */
 const PATTERN = /[*?[\]{}!\\]/;
 
 /** Directory for recovered logins. */
