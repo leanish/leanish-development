@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,6 +15,7 @@ import { isYoung, reviewReleaseAge } from "../src/release-age.ts";
 import { gatherCandidates } from "../src/young-fixes.ts";
 import { type Exceptions, parseExceptions, NO_EXCEPTIONS } from "../src/exceptions.ts";
 import type { Located } from "../src/findings.ts";
+import { type Fetch, namingFailures } from "../src/http.ts";
 import type { RunProcess } from "../src/process.ts";
 import { type Advisory, Snapshot } from "../src/snapshot.ts";
 import { fetchPom } from "../src/source-repos.ts";
@@ -654,6 +656,32 @@ describe("Maven release age", () => {
     await expect(catalog.versions({ ecosystem: "Maven", name: "com.acme:broken" })).rejects.toThrow("has no <versions>");
   });
 
+  it.each(["https://user:SENTINEL@maven.acme.dev/m2", "https://maven.acme.dev/SENTINEL/m2"])("never shows more of a repository's address than its site: %s", async (repository) => {
+    const pkg = { ecosystem: "Maven" as const, name: "com.acme:lib", version: "1.0" };
+    const file = `${repository}/com/acme/lib/1.0/lib-1.0.pom`;
+    const metadata = `${repository}/com/acme/lib/maven-metadata.xml`;
+    const broken: Fetch = async (url) => { throw new TypeError("fetch failed", { cause: new Error(`Invalid URL: ${url}`) }); };
+    const reworded: Fetch = async () => { throw new TypeError("can't connect to SENTINEL", { cause: Object.assign(new Error("SENTINEL"), { code: "ENOTFOUND" }) }); };
+    const unread: Fetch = async () => ({ ok: true, status: 200, headers: new Headers(), text: async () => { throw Object.assign(new Error("SENTINEL ended early"), { code: "SENTINEL_CODE" }); }, json: async () => ({}) });
+    const messages: string[] = [];
+    const failing = async (work: Promise<unknown>) => {
+      const error = await work.then(() => undefined, (err: Error) => err);
+      expect(inspect(error, { depth: null })).not.toContain("SENTINEL");
+      messages.push(error!.message);
+    };
+    for (const fetch of [fakeFetch({ [file]: { status: 503 }, [metadata]: { status: 503 } }), fakeFetch({ [file]: { headers: {} }, [metadata]: { text: "<metadata/>" } }), namingFailures(broken), broken, reworded, unread]) {
+      await failing(new MavenDates(fetch, [repository]).published(pkg));
+      await failing(new MavenCatalog(fetch, [repository], new MavenDates(fetch, [repository])).versions(pkg));
+      await fetchPom(pkg, { fetch, overrides: new Map(), mavenRepositories: [repository] }).catch((err: Error) => failing(Promise.reject(err)));
+    }
+    expect(messages.every((message) => message.includes("com") && message.includes("lib"))).toBe(true);
+    expect(messages).toContain("HEAD com/acme/lib/1.0/lib-1.0.pom in https://maven.acme.dev failed: ENOTFOUND");
+    expect(messages).toContain("GET com/acme/lib/1.0/lib-1.0.pom in https://maven.acme.dev failed");
+    expect(messages[0]).toBe("the lookup of the POM of com.acme:lib@1.0 in https://maven.acme.dev failed with HTTP 503");
+    const config = parseConfig({ maven: { repositories: [repository] } });
+    expect(await age([], [maven("com.acme:lib", "1.0")], fakeFetch({}), { config })).toEqual(["com.acme:lib@1.0 isn't in https://maven.acme.dev, so the gate can't check its release age"]);
+  });
+
   it("fails a version no configured repository has, skips trusted packages, and fails closed on a missing header", async () => {
     const config = parseConfig({ trustedPackages: { Maven: { groups: ["io.github.leanish"], pluginIdPrefixes: ["io.github.leanish."] } } });
     const head = [
@@ -662,7 +690,7 @@ describe("Maven release age", () => {
       maven("io.github.leanish.java-conventions:io.github.leanish.java-conventions.gradle.plugin", "0.6.3"),
     ];
     expect(await age([], head, fakeFetch({}), { config })).toEqual([
-      "com.acme:internal@1.0 isn't in https://repo1.maven.org/maven2 or https://plugins.gradle.org/m2, so the gate can't check its release age",
+      "com.acme:internal@1.0 isn't in https://repo1.maven.org or https://plugins.gradle.org, so the gate can't check its release age",
     ]);
     const noHeader = fakeFetch({ [central("com.acme:internal", "1.0")]: { headers: {} } });
     await expect(age([], head, noHeader, { config })).rejects.toThrow("has no valid Last-Modified header");

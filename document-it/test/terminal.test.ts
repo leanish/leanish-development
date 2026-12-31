@@ -16,7 +16,7 @@ describe("terminal", () => {
     expect(String(stream.read())).toBe("a\tb\nc\\u000d\\u001b[2J\\u007f\\u009b\\u0000é\\u202e\\u2066\\u200f\\u061c\\u2028\n");
   });
 
-  it("shows what nobody would see, but for the joiners that text and emoji need", () => {
+  it("shows zero-width marks and Unicode tags, but for the joiners that text and emoji need", () => {
     const stream = new PassThrough();
     terminal(stream).write("a\u200B\u2060\uFEFF\u{E0041}b \u0646\u200C\u0647 👩\u200D💻");
     expect(String(stream.read())).toBe("a\\u200b\\u2060\\ufeff\\udb40\\udc41b \u0646\u200C\u0647 👩\u200D💻");

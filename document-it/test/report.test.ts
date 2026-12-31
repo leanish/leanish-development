@@ -99,7 +99,7 @@ it("shows by their codes the characters that reorder text", () => {
   expect(report).toContain("```text\nb[U+2066]c[U+200F]d[U+200E]e[U+061C]f\n```");
 });
 
-it("shows by their codes the characters that nobody would see", () => {
+it("shows zero-width marks and Unicode tags by their codes", () => {
   const report = markdownReport("widget", audit({ findings: [{ ...finding("a\u200Bb.md", 1), claim: "c\u{E0041}d 👩\u200D💻" }] }));
   expect(report).toContain("a\\[U+200B]b.md");
   expect(report).toContain("c[U+E0041]d 👩\u200D💻");

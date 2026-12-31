@@ -57,7 +57,7 @@ describe("an export that changes while it's read", () => {
     await expect(used(directory)).rejects.toThrow("ELOOP");
   });
 
-  it("leaves out a page that grew past the limit, and reads no more of it than that", async () => {
+  it("leaves out a page that grew past the limit, and gives back no more of it than that", async () => {
     const limit = 1024 * 1024;
     const directory = exportWith({ "Grew.md": "x", "Largest.md": "x" });
     before("/Grew.md", () => writeFileSync(join(directory, "Grew.md"), "x".repeat(3 * limit)));

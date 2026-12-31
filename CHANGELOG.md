@@ -4,59 +4,72 @@
 
 ### Changed
 
-- document-it doesn't start an audit when the exported pages are inside a project they're compared with. The agent reads
-  that whole project, so it could also read the pages meant to be kept from it. Export them somewhere else and change
-  `directory`.
-- A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
-  `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
-  Scripts that look for the old outcome must look for both.
-- The scheduled task's new prompt asks for a report that starts with how many PRs have a failed CI that needs a person,
-  beside the verdict. A task you already have keeps running the release it names. For each one, run
-  [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`, put the prompt it gives in the task
-  and its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release
-  doesn't let this one run.
-- The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
-- document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
-  `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
-  project's. Give the directory the link leads to, and the project's checkout.
-- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories in it. They said
-  `fixed`, though the vulnerable versions could still be there.
 - `doctor --java` blocks when `JAVA_HOME` isn't empty but lacks `bin/java` or `bin/javac`, and names what's missing. It checked the
   `PATH`'s JDK instead, though Gradle uses `JAVA_HOME`. Point it to a JDK, or unset it.
 - `doctor` blocks without a stored `gh` login. `GH_TOKEN` or `GITHUB_TOKEN` was enough, but `release`, the next step,
   ignores them. Unset them and run `gh auth login`.
 
+## 0.13.1 - 2026-12-31
+
+### Changed
+
+- document-it doesn't start an audit when the exported pages are in the directory of a project they're compared with, or inside it. The agent reads
+  that whole project, so it could also read the pages meant to be kept from it. Export them somewhere else and change
+  `directory`.
+- A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
+  `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and nothing new was
+  published. Scripts that look for the old outcome must look for both.
+- The scheduled task's new prompt asks for a report that starts with how many PRs had, when they were reviewed, a failed
+  CI that needs a person, beside the verdict. A task you already have keeps running the release it names. For each one,
+  install v0.13.1 first and, from that release's folder, run [`schedule`](core/setup/commands.md#local-app-schedules)
+  with `--release v0.13.1`: an earlier release's `schedule` gives the old prompt. Put the prompt it gives in the task and
+  its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release doesn't
+  let this one run. Run `schedule-check` from the same folder.
+- The gate makes registry and repository diagnostics more consistent, and how it reads files. It now checks an action in a
+  folder named like a workflow file ([GHSA-pxwv-qcmr-j6j2](https://github.com/leanish/leanish-development/security/advisories/GHSA-pxwv-qcmr-j6j2)).
+- `@leanish/agent-runtime` improves Codex login recovery. Follow the runner's message if it asks you to recover a login.
+  A `CodexRunner` no longer runs when the path of its `loginHome` has `*`, `?`, `[` or `]`, or when it or its `auth.json`
+  is a link to a path that has them: before you upgrade, move what's there to a path without them. The error names it.
+  The runner now adds read denials for the source login and its resolved path. Direct callers previously had to supply an
+  effective denial ([GHSA-5f8q-xrff-9f7g](https://github.com/leanish/leanish-development/security/advisories/GHSA-5f8q-xrff-9f7g)).
+- The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
+- document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
+  `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
+  project's. Give the directory the link leads to, and the project's checkout.
+- When a PR takes a lockfile off the gate's list and leaves it at the same path, the notes say `no longer checked` for the
+  advisories that only it had. They said `fixed`, though the vulnerable versions could still be there.
+
 ### Fixed
 
-- A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
-  one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those that name each tab's panel with ARIA attributes. If it can't tell the label of one of several tabs, the page goes to "Not checked".
-- secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
+- When a run can track its issues, attempts included, secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
-- When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
-  where the CLI usually says why, instead of the first.
-- secure-it closes an issue whose advisories are gone even when another fix couldn't be planned in that run. It waited
-  for a run where every fix could.
-- secure-it no longer holds an npm fix, or lists a young version in its issue, for a companion that the base already has
-  at that same version and place.
+- When the coding agent's CLI fails with a long reason, `CodingAgentExitError.reason` keeps up to its last 500 UTF-16
+  code units, where the CLI usually says why, instead of the first.
+- secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
+  at that same version and place. If that fix shared its waiting issue with others, theirs can
+  be replaced by a new one, which needs its own `take-early` reason and label. Before you upgrade, merge or close every open PR taken
+  early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one. If you can't
+  tell whether a PR is one of those, include it, and pause the scheduled runs meanwhile.
+  When secure-it successfully rebases a 0.13.0 PR that changed such a companion's declaration without changing its
+  version, it also refreshes the PR description.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
 - Once the coding agent's CLI has failed in a `review`, the later PRs that need it to move to a newer base end as
   `deferred`, with the reason, as those that need adapting do. They were an `error`.
-- The gate reads actions and reusable workflows of the same repository written with `$/`, which GitHub accepts as it does `./`. It
-  failed because it took them for something it couldn't pin. It still fails when the file isn't in the repository.
-- The gate's log shows control characters other than tabs as text, and indents what follows a line break inside a finding.
+- The gate reads actions and reusable workflows of the same repository written with `$/`. It failed because it took them for
+  something it couldn't pin. It still fails when the file isn't in the repository, or is behind a symbolic
+  link.
+- In failures and warnings, the gate's log shows control characters other than tabs as text. In a terminal, it indents
+  what follows a line break.
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
 - When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
   to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
-- document-it shows as codes the characters that nobody would see, such as zero-width spaces and Unicode tags. A page could
-  use them to hide text in the report. The joiners that some languages and emoji need stay.
+- document-it shows as codes more invisible characters that a page could use to hide text in the report: some zero-width marks and Unicode tags. The
+  zero-width joiner and non-joiner, which some languages and emoji need, stay.
 - document-it lists a wiki's submodules as skipped, skips a page of an export that grows past 1 MiB while it's being
-  copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
+  copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, the deprecated 6to4 relay prefix.
 - document-it says which `covers` path doesn't exist, and on Linux that it needs `/proc/self/fd`, instead of only the system's error.
-- `@leanish/agent-runtime` reports broken YAML in a skill's frontmatter after blank lines when it has an unindented
-  `inputSchema` or `outputSchema`. It took the frontmatter for the skill's text.
 
 ## 0.13.0 - 2026-12-30
 

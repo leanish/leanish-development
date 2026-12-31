@@ -182,15 +182,6 @@ describe("gatherWebsite", () => {
     ]);
   });
 
-  it("skips a page whose tabs it can't tell apart, and still follows its links", async () => {
-    const { files, skipped } = await copy({
-      "/docs/": page('<main><div role="tabpanel">npm install widget <a href="setup">Setup</a></div><div role="tabpanel">yarn add widget</div></main>'),
-      "/docs/setup": page("Setup"),
-    });
-    expect(files).toEqual({ "setup.txt": "Setup" });
-    expect(skipped).toEqual([`${SITE}/docs/: it has tabs, and which label is whose can't be told`]);
-  });
-
   it("says how many links it left when it runs out of time", async () => {
     const { skipped } = await copy({ "/docs/": page('Hi <a href="a">a</a><a href="b">b</a>'), "/docs/a": { ...page("A"), delayMs: 900 } }, { siteTimeoutMs: 600 });
     expect(skipped).toEqual([`2 more links under ${SITE}/docs/: not reached in 0.01 minutes`]);

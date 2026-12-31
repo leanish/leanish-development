@@ -24,7 +24,7 @@ const FINDING: ObservedFinding = { ecosystem: "npm", name: "lib", ids: ["GHSA-1"
 const MOVES = [{ ecosystem: "npm" as const, name: "lib", from: "1.0.0", to: "1.0.1" }];
 const FIX: SubjectAssessment = { subject: { kind: "decision", moves: MOVES }, findings: [FINDING], status: { kind: "eligible", trusted: [] } };
 
-const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, scanComplete: true, subjects });
+const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, subjects });
 const run = (issues: FakeIssues, assessment: Assessment) => syncIssues({ issues, repo: REPO, base: assessment.base, trust: TEST_TRUST, clean: (body) => body }, assessment);
 const numbersOf = (result: Awaited<ReturnType<typeof run>>) => result.tracked.map((issue) => issue.number);
 
@@ -195,6 +195,16 @@ describe("an early attempt whose PR targets another base branch", () => {
     const { issues, client, assessment } = await attempting({}, RELEASE);
     if (count === "none") client.github.prs.clear();
     else client.github.prs.set(8, ownPr({ number: 8, headRef: BRANCH, baseRef: RELEASE }));
+    await endAttempt(client, 1, "a1", assessment);
+    const [attempt] = recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts;
+    expect(attempt).toMatchObject({ outcome: "failed" });
+    expect(attempt!.pr).toBeUndefined();
+  });
+
+  it("names no PR on a branch it was going to reuse, whose PR was moved before the attempt published", async () => {
+    const reused = "secure-it/2026-10-30-security-updates";
+    const { issues, client, assessment } = await attempting({ branch: reused }, RELEASE);
+    client.github.prs.set(7, ownPr({ number: 7, headRef: reused, baseRef: RELEASE }));
     await endAttempt(client, 1, "a1", assessment);
     const [attempt] = recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts;
     expect(attempt).toMatchObject({ outcome: "failed" });

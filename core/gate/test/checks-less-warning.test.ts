@@ -67,9 +67,9 @@ describe("a warning when a PR makes the gate check less", () => {
   });
 
   it.each([
-    ["no longer checked", { [CONFIG]: rootOnly }, "kept, off the list", true],
-    ["fixed", { [CONFIG]: rootOnly }, "deleted", false],
-  ])("notes an advisory as %s when its lockfile is %#", async (word, config, _state, kept) => {
+    ["no longer checked", "kept, off the list", { [CONFIG]: rootOnly }, true],
+    ["fixed", "deleted", { [CONFIG]: rootOnly }, false],
+  ])("notes an advisory as %s when its lockfile is %s", async (word, _state, config, kept) => {
     const lock = json({ lockfileVersion: 3, packages: { "": {}, "node_modules/vite": locked("vite", "8.3.2") } });
     const empty = { "package-lock.json": LOCK };
     const base = tree({ ...empty, [CONFIG]: both, [TOOLS]: lock });

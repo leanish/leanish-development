@@ -130,7 +130,11 @@ export function attemptBranches(reserve: (labelEventId: number) => string): (lab
  * day) or `expected`, this run's branch for it (the head of the PR the unit reuses, when it reuses one).
  */
 export function attemptBranchAllowed(attempt: Pick<Attempt, "branch" | "grantEventId">, expected: string): boolean {
-  if (attempt.branch === expected) return true;
+  return attempt.branch === expected || isReservedBranch(attempt);
+}
+
+/** Whether the attempt's branch was made for its grant, rather than being the one of a PR it reuses. */
+export function isReservedBranch(attempt: Pick<Attempt, "branch" | "grantEventId">): boolean {
   return new RegExp(`^secure-it/\\d{4}-\\d{2}-\\d{2}-take-early-${attempt.grantEventId}$`).test(attempt.branch);
 }
 

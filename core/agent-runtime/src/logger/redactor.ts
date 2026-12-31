@@ -26,6 +26,36 @@ export class Redactor {
       .sort((a, b) => b.value.length - a.value.length);
   }
 
+  /** How long the longest secret is; 0 with none. */
+  get longest(): number {
+    return this.#entries[0]?.value.length ?? 0;
+  }
+
+  /** Where to start a text cut at `index`. */
+  cutAfter(text: string, index: number): number {
+    return this.#cut(text, index, (at, length) => at + length);
+  }
+
+  /** Where to end one. */
+  cutBefore(text: string, index: number): number {
+    return this.#cut(text, index, (at) => at);
+  }
+
+  #cut(text: string, index: number, moved: (at: number, length: number) => number): number {
+    let cut = index;
+    for (let split = true; split; ) {
+      split = false;
+      for (const { value } of this.#entries) {
+        const from = Math.max(0, cut - value.length + 1);
+        const at = text.slice(from, cut + value.length - 1).indexOf(value);
+        if (at === -1) continue;
+        cut = moved(from + at, value.length);
+        split = true;
+      }
+    }
+    return cut;
+  }
+
   redact(text: string): string {
     if (this.#entries.length === 0) return text;
     let out = text;

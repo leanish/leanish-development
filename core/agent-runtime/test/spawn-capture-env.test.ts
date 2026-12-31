@@ -1,11 +1,12 @@
 // Copied from leanish/leanish-development core/runtime/test/unit/spawn-capture-env.test.ts at c6282df; see PROVENANCE.md.
 // Local changes: imports from `../src/`; the per-line stdout callback is covered (a throwing one too); timeout tests synchronize startup and assert process state.
-import { chmod, mkdtemp, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import type { CodingAgentExitError } from "../src/errors.ts";
 import {
   MIN_LINE_CAP,
   SCRUBBED_AWS_ENV_VARS,
@@ -202,6 +203,13 @@ describe("spawnCapture's stdin", () => {
     expect((await run("cat")).responseText).toBe("");
   });
 
+  it.each([[0, ""], [3, "lo\n"]])("returns the last %i characters", async (captureCapBytes, expected) => {
+    const { responseText } = await spawnCapture({
+      bin: "/bin/sh", args: ["-c", "echo hello"], cwd: tmpdir(), env: {}, timeoutMs: 10_000, captureCapBytes, label: "Test",
+    });
+    expect(responseText).toBe(expected);
+  });
+
   it("goes by the exit code when the process ends without reading it all", async () => {
     const large = "x".repeat(4 * 1024 * 1024);
     expect((await run("echo done", large)).responseText).toBe("done\n");
@@ -251,5 +259,86 @@ describe("spawnCapture's stdout lines", () => {
     const lines: string[] = [];
     await spawnCapture({ bin, args: [], cwd: dir, env: {}, timeoutMs: 10_000, captureCapBytes: 4, label: "Test", onStdoutLine: (line) => lines.push(line) });
     expect(lines.map((line) => (line.length > 20 ? `x*${line.length}` : line))).toEqual(["café", `x*${MIN_LINE_CAP}`, "next"]);
+  });
+});
+
+describe("what spawnCapture cuts", () => {
+  const SECRET = "tok-SENTINEL-0123456789";
+  const PIECE = /SENT|INEL|0123|6789/;
+
+  async function run(text: string, options: { cap: number; stream?: "stdout" | "stderr"; exitCode?: number; onStdoutLine?: (line: string) => void; secret?: string }) {
+    const dir = await mkdtemp(join(tmpdir(), "spawn-capture-cut-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const bin = join(dir, "writer");
+    await writeFile(join(dir, "text"), text);
+    await writeFile(bin, `#!/bin/sh\ncat "${join(dir, "text")}" ${options.stream === "stderr" ? ">&2" : ""}\nexit ${options.exitCode ?? 0}\n`);
+    await chmod(bin, 0o755);
+    return spawnCapture({
+      bin, args: [], cwd: dir, env: {}, timeoutMs: 10_000, captureCapBytes: options.cap, label: "Test",
+      secrets: [{ name: "TOKEN", value: options.secret ?? SECRET }, { name: "SHORT", value: "tok" }],
+      ...(options.onStdoutLine === undefined ? {} : { onStdoutLine: options.onStdoutLine }),
+    });
+  }
+
+  it("keeps values whole or leaves them out, wherever the cap falls", async () => {
+    // 100 characters after the secret, so these caps fall right after it, in it and right before it.
+    const text = `${"a ".repeat(200)}${SECRET}${" b".repeat(50)}`;
+    for (const cap of [100, 101, 111, 122, 123]) {
+      const { responseText } = await run(text, { cap });
+      expect(responseText).not.toMatch(PIECE);
+      expect(responseText.endsWith(" b".repeat(45))).toBe(true);
+      const { stderrTail } = await run(text, { cap, stream: "stderr" });
+      expect(stderrTail).not.toMatch(PIECE);
+      const failure = await run(text, { cap, stream: "stderr", exitCode: 3 }).catch((err: Error) => err) as CodingAgentExitError;
+      expect(`${failure.message} ${failure.reason}`).not.toMatch(PIECE);
+      expect(failure.reason).toMatch(/ b$/);
+    }
+  });
+
+  it("returns whole an answer that fits, even when what replaces a value is longer", async () => {
+    const answer = JSON.stringify({ answer: "tok", more: "x".repeat(50) });
+    const { responseText } = await run(`before ${answer}`, { cap: answer.length });
+    expect(JSON.parse(responseText)).toEqual({ answer: "<redacted:SHORT>", more: "x".repeat(50) });
+  });
+
+  it("keeps a word of stderr that starts right where it's cut", async () => {
+    const failure = await run("starting\nUnauthorized", { cap: "Unauthorized".length, stream: "stderr", exitCode: 1 }).catch((err: Error) => err) as CodingAgentExitError;
+    expect(failure.reason).toBe("Unauthorized");
+  });
+
+  it("starts what it returns of stderr at a whole word", async () => {
+    const text = `${"a ".repeat(100)}http://srt.abc:s3cret-SENTINEL@localhost:1 failed`;
+    const { stderrTail } = await run(text, { cap: 18, stream: "stderr", secret: "tok1" });
+    expect(stderrTail).toBe(" failed");
+  });
+
+  it("makes up no reason when only spaces are left of stderr", async () => {
+    const failure = await run("x    ", { cap: 4, stream: "stderr", exitCode: 1 }).catch((err: Error) => err) as CodingAgentExitError;
+    expect(failure.reason).toBe("");
+  });
+
+  it("says when stderr was one word too long to show", async () => {
+    const failure = await run("x".repeat(50), { cap: 10, stream: "stderr", exitCode: 1 }).catch((err: Error) => err) as CodingAgentExitError;
+    expect(failure.reason).toBe("(one word, too long to show)");
+    const ended = await run("Unable to authenticate\n", { cap: 10, stream: "stderr", exitCode: 1 }).catch((err: Error) => err) as CodingAgentExitError;
+    expect(ended.reason).toBe("(one word, too long to show)");
+    expect(await run("two words", { cap: 0, stream: "stderr" })).not.toHaveProperty("stderrTail");
+  });
+
+  it("recognises a secret in stderr whose character was split between two reads", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "spawn-capture-split-"));
+    onTestFinished(() => rm(dir, { recursive: true, force: true }));
+    const bin = join(dir, "writer");
+    await writeFile(bin, "#!/bin/sh\nprintf 'SENT\\303' >&2\nsleep 0.1\nprintf '\\251INEL' >&2\n");
+    await chmod(bin, 0o755);
+    const { stderrTail } = await spawnCapture({ bin, args: [], cwd: dir, env: {}, timeoutMs: 10_000, captureCapBytes: 100, label: "Test", secrets: [{ name: "TOKEN", value: "SENT\u00e9INEL" }] });
+    expect(stderrTail).toBe("<redacted:TOKEN>");
+  });
+
+  it.each([true, false])("hands over no part of a secret at the end of a line that it cuts short (the line ends: %s)", async (ends) => {
+    const lines: string[] = [];
+    const before = "x".repeat(MIN_LINE_CAP - 8);
+    await run(`${before}${SECRET}${"y".repeat(ends ? 0 : MIN_LINE_CAP)}\nnext\n`, { cap: 4, onStdoutLine: (line) => lines.push(line) });
+    expect(lines).toEqual([before, "next"]);
   });
 });

@@ -1,11 +1,14 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { readActionsInventory } from "../src/actions-inventory.ts";
+import { DEFAULT_CONFIG } from "../src/config.ts";
 import { namingFailures } from "../src/http.ts";
+import { sourcesOf } from "../src/inventory.ts";
 import { gitTree, workingTree } from "../src/tree.ts";
 import { runProcess } from "../src/process.ts";
 
@@ -74,6 +77,8 @@ describe("symbolic links leading outside", () => {
     expect(await tree.list("actions")).not.toContain("actions/dir-out/action.yml");
     expect(await tree.read("actions/dir-in/action.yml")).toBe("runs: inside\n");
     expect(await tree.read("actions/broken.yml")).toBeUndefined();
+    expect(await tree.read("actions/dir-in/action.yml", { links: false })).toBeUndefined();
+    expect(await tree.read("actions/inside/action.yml", { links: false })).toBe("runs: inside\n");
     expect(await workingTree(join(fixture, "linked-repo")).read("actions/dir-in/action.yml")).toBe("runs: inside\n");
   });
 
@@ -86,6 +91,112 @@ describe("symbolic links leading outside", () => {
     expect(await tree.read("actions/file-out.yml")).toBe("../../repo-other/action/action.yml");
     expect(await tree.read("actions/broken.yml")).toBe("../missing/action.yml");
     expect(await tree.read("actions/dir-out/action.yml")).toBeUndefined();
+    expect(await tree.read("actions/broken.yml", { links: false })).toBeUndefined();
+    expect(await tree.read("actions/inside/action.yml", { links: false })).toBe("runs: inside\n");
+  });
+
+  it.each(["./", "$/"])("reads the action in a folder called like a workflow, named with `%s`", async (prefix) => {
+    const folder = await mkdtemp(join(fixture, "folder-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, encoding: "utf8" });
+    const commit = () => {
+      git("add", ".");
+      git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture");
+      return gitTree(folder, "HEAD", runProcess, join(folder, ".git"));
+    };
+    git("init", "--quiet");
+    await mkdir(join(folder, ".github/workflows/x.yml"), { recursive: true });
+    await writeFile(join(folder, ".github/workflows/ci.yml"), `jobs:\n  a:\n    steps:\n      - uses: ${prefix}.github/workflows/x.yml\n`);
+    await writeFile(join(folder, ".github/workflows/x.yml/action.yml"), "runs:\n  using: composite\n  steps:\n    - uses: someone/thing@main\n");
+    for (const tree of [await commit(), workingTree(folder)]) {
+      const { files, uses, gaps } = await readActionsInventory(tree);
+      expect(files).toEqual([".github/workflows/ci.yml", ".github/workflows/x.yml/action.yml"]);
+      expect(uses.map((use) => `${use.name}@${use.ref}`)).toEqual(["someone/thing@main"]);
+      expect(gaps).toEqual([]);
+    }
+
+    // Without an action in it, there's nothing to read.
+    await rename(join(folder, ".github/workflows/x.yml/action.yml"), join(folder, ".github/workflows/x.yml/other.yml"));
+    const missing = prefix === "$/"
+      ? "GitHub Actions local action $/.github/workflows/x.yml (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read"
+      : "GitHub Actions local workflow ./.github/workflows/x.yml (.github/workflows/ci.yml) doesn't exist, so what it uses isn't read";
+    for (const tree of [await commit(), workingTree(folder)]) {
+      expect((await readActionsInventory(tree, { missingAreGaps: true })).gaps).toEqual([missing]);
+      if (prefix === "$/") await expect(readActionsInventory(tree)).rejects.toThrow(missing);
+      else expect((await readActionsInventory(tree)).gaps).toEqual([missing]);
+    }
+  });
+
+  it("has no file where a folder is, and still finds the build beside it", async () => {
+    const folder = await mkdtemp(join(fixture, "folder-"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, encoding: "utf8" });
+    await mkdir(join(folder, "settings.gradle"));
+    await writeFile(join(folder, "settings.gradle/notes.md"), "text");
+    await writeFile(join(folder, "settings.gradle.kts"), "rootProject.name = \"x\"\n");
+    git("init", "--quiet");
+    git("add", ".");
+    git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture");
+    for (const tree of [await gitTree(folder, "HEAD", runProcess, join(folder, ".git")), workingTree(folder)]) {
+      expect(await tree.read("settings.gradle")).toBeUndefined();
+      expect((await sourcesOf(tree, DEFAULT_CONFIG)).gradleBuilds).toEqual(["."]);
+    }
+  });
+
+  it.each(["./", "$/"])("takes a folder for no file where a workflow or an action's file goes (`%s`)", async (prefix) => {
+    const trees = async (files: Record<string, string>) => {
+      const folder = await mkdtemp(join(fixture, "folder-"));
+      const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, encoding: "utf8" });
+      for (const [path, text] of Object.entries(files)) {
+        await mkdir(join(folder, path, ".."), { recursive: true });
+        await writeFile(join(folder, path), text);
+      }
+      git("init", "--quiet");
+      git("add", ".");
+      git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture");
+      return [await gitTree(folder, "HEAD", runProcess, join(folder, ".git")), workingTree(folder)];
+    };
+    const action = "runs:\n  using: composite\n  steps:\n    - uses: someone/thing@main\n";
+    const step = `jobs:\n  a:\n    steps:\n      - uses: ${prefix}tools/build\n`;
+
+    // The other name is read, at the root and where a step says.
+    for (const tree of await trees({ ".github/workflows/ci.yml": step, "tools/build/action.yml/notes.md": "text", "tools/build/action.yaml": action, "action.yml/notes.md": "text", "action.yaml": action })) {
+      const { files, gaps } = await readActionsInventory(tree);
+      expect(files).toEqual([".github/workflows/ci.yml", "action.yaml", "tools/build/action.yaml"]);
+      expect(gaps).toEqual([]);
+    }
+
+    // Nothing else to read: missing, as any other target that isn't there.
+    const noAction = `GitHub Actions local action ${prefix}tools/build (.github/workflows/ci.yml) has no action.yml, so what it uses isn't read`;
+    const noWorkflow = `GitHub Actions local workflow ${prefix}.github/workflows/x.yml (.github/workflows/ci.yml) doesn't exist, so what it uses isn't read`;
+    for (const [files, missing] of [
+      [{ ".github/workflows/ci.yml": step, "tools/build/action.yml/notes.md": "text" }, noAction],
+      [{ ".github/workflows/ci.yml": `jobs:\n  a:\n    uses: ${prefix}.github/workflows/x.yml\n`, ".github/workflows/x.yml/action.yml": action }, noWorkflow],
+    ] as const) {
+      for (const tree of await trees(files)) {
+        expect((await readActionsInventory(tree, { missingAreGaps: true })).gaps).toEqual([missing]);
+        if (prefix === "$/") await expect(readActionsInventory(tree)).rejects.toThrow(missing);
+        else expect((await readActionsInventory(tree)).gaps).toEqual([missing]);
+      }
+    }
+  });
+
+  it("fail a `$/` action, even one already read on its own or with an `action.yaml` beside the link", async () => {
+    const linked = join(fixture, "linked-action");
+    const action = (name: string) => `runs:\n  using: composite\n  steps:\n    - uses: actions/${name}@v7\n`;
+    await mkdir(join(linked, ".github/workflows"), { recursive: true });
+    await mkdir(join(linked, ".github/actions/build"), { recursive: true });
+    await mkdir(join(linked, "real"));
+    await writeFile(join(linked, ".github/workflows/ci.yml"), "on: push\njobs:\n  a:\n    steps:\n      - uses: $/.github/actions/build\n");
+    await writeFile(join(linked, "real/action.yml"), action("setup-node"));
+    await symlink("../../../real/action.yml", join(linked, ".github/actions/build/action.yml"));
+    await writeFile(join(linked, ".github/actions/build/action.yaml"), action("cache"));
+    execFileSync("git", ["init", "--quiet"], { cwd: linked });
+    execFileSync("git", ["add", "."], { cwd: linked });
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture"], { cwd: linked });
+    const message = "GitHub Actions file .github/actions/build/action.yml, which a `$/` path names, is spelled differently or behind a symbolic link, so what it uses isn't read";
+    for (const tree of [workingTree(linked), await gitTree(linked, "HEAD", runProcess, join(linked, ".git"))]) {
+      await expect(readActionsInventory(tree)).rejects.toThrow(message);
+      expect((await readActionsInventory(tree, { missingAreGaps: true })).gaps).toEqual([message]);
+    }
   });
 });
 

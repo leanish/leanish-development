@@ -1,21 +1,3 @@
 {
-  "vulnerabilities": [
-    {
-      "id": "GHSA-p9q2-3w37-w9wr",
-      "ecosystem": "npm",
-      "package": "minimatch",
-      "version": "11.0.14",
-      "paths": ["node_modules/minimatch"],
-      "reason": "only through eslint, a dev dependency that lints this repository's own files; CI runs it without arguments, so the patterns it compiles come from this repository's eslint config and ESLint's defaults; 11.0.0 through 11.0.24 affected, fixed in 11.0.25, published 2026-12-25: move minimatch there once it's 7 days old (2027-01-01)",
-      "expires": "2027-01-02"
-    }
-  ],
-  "identity": [
-    {
-      "package": "@isaacs/nonrecursive-glob-match",
-      "version": "1.1.4",
-      "reason": "only needed for the move from 1.1.0, whose manifest names no repository, so the gate can't tie it to a source; 1.1.4's provenance names https://github.com/isaacs/nonrecursive-glob-match, .github/workflows/release.yml at tag v1.1.4, and npm records its release as approved by isaacs, who published 1.1.0 and every earlier version",
-      "expires": "2026-12-31"
-    }
-  ]
+  "vulnerabilities": []
 }

@@ -153,8 +153,7 @@ function hasFrontmatterField(block: string): boolean {
     // "error" keeps the parser from printing warnings about what may be plain text.
     parsed = parseYaml(block, { logLevel: "error" });
   } catch {
-    // Only a skill has these, so its author needs the error; anything else can be prose.
-    return /^(?:inputSchema|outputSchema):/m.test(block);
+    return false;
   }
   if (typeof parsed !== "object" || parsed === null) return false;
   return FRONTMATTER_FIELDS.some((field) => Object.hasOwn(parsed, field));

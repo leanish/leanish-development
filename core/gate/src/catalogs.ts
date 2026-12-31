@@ -5,7 +5,7 @@
  * configured repository that has it, and reads publish times from POM
  * `Last-Modified`.
  */
-import type { Fetch } from "./http.ts";
+import { type Fetch, fetchFrom, siteOf } from "./http.ts";
 import type { MavenDates } from "./maven-changes.ts";
 import { isObject } from "./json.ts";
 import { type NpmRegistry, publishTime } from "./npm-registry.ts";
@@ -58,12 +58,12 @@ export class MavenCatalog implements VersionCatalog {
     const [group, artifact] = mavenCoordinates(pkg.name);
     let found: Set<string> | undefined;
     for (const repository of this.repositories) {
-      const url = `${repository}/${group.replaceAll(".", "/")}/${artifact}/maven-metadata.xml`;
-      const response = await this.fetch(url);
+      const response = await fetchFrom(this.fetch, repository, `${group.replaceAll(".", "/")}/${artifact}/maven-metadata.xml`);
+      const metadata = `the Maven metadata of ${pkg.name} in ${siteOf(repository)}`;
       if (response.status === 404) continue;
-      if (!response.ok) throw new Error(`Maven metadata ${url} failed with HTTP ${response.status}`);
+      if (!response.ok) throw new Error(`the lookup of ${metadata} failed with HTTP ${response.status}`);
       const versions = child(child(xmlRoot(await response.text(), "metadata"), "versioning"), "versions");
-      if (versions === undefined) throw new Error(`Maven metadata ${url} has no <versions>`);
+      if (versions === undefined) throw new Error(`${metadata} has no <versions>`);
       found ??= new Set();
       for (const [name, version] of children(versions)) {
         const value = name === "version" ? text(version) : undefined;

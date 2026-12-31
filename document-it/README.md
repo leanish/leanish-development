@@ -54,9 +54,9 @@ node document-it/src/export-wiki.ts https://github.com/leanish/widget/wiki ~/doc
 node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widget-site
 ```
 
-Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it, nor a link: give the directory itself. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. Empty directories inside it are deleted. If the earlier export can't be moved away at the end, it stays beside the new one, in a folder whose name ends in `-previous`, and the command says so.
+Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it, nor a link: give the directory itself. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. If no page can be exported, it fails and keeps the earlier export. Empty directories inside it are deleted. If the earlier export can't be moved into the temporary directory for cleanup, it stays beside the new one, in a folder whose name ends in `-previous`, and the command says so.
 
-**Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. They can't be inside a project they're compared with either: the audit doesn't start. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
+**Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. They can't be in the directory of a project they're compared with, or inside it, either: the audit doesn't start. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
 
 **2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 
@@ -86,7 +86,7 @@ All three fields are required. `covers` lists your local checkouts of the projec
 - **A website:** the page at that address and those it links to at or under it, up to 500. After 5 minutes it starts no more, and "Not checked" says how many links were left. It keeps up to 5,000 links to follow. A narrower address costs less and leaves out what you don't need, such as a blog, old versions or translations.
   - Only over HTTPS and at public IP addresses, without cookies. It removes a username or password from a link's address, but **not what follows its `?`, which can be a secret,** as in a signed download link: a redirect inside the site sends it, and the exported text, which goes to the model, keeps it. If your site has such links, or shows you pages that others can't see, check the export before you audit it.
   - It exports the text, not the image files. When a page has several main sections, it takes the first without the `hidden` attribute. It doesn't apply styles, so other text that the page hides can be in the export. A link it can't read, such as a PDF, goes to "Not checked". It takes a page's encoding from its HTTP headers, or UTF-8 without one there, and ignores what the HTML declares: a page it can't decode that way goes there too, and another can come out with wrong characters.
-  - Each tab's content starts with its label, in bold. It knows [the usual kinds of tabs](../docs/coverage-gaps.md#document-it), and if it can't tell the label of one of several, the page goes to "Not checked".
+  - **It doesn't keep which tab a text is from** ([more](../docs/coverage-gaps.md#document-it)).
   - **It doesn't run JavaScript.** A page with no text without it goes to "Not checked". But one that has some, even if it's only a footer, is exported with just that, and neither the export nor the report says that the rest is missing. If your site may work that way, read the exported files before you trust the audit.
   - To find pages, it ignores what follows a `?`, though the exported text keeps it in links and images. It doesn't see a page that nothing links to, and doesn't read `robots.txt`.
 
@@ -131,7 +131,7 @@ An unknown field, a path outside the directory or a listed file that's missing s
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
 - **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home that exist are denied too, such as `~/.config` and whatever starts with `.claude` or `.codex`: don't keep exports there.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
-- **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary of the run, with the tokens used, or at least how many when some couldn't be counted. The findings are on stdout.
+- **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary of the run, with the tokens used, or a lower bound when some couldn't be counted. The findings are on stdout.
 - **An agent that takes over 30 minutes is stopped.**
 
 What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks, against your Claude Code, that the agent can't read outside what it's given, in the cases the tests try, and that it ignores the project's own instructions. That spends a few tokens.

@@ -7,10 +7,10 @@
  */
 import { type Config, isTrustedPackage } from "./config.ts";
 import type { Located } from "./findings.ts";
-import type { Fetch } from "./http.ts";
+import { type Fetch, fetchFrom, siteOf } from "./http.ts";
 import { label, type PackageVersion, uniqueVersions } from "./package-version.ts";
 import type { ChangedVersion } from "./release-age.ts";
-import { pomUrl, rateLimitHint } from "./source-repos.ts";
+import { pomPath, rateLimitHint } from "./source-repos.ts";
 
 /** Publish times from POM `Last-Modified`, each version asked once per run. */
 export class MavenDates {
@@ -36,13 +36,13 @@ export class MavenDates {
 
   private async lookUp(pkg: PackageVersion): Promise<Date | undefined> {
     for (const repository of this.repositories) {
-      const url = pomUrl(repository, pkg);
-      const response = await this.fetch(url, { method: "HEAD" });
+      const response = await fetchFrom(this.fetch, repository, pomPath(pkg), { method: "HEAD" });
+      const pom = `the POM of ${label(pkg)} in ${siteOf(repository)}`;
       if (response.status === 404) continue;
-      if (!response.ok) throw new Error(`POM lookup ${url} failed with HTTP ${response.status}${rateLimitHint(response.status)}`);
+      if (!response.ok) throw new Error(`the lookup of ${pom} failed with HTTP ${response.status}${rateLimitHint(response.status)}`);
       const header = response.headers.get("last-modified");
       const date = header === null ? undefined : new Date(header);
-      if (date === undefined || Number.isNaN(date.getTime())) throw new Error(`${url} has no valid Last-Modified header`);
+      if (date === undefined || Number.isNaN(date.getTime())) throw new Error(`${pom} has no valid Last-Modified header`);
       return date;
     }
     return undefined;
@@ -98,7 +98,7 @@ export async function mavenChanges(
     if (isTrustedPackage(context.config.trustedPackages, pkg)) continue;
     const published = await context.dates.published(pkg);
     if (published === undefined) {
-      problems.push(`${label(pkg)} isn't in ${context.config.maven.repositories.join(" or ")}, so the gate can't check its release age`);
+      problems.push(`${label(pkg)} isn't in ${[...new Set(context.config.maven.repositories.map(siteOf))].join(" or ")}, so the gate can't check its release age`);
       continue;
     }
     changes.push({ pkg: { ecosystem: "Maven", name: pkg.name, version: pkg.version }, published, replaced: replacedAt(pkg, base, head, kept) });

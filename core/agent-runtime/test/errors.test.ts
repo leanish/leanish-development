@@ -13,6 +13,8 @@ describe("errors", () => {
 
   it("keeps a failed CLI's reason short", () => {
     expect(new CodingAgentExitError("exited with code 1", `started${"x".repeat(4000)}no credits`).reason).toBe(`${"x".repeat(490)}no credits`);
+    // Never from half a character.
+    expect(new CodingAgentExitError("", `\u{1F600}${"a".repeat(499)}`).reason).toBe("a".repeat(499));
   });
 
   it("carries the entrypoint errors' details as own fields", () => {

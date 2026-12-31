@@ -11,6 +11,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import type { ClaudeCodeRunnerOptions, ClaudeConfinement } from "./skill/claude-code-runner.ts";
 import type { CodexRunnerOptions } from "./skill/codex-runner.ts";
+import { loginDenials, namesIn } from "./skill/codex-login.ts";
 import { nonEmpty } from "./skill/runner-isolation.ts";
 
 /**
@@ -149,7 +150,7 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
     ...SENSITIVE_HOME_PATHS.map((path) => join(home, path)).filter(exists),
     ...agentLogins(home, list),
     ...settings.readDeny,
-    ...loginDenials(loginHome, exists, realpath),
+    ...loginDenials(loginHome, { exists, realpath, list }),
   ];
   const path = nonEmpty(env["PATH"]);
   const commandPath = settings.commandPath.join(":");
@@ -177,22 +178,8 @@ export function isolationPolicy(settings: IsolationSettings, machine: Partial<Ma
   };
 }
 
-function agentLogins(home: string, list: (path: string) => ReadonlyArray<string>): string[] {
-  let names: ReadonlyArray<string>;
-  try {
-    names = list(home);
-  } catch (err) {
-    // Any other failure stops the run: what isn't known can't be denied.
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  return names.filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix))).map((name) => join(home, name));
-}
-
-/** The login file of `loginHome`, and its canonical path when it exists: never readable by the agent's commands. */
-function loginDenials(loginHome: string, exists: (path: string) => boolean, realpath: (path: string) => string): string[] {
-  const loginPath = join(loginHome, "auth.json");
-  return [loginPath, ...(exists(loginPath) ? [realpath(loginPath)] : [])];
+function agentLogins(home: string, list: NonNullable<Machine["list"]>): string[] {
+  return namesIn(home, list).filter((name) => AGENT_LOGIN_PREFIXES.some((prefix) => name.toLowerCase().startsWith(prefix))).map((name) => join(home, name));
 }
 
 /**
@@ -203,7 +190,7 @@ export function codexRunnerOptions(policy: IsolationPolicy, tuning: CodexRunnerT
   assertValidPolicy(policy, "codexRunnerOptions");
   // The policy alone decides the login, even against a plain-JavaScript `tuning` that names one.
   const { loginHome: _ignored, ...rest } = tuning as CodexRunnerTuning & { readonly loginHome?: unknown };
-  const login = policy.loginHome === undefined ? [] : loginDenials(policy.loginHome, existsSync, realpathSync);
+  const login = policy.loginHome === undefined ? [] : loginDenials(policy.loginHome);
   return {
     ...rest,
     ...(policy.loginHome !== undefined ? { loginHome: policy.loginHome } : {}),

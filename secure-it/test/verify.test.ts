@@ -8,7 +8,7 @@ import type { GateEnvironment } from "@leanish/gate/gate";
 import { runProcess, type RunProcess } from "@leanish/gate/process";
 import type { Tree } from "@leanish/gate/tree";
 import { fakeFetch, type FakeResponse } from "@leanish/gate/test/fake-fetch";
-import { MAVEN_CENTRAL, pomUrl } from "@leanish/gate/source-repos";
+import { MAVEN_CENTRAL, pomPath } from "@leanish/gate/source-repos";
 import { archive, manifest, serving } from "@leanish/gate/test/tarballs";
 import { materializeInCopy } from "../src/npm-materialize.ts";
 import type { ChangePlan } from "../src/plan.ts";
@@ -571,7 +571,7 @@ describe("full verification of additions at Maven security floors", () => {
       gradle: { base: inventory("0.6.2", resolved), head: inventory(target, resolved) },
       reference: plannedPlugin ? markMoved(expected, marker, target, [":buildscript.classpath"]) : expected,
       changedFiles: ["build.gradle.kts"], env: environment({}, {
-        [pomUrl(MAVEN_CENTRAL, { ecosystem: "Maven", name: marker, version: "0.6.3" })]: {
+        [`${MAVEN_CENTRAL}/${pomPath({ ecosystem: "Maven", name: marker, version: "0.6.3" })}`]: {
           text: "<project/>", headers: { "last-modified": OLD },
         },
       }) };

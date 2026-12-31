@@ -72,6 +72,7 @@ describe("parseSkillFile", () => {
     ["nothing", ""],
     ["an empty mapping", "{}"],
     ["text that isn't valid YAML", "description: one: two"],
+    ["an example of a skill's fields", "An example:\n\n```yaml\ninputSchema: {}\noutputSchema:\n  type: object\n```"],
   ])("keeps a body that starts with a blank line and %s between two Markdown rules", (_name, text) => {
     const body = `---\n${text}\n---\nMore.`;
     expect(parseSkillFile(`\n${body}`, "support", "/path")).toEqual({ name: "support", body, path: "/path" });
@@ -84,11 +85,6 @@ describe("parseSkillFile", () => {
     ["rules after its first text", "Text\n\n---\ndescription: x\n---\nMore."],
   ])("keeps a body with %s", (_name, raw) => {
     expect(parseSkillFile(raw, "support", "/path")).toEqual({ name: "support", body: raw.trim(), path: "/path" });
-  });
-
-  it.each(["\n", "\r\n"])("rejects a skill's broken frontmatter after a blank line, instead of taking it for its text (%j)", (end) => {
-    const raw = ["", "---", "description: one: two", "inputSchema:", "  type: object", "---", "Body"].join(end);
-    expect(() => parseSkillFile(raw, "ask", "/path")).toThrowError(/frontmatter YAML failed to parse/);
   });
 
   it("reads a file that starts with a byte order mark as body only", () => {

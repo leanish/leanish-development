@@ -38,7 +38,7 @@ The runner needs the `claude` CLI 2.1.312 or later, and doesn't check it; in thi
 - **`CLAUDE_CONFIG_DIR` isn't supported:** the run fails if it's set in the process, the runner's `env` or the call's credentials.
 - **No background tasks:** `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`. Bash's timeouts are 12/14 of the run's: 12 minutes with the default 14.
 
-**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It keeps its last 500 characters, and can be empty. Starting the agent again would usually fail the same way. If Codex also replaced its linked login during that run, the error says where the new login was kept, and the `CodingAgentExitError` is its `cause`: check both.
+**When the agent's CLI exits with an error,** such as an expired login or no quota, the runner fails with a `CodingAgentExitError` (`./errors`). Its `reason` is the error that Claude Code reports, if it reports one; otherwise, usually the last line of stderr. It keeps up to the last 500 UTF-16 code units and can be empty. Starting the agent again would usually fail the same way. If Codex also replaced its linked login during that run, the error says where the new login was kept, and the `CodingAgentExitError` is its `cause`: check both.
 
 ## Credentials
 
@@ -55,7 +55,7 @@ An `IsolationPolicy` has four fields:
 | `readDenied` | What the agent's commands may not read |
 | `env` | Variables added to the environment they get |
 | `buildCacheRoot` | Where the build tools' caches go |
-| `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses |
+| `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses. Its path can't have `*`, `?`, `[` or `]`, nor can the one that it or its `auth.json` links to |
 
 `isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, whatever is directly in the home at that moment with a name that starts with `.codex` or `.claude`, in upper or lower case, your configured ones and the Codex login, its symlink target included. It sets the commit identity, if you give one, and npm without lifecycle scripts and with the repository's release age. It also puts your `commandPath` first on the `PATH`: include `guardDir()` (`./guard-dir`) there to get the `gh` and `git` guards, as secure-it and bump-it do. You can also write a policy by hand: nothing in it needs settings, a home or a login.
 

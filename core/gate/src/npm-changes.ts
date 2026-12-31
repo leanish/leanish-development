@@ -10,6 +10,7 @@
  * without introducing a publish-date requirement for their age exemption.
  */
 import { type Config, isTrustedPackage } from "./config.ts";
+import { siteOf } from "./http.ts";
 import type { Exceptions } from "./exceptions.ts";
 import { changedPackages, fromRegistry, type LockedPackage, NPM_REGISTRY, replacedArtifacts, sourceProblems } from "./npm-lock.ts";
 import { identityBaseline, type NpmRegistry, publishTime } from "./npm-registry.ts";
@@ -72,13 +73,13 @@ export async function npmChanges(
 function otherRegistryProblems(pkg: LockedPackage, context: NpmChangeContext, today: string): string[] {
   const label = `${pkg.name}@${pkg.version}`;
   if (!isTrustedPackage(context.config.trustedPackages, { ecosystem: "npm", name: pkg.name })) {
-    return [`${label} comes from ${pkg.resolved}, where the gate can't check its release age or publisher identity`];
+    return [`${label} comes from ${siteOf(pkg.resolved!)}, where the gate can't check its release age or publisher identity`];
   }
   const reviewed = context.exceptions.identity.find(
     (entry) => entry.package === pkg.name && entry.version === pkg.version && entry.expires >= today,
   );
   return reviewed === undefined
-    ? [`${label} comes from ${pkg.resolved}, where the gate can't check its publisher identity; an identity exception records the review`]
+    ? [`${label} comes from ${siteOf(pkg.resolved!)}, where the gate can't check its publisher identity; an identity exception records the review`]
     : [];
 }
 
