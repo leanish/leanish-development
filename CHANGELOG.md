@@ -20,8 +20,8 @@
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
   project's. Give the directory the link leads to, and the project's checkout.
-- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories that only it had. They said
-  `fixed`, though the vulnerable versions could still be there.
+- When a PR takes a lockfile off the gate's list and leaves it at the same path, the notes say `no longer checked` for the
+  advisories that only it had. They said `fixed`, though the vulnerable versions could still be there.
 
 ### Fixed
 
@@ -32,7 +32,8 @@
 - secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
   at that same version and place. If that fix shared its waiting issue with others, theirs can
   be replaced by a new one, which needs its own `take-early` reason and label. Before you upgrade, merge or close every open PR taken
-  early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one.
+  early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one. If you can't
+  tell whether a PR is one of those, include it, and pause the scheduled runs meanwhile.
   A PR that 0.13.0 opened with such a companion gets a new description when its base moves.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
@@ -42,8 +43,8 @@
 - The gate reads actions and reusable workflows of the same repository written with `$/`. It failed because it took them for
   something it couldn't pin. It still fails when the file isn't in the repository, or is behind a symbolic
   link.
-- In failures and warnings, the gate's log shows control characters other than tabs as text, and indents what follows a
-  line break.
+- In failures and warnings, the gate's log shows control characters other than tabs as text. In a terminal, it indents
+  what follows a line break.
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
 - When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
   to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.

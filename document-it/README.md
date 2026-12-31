@@ -131,7 +131,7 @@ An unknown field, a path outside the directory or a listed file that's missing s
 - **It reads what's on disk,** uncommitted and ignored files included, and what it reads goes to the model. Deny the files that shouldn't, such as `.env`.
 - **The agent can only read** the audited directory or, with `--external`, a copy of the exported pages and the projects in `covers`. It can't edit files, run commands or browse the web. Claude Code enforces those limits, not document-it. The usual places for credentials in your home that exist are denied too, such as `~/.config` and whatever starts with `.claude` or `.codex`: don't keep exports there.
 - **A subdirectory usually costs less,** but the agent then sees only that part of the code.
-- **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary of the run, with the tokens used, or at least how many when some couldn't be counted. The findings are on stdout.
+- **Finding drift isn't a failure:** the exit code is still 0. The last line on stderr is a JSON summary of the run, with the tokens used, or a lower bound when some couldn't be counted. The findings are on stdout.
 - **An agent that takes over 30 minutes is stopped.**
 
 What the agent is asked to do is in the [`verify-docs` skill](skills/verify-docs/SKILL.md). **Tests:** `npm run check`. With `DOCUMENT_IT_CLAUDE_TESTS=1` it also checks, against your Claude Code, that the agent can't read outside what it's given, in the cases the tests try, and that it ignores the project's own instructions. That spends a few tokens.

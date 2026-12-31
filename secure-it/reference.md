@@ -150,7 +150,7 @@ If verification finds a young version that planning didn't choose, nothing is pu
 
    **If it's refused,** the agent is asked once more, from base, with the reasons. If that fails too, a routine batch may retry once without the packages its problems name, along with their peers. The PR, its plan and the run report say what was left out, and the next run reconsiders it. A problem that can't be tied to a planned move gets no such retry, and malware, majors and fixes taken early are never reduced.
 
-7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run ([what to do](../docs/adopting-tools.md#troubleshooting-real-runs)). In a `review`, so do the adaptations and the PRs whose move to a newer base needs it.
+7. **Publishes draft PRs**, at most one per unit. A failed unit is reported, and the others go on. But once the agent's CLI exits with an error, the ones that need the agent wait for the next run ([what to do](../docs/adopting-tools.md#troubleshooting-real-runs)). After the first CLI failure in a `review`, later adaptations and moves to a newer base that need the agent wait until the next review.
 
    | Branch | For |
    | --- | --- |
@@ -194,7 +194,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 | Something can't be decided, because a check failed | Keeps the PR as it is and reports an `error` |
 | New malware on base | Other PRs can't verify until it's fixed |
 
-**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the next review that sees it closes the pull request. A floor removal has nothing to adapt, so it stays open.
+**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the next review that sees it closes the pull request and deletes its branch. A floor removal has nothing to adapt, so it stays open.
 
 **Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. Review goes by what those checks reported, even if an exception they relied on has expired since: when a PR relies on one, run the whole workflow again before merging it after that date.
 

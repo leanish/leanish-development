@@ -34,7 +34,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### GitHub Actions
 
-- **A local action named with `./` behind a symbolic link isn't read.** GitHub does run it, so a PR can hide a remote `uses:` there, which can go without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links. With `$/`, it fails.
+- **A local action named with `./` behind a symbolic link isn't read** when checking a commit. GitHub does run it, so a PR can hide a remote `uses:` there, which can go without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links. With `$/`, it fails.
 - **Moving an unpinned `uses:`** from another key into a step of the same workflow doesn't change the count, so it's a gap, not a failure.
 - **A new use of an action** that only its repository reports, as malware too, only warns when it's the same version in a file that already had it, or when a workflow starts to call a local action that already used it. It could run with other permissions. In a file that didn't have that version, malware fails.
 - **An action without an immutable release** can't be newly used, unless you [trust its owner](../core/gate/reference.md#configuration-githubsupply-chainjson). This repository trusts `leanish`, `actions` and `aws-actions`.
@@ -42,6 +42,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### Gradle
 
 - **Strict pins that Gradle doesn't interpret aren't checked,** by choice: one in an inactive branch, an unused catalog entry, or a build left out of the inventory. The agent is told not to move them, and the diff shows it.
+- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes say `fixed` for its advisories, and no warning says that the gate checks less. Moved or not, list every lockfile you want checked.
 - **When a PR takes a Gradle build off the gate's list and leaves it in the repository,** the notes can say `fixed` for the advisories in it. The warning that the gate checks less names the build.
 - **A fix behind a `strictly(...)` pin is blocked** until the owner moves the pin, and the default branch's scan fails meanwhile.
 - **The comparison of an edit covers versions,** not `because(...)` reasons, graph edges, local files, artifacts, attributes or capabilities. secure-it checks the reasons of floors apart.
@@ -63,7 +64,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
 - **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
-- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. It also stays open while another fix can't be planned. An issue can close as fixed when the file with the advisory leaves the gate's configuration, though it's still in the repository.
+- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. It also stays open while another fix can't be planned. An issue can close as resolved when the file with the advisory leaves the gate's configuration, though it's still in the repository.
 - **A run with an incomplete inventory changes no issue** and executes nothing, so new findings have none yet. When only some fixes can't be chosen, the rest go on.
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
