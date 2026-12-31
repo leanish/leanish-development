@@ -29,14 +29,14 @@
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
   and those that name each tab's panel with ARIA attributes. If two or more have content and it can't tell the label of one,
   or two tabs side by side have the same label, the page goes to "Not checked".
-- secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
+- When its issues are up to date, secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `CodingAgentExitError.reason` keeps up to its last 500 UTF-16
   code units, where the CLI usually says why, instead of the first.
 - secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
   at that same version and place. If that fix shared its waiting issue with others, theirs can
-  be replaced by a new one, which needs its own `take-early` reason and label. Merge or close the drafts taken early for such a fix before you
-  upgrade: secure-it could open a second PR with the same fix beside one.
+  be replaced by a new one, which needs its own `take-early` reason and label. Before you upgrade, merge or close every open PR taken
+  early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
