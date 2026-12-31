@@ -31,7 +31,9 @@ export function doctorMachine(): DoctorMachine {
         const entry = await stat(path);
         return kind === "file" ? entry.isFile() : entry.isDirectory();
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+        const code = (error as NodeJS.ErrnoException).code;
+        // ENOTDIR: a JAVA_HOME set to the java executable instead of its JDK.
+        if (code === "ENOENT" || code === "ENOTDIR") return false;
         throw error;
       }
     },
@@ -121,9 +123,15 @@ async function checkJava(machine: DoctorMachine, major: number): Promise<SetupRe
   const javaHome = machine.env["JAVA_HOME"];
   let java = "java";
   let javac = "javac";
-  if (javaHome !== undefined && javaHome !== "" && await machine.exists(join(javaHome, "bin", "java"), "file") && await machine.exists(join(javaHome, "bin", "javac"), "file")) {
+  if (javaHome !== undefined && javaHome !== "") {
     java = join(javaHome, "bin", "java");
     javac = join(javaHome, "bin", "javac");
+    const missing: string[] = [];
+    for (const path of [java, javac]) if (!await machine.exists(path, "file")) missing.push(path);
+    if (missing.length > 0) {
+      return result("doctor", "java", "blocked", `JAVA_HOME has no JDK: ${missing.join(" and ")} missing. Gradle would still use it; point it to JDK ${major} or unset it`,
+        { java, javac, missing, source: "JAVA_HOME" });
+    }
   }
   const execution = await machine.commands.probe(java, ["-version"]);
   const version = /version "([0-9][0-9A-Za-z._+-]*)"/.exec(`${execution.stderr}\n${execution.stdout}`)?.[1];
@@ -163,8 +171,9 @@ export async function doctor(options: DoctorOptions, machine: DoctorMachine = do
   }
   check("lockf", await machine.exists("/usr/bin/lockf", "file"), "macOS lockf required for repository locks", { path: "/usr/bin/lockf" });
   check("keychain", await machine.exists("/usr/bin/security", "file"), "macOS security command required; no Keychain items read", { path: "/usr/bin/security" });
-  const github = await machine.commands.probe("gh", ["auth", "status", "--active", "--hostname", "github.com"]);
-  check("github", github.code === 0, "gh must be installed and authenticated to github.com; run gh auth login if blocked", { hostname: "github.com", authenticated: github.code === 0 });
+  const signedIn = await machine.commands.hasStoredGhLogin();
+  check("github", signedIn, "gh must be installed and have a stored login for github.com, which release needs; GH_TOKEN and GITHUB_TOKEN don't count. If blocked, unset them and run gh auth login",
+    { hostname: "github.com", authenticated: signedIn });
 
   const codexVersion = await versionAtLeast(machine.commands, "codex", "0.159.0");
   check("codex-cli", codexVersion.usable, "Codex CLI >=0.159 required even with Claude Code; install or upgrade it if blocked", { version: codexVersion.version });

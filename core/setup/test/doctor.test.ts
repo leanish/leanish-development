@@ -1,10 +1,12 @@
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { RunProcess } from "@leanish/gate/process";
 
 import { Commands } from "../src/commands.ts";
 import { exitCode } from "../src/contracts.ts";
-import { doctor, type DoctorMachine } from "../src/doctor.ts";
+import { doctor, doctorMachine, type DoctorMachine } from "../src/doctor.ts";
 
 function machine() {
   const files = new Set(["/usr/bin/security", "/usr/bin/lockf", "/home/.codex/auth.json"]);
@@ -93,18 +95,45 @@ describe("doctor", () => {
     expect((await doctor({ agent: "codex", java: 25 }, { ...host, env: { JAVA_HOME: "/jdk" } })).find((entry) => entry.step === "java")?.status).toBe("blocked");
   });
 
-  it.each([undefined, "/missing-jdk"])("falls back to PATH when JAVA_HOME has no usable executable pair: %s", async (javaHome) => {
+  it.each([undefined, ""])("uses PATH's JDK when JAVA_HOME is unset or empty: %j", async (javaHome) => {
     const { host } = machine();
     const results = await doctor({ agent: "codex", java: 25 }, { ...host, env: javaHome === undefined ? {} : { JAVA_HOME: javaHome } });
     expect(results.find((entry) => entry.step === "java")).toMatchObject({ status: "already-done", data: { java: "java", javac: "javac", source: "PATH", major: 25 } });
   });
 
-  it("does not return token-based gh authentication diagnostics", async () => {
+  it.each([
+    [[], ["/jdk/bin/java", "/jdk/bin/javac"]],
+    [["/jdk/bin/java"], ["/jdk/bin/javac"]],
+    [["/jdk/bin/javac"], ["/jdk/bin/java"]],
+  ])("blocks when JAVA_HOME only has %j, though PATH has the right JDK", async (present, missing) => {
+    const { host, files, run } = machine();
+    for (const file of present) files.add(file);
+    const java = (await doctor({ agent: "codex", java: 25 }, { ...host, env: { JAVA_HOME: "/jdk" } })).find((entry) => entry.step === "java");
+    expect(java).toMatchObject({ status: "blocked", data: { missing, source: "JAVA_HOME" } });
+    for (const file of missing) expect(java?.message).toContain(file);
+    expect(run.mock.calls.some(([command]) => command === "java" || command === "javac")).toBe(false);
+  });
+
+  it("finds nothing under a path that is a file, such as a JAVA_HOME set to the java executable", async () => {
+    expect(await doctorMachine().exists(join(process.execPath, "bin", "java"), "file")).toBe(false);
+  });
+
+  it("blocks when gh is only signed in through a token variable, which release leaves out", async () => {
+    const { host, run } = machine();
+    const commands = new Commands(async (command, args, options) => command === "gh"
+      ? { code: options?.env?.["GH_TOKEN"] === undefined && options?.env?.["GITHUB_TOKEN"] === undefined ? 1 : 0, stdout: "", stderr: "" }
+      : run(command, args, options), { GH_TOKEN: "secret-sentinel", GITHUB_TOKEN: "secret-sentinel" });
+    const github = (await doctor({ agent: "codex" }, { ...host, commands })).find((entry) => entry.step === "github");
+    expect(github).toMatchObject({ status: "blocked", data: { authenticated: false } });
+    expect(github?.message).toContain("release needs");
+  });
+
+  it("does not return gh authentication diagnostics", async () => {
     const { host, run } = machine();
     const auth = { GH_TOKEN: "secret-sentinel", GITHUB_TOKEN: "github-secret", GH_HOST: "github.com", GH_ENTERPRISE_TOKEN: "enterprise-secret" };
     const commands = new Commands(async (command, args, options) => {
       if (command === "gh") {
-        expect(options?.env).toMatchObject(auth);
+        for (const name of Object.keys(auth)) expect(options?.env?.[name]).toBeUndefined();
         return { code: 0, stdout: "secret-sentinel github-secret enterprise-secret", stderr: "secret-sentinel" };
       }
       expect(options?.env?.["GH_TOKEN"]).toBeUndefined();

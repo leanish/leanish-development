@@ -20,8 +20,17 @@ export class Commands {
 
   /** A failed probe is data, including when a binary is missing. Never expose its diagnostic output. */
   async probe(command: string, args: ReadonlyArray<string>, cwd?: string): Promise<ProcessResult> {
+    return this.#attempt(command, args, command === "gh" ? this.#ghProbeEnv : this.#env, cwd);
+  }
+
+  /** Whether gh has a stored github.com login, ignoring token variables: `checked`, which `release` uses, never passes them. */
+  async hasStoredGhLogin(): Promise<boolean> {
+    return (await this.#attempt("gh", ["auth", "status", "--active", "--hostname", "github.com"], this.#env)).code === 0;
+  }
+
+  async #attempt(command: string, args: ReadonlyArray<string>, env: NodeJS.ProcessEnv, cwd?: string): Promise<ProcessResult> {
     try {
-      return await this.#run(command, args, { cwd, env: command === "gh" ? this.#ghProbeEnv : this.#env, timeoutMs: 30_000 });
+      return await this.#run(command, args, { cwd, env, timeoutMs: 30_000 });
     } catch {
       return { code: 1, stdout: "", stderr: "" };
     }

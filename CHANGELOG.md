@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- `doctor --java` blocks when `JAVA_HOME` isn't empty but lacks `bin/java` or `bin/javac`, and names what's missing. It checked the
+  `PATH`'s JDK instead, though Gradle uses `JAVA_HOME`. Point it to a JDK, or unset it.
+- `doctor` blocks without a stored `gh` login. `GH_TOKEN` or `GITHUB_TOKEN` was enough, but `release`, the next step,
+  ignores them. Unset them and run `gh auth login`.
+
 ## 0.13.1 - 2026-12-31
 
 ### Changed
