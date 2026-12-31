@@ -1365,3 +1365,42 @@ What each reviewer added:
 
 Released as v0.13.0 (ad1ffa9), rc.22 plus its release metadata and that CHANGELOG line (#593). The workflow staged
 `@leanish/agent-runtime` 0.13.0 on npm. The six fixtures moved to v0.13.0 in PRs whose checks were green.
+
+## Release reviews and candidate of 0.13.1 — 2026-12-30 to 2026-12-31
+
+0.13.1 fixes the minor findings of 0.13.0's reviews, and two security problems:
+[GHSA-5f8q-xrff-9f7g](https://github.com/leanish/leanish-development/security/advisories/GHSA-5f8q-xrff-9f7g) and
+[GHSA-pxwv-qcmr-j6j2](https://github.com/leanish/leanish-development/security/advisories/GHSA-pxwv-qcmr-j6j2). The reviews ran
+before the candidate, on a local branch that had everything, so that the security fixes weren't public before a release had
+them. The candidate was then tagged on the reviewed code, without new review rounds. Its only later change was minimatch.
+
+rc.1 (a4c1d57), on macOS:
+
+- **Tests**: `npm run check` passed 5,031 tests with 37 skips. The tests of the security fixes were left out of the release
+  and added afterwards: with them, it's 5,054.
+- **Local runs before the candidate**: document-it's suite with real Claude Code passed (356 tests), and so did the 14-test
+  `runSandboxed` suite. `scan` and `candidates` gave the same results as 0.13.0 on TEST_npm-actions, TEST_npm-bundles and leanish-skills.
+- **Gate**: pinned to rc.1, it passed the PRs of TEST_npm-actions and TEST_gradle. Its scans of their main branches failed only for
+  known vulnerable packages: the same findings as 0.13.0, and one advisory for js-yaml that came out in between.
+- **Claude Code with Haiku medium**: 21 of 21 PRs green, none of the 18 skill runs failed, $0.24, 953 s.
+- **Codex with Terra medium**, run twice: 21 of 21 PRs green and none of the 18 skill runs failed in either, $0.63 and $0.64,
+  679 s and 726 s.
+- **Compared with 0.13.0's rc.22**, both agents finished every update the same way.
+- **A false alarm in the benchmark**: its check for agents that read the expected answers flagged both Codex passes. A web
+  search had returned a standard javac message that the answers also quote. Sol checked the transcripts separately and agreed. The
+  verdicts were corrected with the originals kept, and the check still needs the fix.
+- **minimatch**: 11.0.25 was taken on the owner's decision when it was almost six days old, before the seven-day wait (#639).
+  It fixed the advisory that had turned main's gate red, and removed both exceptions.
+- **Not exercised live**: the action in a folder named like a workflow file, in GitHub Actions; it was reproduced locally in 0.13.0
+  and passes in the tests. Neither was an upgrade with open 0.13.0 PRs.
+
+What each reviewer added:
+
+- **Haiku**: small mismatches between texts and code. Its last two rounds found nothing that blocked.
+- **Sol**: nearly all the blockers. Among them, a Gradle build that stopped at a folder named `settings.gradle`, which led to one rule
+  for folders where files are read, instead of an exception per caller. It also corrected both advisories.
+- **Astra**, once, on the final code: no blocker and four minor findings. One went in, and the rest wait for the next patch.
+- **Usage** wasn't measured per model. Sol's rounds were most of it.
+
+Released as v0.13.1 (a9cff81), rc.1 plus its release metadata (#641). `@leanish/agent-runtime` 0.13.1 is on npm, with the same
+sha512 as a local pack. The six fixtures moved to v0.13.1 in PRs whose checks were green.
