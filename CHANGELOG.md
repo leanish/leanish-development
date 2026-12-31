@@ -25,10 +25,6 @@
 
 ### Fixed
 
-- A website's export quotes the content of each tab under its label, so `npm install` and `yarn add` no longer end up
-  one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
-  and those that name each tab's panel with ARIA attributes. If two or more have content and it can't tell the label of one,
-  or two tabs side by side have the same label, the page goes to "Not checked".
 - When it can sync its issues, secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `CodingAgentExitError.reason` keeps up to its last 500 UTF-16
