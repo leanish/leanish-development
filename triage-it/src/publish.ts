@@ -1,0 +1,29 @@
+import { isSame, type Proposal, type Step } from "./proposal.ts";
+import type { Account, Discussion, Tracker } from "./tracker.ts";
+
+/** Does the steps of a proposal, looking at the ticket again before each one, and resolves to what it did. Throws at the first that it can't do. */
+export async function publish({ steps, comment }: Proposal, before: Discussion, account: Account, tracker: Tracker): Promise<ReadonlyArray<string>> {
+  let expected = before;
+  const done: string[] = [];
+  for (const step of steps) {
+    try {
+      if (!isSame(expected, await tracker.read())) throw new Error("the ticket changed since it was read");
+      if (step === "comment") {
+        const published = await tracker.comment(comment);
+        done.push(`the comment (${published.url})`);
+        if (published.body !== comment || published.authorId !== account.id) throw new Error("the published comment isn't the one that was sent; check it");
+        expected = { ...expected, comments: [...expected.comments, published] };
+      } else {
+        await (step === "pre-accept" ? tracker.preAccept() : tracker.close(step));
+        done.push(describe(step, tracker));
+      }
+    } catch (err) {
+      throw new Error(`stopped at "${describe(step, tracker)}": ${(err as Error).message}. Done before: ${done.length === 0 ? "nothing" : done.join(", ")}. Look at the ticket, and run it again: it tells what it can verify that was already published`, { cause: err });
+    }
+  }
+  return done;
+}
+
+function describe(step: Step, tracker: Tracker): string {
+  return step === "comment" ? "the comment" : tracker.describe(step);
+}

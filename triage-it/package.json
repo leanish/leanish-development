@@ -1,0 +1,29 @@
+{
+  "name": "@leanish/triage-it",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads a ticket against the code and says whether it can be done, what's missing and what to do next. With --publish, it also answers on the issue.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15"
+  },
+  "bin": {
+    "triage-it": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test",
+    "evals": "node evals/run.ts"
+  },
+  "dependencies": {
+    "@leanish/agent-runtime": "^0.12.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "exports": {}
+}
