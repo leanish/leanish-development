@@ -34,7 +34,8 @@
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep at most its last 500 characters,
   where the CLI usually says why, instead of the first.
 - secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
-  at that same version and place.
+  at that same version and place. If that fix shared its waiting issue with others, theirs can
+  be replaced by a new one, which needs its own `take-early` reason and label.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.

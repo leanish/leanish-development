@@ -35,7 +35,7 @@ export function labelTabs(content: Element): boolean {
   for (const { shape, list, tabs } of found) {
     const panels = panelsOfSet(list, shape, content);
     const says = (element: Element) => named.has(element) || element.hasAttribute("aria-controls") || element.hasAttribute("aria-labelledby");
-    if (panels.length === tabs.length && ![...panels, ...tabs].some(says)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
+    if (panels.length === tabs.length && ![...panels, ...tabs].some(says) && radiosAgree(list, shape, tabs, content)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
   }
   const repeated = new Set(found.flatMap(({ tabs }) => tabs.filter((tab) => tabs.some((other) => other !== tab && labelOf(other) === labelOf(tab)))));
   // All of them are paired before any is written: a panel's new text could be read as part of another's label.
@@ -58,10 +58,20 @@ export function labelTabs(content: Element): boolean {
 function panelsOfSet(list: Element, { set, list: lists, panel }: Shape, content: Element): ReadonlyArray<Element> {
   const container = set === undefined ? null : list.closest(set);
   if (container === null) return [];
-  // A set inside another's panel ends there.
+  return ownOf(container, lists, list, panel, content).length === 1 ? ownOf(container, panel, list, panel, content) : [];
+}
+
+/** Whether tabs that are a radio button's label come in the order of those buttons, which is the one their panels follow. */
+function radiosAgree(list: Element, { set, tab, panel }: Shape, tabs: ReadonlyArray<Element>, content: Element): boolean {
+  if (tab !== "label") return true;
+  const radios = ownOf(list.closest(set!)!, "input[type=radio]", list, panel, content);
+  return radios.length === tabs.length && tabs.every((label, i) => radios[i]!.id !== "" && label.getAttribute("for") === radios[i]!.id);
+}
+
+/** What `selector` finds in `container` beside `list`: a set inside another's panel ends there. */
+function ownOf(container: Element, selector: string, list: Element, panel: string, content: Element): ReadonlyArray<Element> {
   const around = (element: Element) => element.parentElement!.closest(panel) ?? content;
-  const own = (selector: string) => all(container, selector).filter((element) => around(element) === around(list));
-  return own(lists).length === 1 ? own(panel) : [];
+  return all(container, selector).filter((element) => around(element) === around(list));
 }
 
 function names(element: Element, attribute: string, other: Element): boolean {
