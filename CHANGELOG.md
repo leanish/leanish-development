@@ -50,10 +50,8 @@
 - document-it shows as codes more invisible characters that a page could use to hide text in the report: some zero-width marks and Unicode tags. The
   zero-width joiner and non-joiner, which some languages and emoji need, stay.
 - document-it lists a wiki's submodules as skipped, skips a page of an export that grows past 1 MiB while it's being
-  copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
+  copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, the deprecated 6to4 relay prefix.
 - document-it says which `covers` path doesn't exist, and on Linux that it needs `/proc/self/fd`, instead of only the system's error.
-- `@leanish/agent-runtime` reports broken YAML in a skill's frontmatter after blank lines when it has an unindented
-  `inputSchema` or `outputSchema`. It took the frontmatter for the skill's text.
 
 ## 0.13.0 - 2026-12-30
 
