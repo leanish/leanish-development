@@ -194,7 +194,7 @@ It follows the shared steps of [`core/tool-runtime`](../core/tool-runtime), with
 | Something can't be decided, because a check failed | Keeps the PR as it is and reports an `error` |
 | New malware on base | Other PRs can't verify until it's fixed |
 
-**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the next review that sees it closes the pull request and deletes its branch. A floor removal has nothing to adapt, so it stays open.
+**When CI failed**, the agent adapts the change, at most twice, and the result is verified before pushing. If CI still fails after the second try, the next review that sees it closes the pull request and tries to delete its branch. A floor removal has nothing to adapt, so it stays open.
 
 **Ordinary PRs** become ready when every check that has reported is green, even if a required one hasn't started, unless the gate's cooldown holds them. Review goes by what those checks reported, even if an exception they relied on has expired since: when a PR relies on one, run the whole workflow again before merging it after that date.
 

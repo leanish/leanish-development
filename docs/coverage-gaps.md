@@ -21,7 +21,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Operating-system packages and container images.** Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 - **Code copied into a package.** JavaScript vendored without its own manifest and shaded Java classes aren't packages anywhere, so their advisories can't match.
 - **What a Gradle build hides or changes** in [the inventory](security-model.md#the-ci-gate), and its local files and JARs.
-- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes say `fixed` for its advisories, and no warning says that the gate checks less. Moved or not, list every lockfile you want checked.
+- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes can say `fixed` for its advisories, and there's no warning about the moved lockfile. Moved or not, list every lockfile you want checked.
 - **Whether the scheduled scan still runs.** GitHub can delay or skip it, and disables it after 60 days without activity in a public repository.
 
 ### Advisories
