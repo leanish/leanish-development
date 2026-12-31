@@ -17,8 +17,8 @@ const SHAPES: ReadonlyArray<Shape> = [
 ];
 
 /**
- * Writes above each panel in `content` its tab's label. False when a page with several panels leaves one without its
- * own, so nobody could tell what it's for.
+ * Writes above each panel in `content` its tab's label. False when a page with several panels leaves one without a
+ * label of its own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
   const found = SHAPES.flatMap((shape) =>
@@ -37,23 +37,21 @@ export function labelTabs(content: Element): boolean {
     const says = (element: Element) => named.has(element) || element.hasAttribute("aria-controls") || element.hasAttribute("aria-labelledby");
     if (panels.length === tabs.length && ![...panels, ...tabs].some(says)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
   }
+  const repeated = new Set(found.flatMap(({ tabs }) => tabs.filter((tab) => tabs.some((other) => other !== tab && labelOf(other) === labelOf(tab)))));
   // All of them are paired before any is written: a panel's new text could be read as part of another's label.
   const labels = new Map<Element, string>();
   const written = new Set<Element>();
   for (const [panel, [tab, ...others]] of claims) {
     const label = labelOf(tab!);
     // Inside a code block, a label would read as part of the code: those are left without one.
-    if (others.length > 0 || label === "" || panel.parentElement!.closest("pre") !== null) continue;
+    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
-  const told = SHAPES.every((shape) => {
-    const filled = all(content, shape.panel).filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
-    return filled.length < 2 || filled.every((panel) => labels.has(panel));
-  });
+  const filled = [...everyPanel].filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
   for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab))) list.remove();
   for (const [panel, label] of labels) panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
-  return told;
+  return filled.length < 2 || filled.every((panel) => labels.has(panel));
 }
 
 /** The panels in the set that `list`'s generator writes, if it's one that does and no other list is in it. */
@@ -70,8 +68,9 @@ function names(element: Element, attribute: string, other: Element): boolean {
   return other.id !== "" && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
 }
 
+/** As a screen reader says it: `aria-label` can tell apart two tabs that look the same. */
 function labelOf(tab: Element): string {
-  return (tab.textContent!.trim() || tab.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+  return (tab.getAttribute("aria-label")?.trim() || tab.textContent!).replace(/\s+/g, " ").trim();
 }
 
 function paragraph(label: string, document: Document): Element {

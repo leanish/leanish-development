@@ -27,7 +27,6 @@ export interface AssessmentInputs {
   readonly sha: string;
   /** No inventory problem and no coverage gap: only then may a finding be concluded gone. */
   readonly complete: boolean;
-  readonly scanComplete: boolean;
   readonly observations: ReadonlyArray<ObservedFinding>;
   readonly units: ReadonlyArray<PlannedUnit>;
   readonly blocked: Selection["blocked"];
@@ -91,7 +90,7 @@ export async function assessmentOf(inputs: AssessmentInputs): Promise<Assessment
             : `no fix was planned for it this run: ${cause}` };
     subjects.push({ subject: { kind: "package", ecosystem, name }, findings, status });
   }
-  return { base: inputs.base, sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, scanComplete: inputs.scanComplete, subjects };
+  return { base: inputs.base, sha: inputs.sha, at: inputs.now.toISOString(), complete: inputs.complete, subjects };
 }
 
 /**

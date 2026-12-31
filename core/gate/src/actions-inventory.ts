@@ -1,11 +1,11 @@
 /**
  * GitHub Actions as an ecosystem: every `uses:` in the repository's workflows
  * (`.github/workflows/*.yml`), its composite actions (`.github/actions/**`
- * and any local `./` action a workflow uses) and a root `action.yml`.
+ * and any local `./` or `$/` action a workflow uses) and a root `action.yml`.
  *
  * Files are parsed as YAML (comments kept, so `uses: owner/repo@<sha> #
  * v7.0.1` gives the version), every `uses:` key in the document counts, and a
- * file that doesn't parse fails the run. Local `./` uses are followed: to the
+ * file that doesn't parse fails the run. Local uses are followed: to the
  * workflow file for a reusable workflow (`./.github/workflows/x.yml`), else to
  * the action's `action.yml`; `docker://` uses are coverage gaps.
  *
@@ -81,8 +81,8 @@ export function parseUses(text: string, file: string): { uses: ActionUse[]; loca
   const resolve = (node: unknown): unknown => (isAlias(node) ? node.resolve(doc) : node);
   // `ancestors` only stops cycles: an alias reached again elsewhere is another occurrence. `place` is where GitHub runs
   // a `uses:`: a job (`jobs.<id>`) or a step (`steps[]`, a composite action's too); its `uses:` must be an action.
-  // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone, like
-  // a `$/` path, which fails when nothing is there.
+  // Elsewhere (`env`, an input) a key named `uses` is counted when it reads as an action, and otherwise left alone. A `$/`
+  // path is left alone there: it would fail the run when it isn't an action.
   // Kept as is on purpose: docs/simplification-candidates.md#reviewed-and-kept-2026-10-16.
   const walk = (start: unknown, ancestors: ReadonlySet<unknown> = new Set(), place: "jobs" | "steps" | "runner" | "other" = "other"): void => {
     const node = resolve(start);

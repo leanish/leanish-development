@@ -11,10 +11,11 @@
   `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
   Scripts that look for the old outcome must look for both.
 - The scheduled task's new prompt asks for a report that starts with how many PRs have a failed CI that needs a person,
-  beside the verdict. A task you already have keeps running the release it names. For each one, run
-  [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`, put the prompt it gives in the task
-  and its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release
-  doesn't let this one run.
+  beside the verdict. A task you already have keeps running the release it names. For each one, install v0.13.1 first and,
+  from that release's folder, run [`schedule`](core/setup/commands.md#local-app-schedules) with `--release v0.13.1`: an
+  earlier release's `schedule` gives the old prompt. Put the prompt it gives in the task and its rule in the file that
+  `commandRule` names, and, with Codex, restart the app. The rule of an earlier release doesn't let this one run. Run
+  `schedule-check` from the same folder.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
@@ -27,14 +28,12 @@
 - A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
   and those that name each tab's panel with ARIA attributes. If a page has several and it can't tell the label of one,
-  the page goes to "Not checked".
+  or two tabs side by side have the same label, the page goes to "Not checked".
 - secure-it's result says in `notes` which open issues are from before 0.13.0 and wait for a person to close them. Only
   the log did.
 - When the coding agent's CLI fails with a long reason, `error` and `CodingAgentExitError` keep its last 500 characters,
   where the CLI usually says why, instead of the first.
-- secure-it closes an issue whose advisories are gone even when another fix couldn't be planned in that run. It waited
-  for a run where every fix could.
-- secure-it no longer holds an npm fix, or lists a young version in its issue, for a companion that the base already has
+- secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
   at that same version and place.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
@@ -47,8 +46,8 @@
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
 - When the base's settings or exceptions can't be read, the gate's warning says that it couldn't tell whether the PR adds
   to `gradle.ignoreConfigurations`. `./buildSrc/` now counts as `buildSrc`.
-- document-it shows as codes the characters that nobody would see, such as zero-width spaces and Unicode tags. A page could
-  use them to hide text in the report. The joiners that some languages and emoji need stay.
+- document-it shows as codes the zero-width marks and Unicode tags that a page could use to hide text in the report. The
+  zero-width joiner and non-joiner, which some languages and emoji need, stay.
 - document-it lists a wiki's submodules as skipped, skips a page of an export that grows past 1 MiB while it's being
   copied without reading the rest, and doesn't fetch from `192.88.99.0/24`, a retired relay range.
 - document-it says which `covers` path doesn't exist, and on Linux that it needs `/proc/self/fd`, instead of only the system's error.

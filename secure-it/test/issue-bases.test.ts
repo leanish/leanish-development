@@ -24,7 +24,7 @@ const FINDING: ObservedFinding = { ecosystem: "npm", name: "lib", ids: ["GHSA-1"
 const MOVES = [{ ecosystem: "npm" as const, name: "lib", from: "1.0.0", to: "1.0.1" }];
 const FIX: SubjectAssessment = { subject: { kind: "decision", moves: MOVES }, findings: [FINDING], status: { kind: "eligible", trusted: [] } };
 
-const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, scanComplete: true, subjects });
+const assessed = (base: string, subjects: SubjectAssessment[], sha = SHA): Assessment => ({ base, sha, at: "2026-11-03T00:00:00.000Z", complete: true, subjects });
 const run = (issues: FakeIssues, assessment: Assessment) => syncIssues({ issues, repo: REPO, base: assessment.base, trust: TEST_TRUST, clean: (body) => body }, assessment);
 const numbersOf = (result: Awaited<ReturnType<typeof run>>) => result.tracked.map((issue) => issue.number);
 
