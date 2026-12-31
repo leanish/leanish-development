@@ -20,7 +20,7 @@ Each comes with evidence, by file, and a draft reply for the author. If somethin
 From this repository, after `npm ci --ignore-scripts`:
 
 ```bash
-node agents/triage-it/src/cli.ts leanish/widget#12
+node triage-it/src/cli.ts leanish/widget#12
 ```
 
 The issue's address works too.
@@ -33,18 +33,19 @@ The issue's address works too.
 | `--json` | Prints JSON instead of Markdown. Not with `--publish` |
 | `--model` | Which Claude model to use. By default, `sonnet` |
 
-**You need** Node 24.15 or newer, Git, [`gh`](https://cli.github.com) signed in, and Claude Code signed in. For a private repository, Git needs access to it too: `gh auth setup-git` gives it yours.
+**You need** macOS or Linux, Node 24 or newer, Git, [`gh`](https://cli.github.com) signed in, and Claude Code 2.1.312 or newer, signed in, with `CLAUDE_CONFIG_DIR` unset. It doesn't check Claude Code's version. For a private repository, Git needs access to it too: `gh auth setup-git` gives it yours.
 
 ## Let it publish
 
-List the repositories where it may write, in `~/.config/leanish/triage-it/config.json`:
+List the repositories where it may write, in `~/.config/leanish/triage-it/agent.yaml`:
 
-```json
-{ "publishIn": ["leanish/widget"] }
+```yaml
+publishIn:
+  - leanish/widget
 ```
 
 ```bash
-node agents/triage-it/src/cli.ts leanish/widget#12 --publish
+node triage-it/src/cli.ts leanish/widget#12 --publish
 ```
 
 After the report, it publishes without asking, and says what it did, with a link to the comment. **Nobody reads the comment first:** it may quote private code or miss a vulnerability, and GitHub emails it at once. To read a draft before anyone else, run it without `--publish`.
@@ -76,7 +77,7 @@ Anyone can write an issue, and try to use it to direct the agent. So its limits 
 - **It sees two things:** the ticket, and a new clone of the default branch, deleted at the end unless the process is killed outright. Your own checkouts stay out, with whatever you haven't committed. Claude Code enforces both limits, and [an opt-in test](test/confinement.test.ts) probes them in the real one.
 - **It never gets your GitHub login.** The command reads the issue and clones the code before the agent starts.
 - **The ticket chooses nothing:** the repository, the model and the options come only from you.
-- **What's hidden shows.** HTML comments and invisible characters are marked, for the agent and in the Markdown report. `--json` has the agent's words as they are.
+- **What's hidden shows.** HTML comments and invisible characters are marked, for the agent and in the Markdown report. `--json` has the agent's words with the same value, and shows control characters as escapes.
 - **Evidence is checked.** If the agent names a file that the repository doesn't have, the report says so.
 
 A ticket can still try to skew the verdict, or get text from the repository quoted in the reply. The agent can also miss a vulnerability. **With `--publish`, that reaches the issue before you see it,** so leave it off where that would matter, above all for a private repository whose issues others can read.
@@ -88,7 +89,7 @@ A ticket can still try to skew the verdict, or get text from the repository quot
 - **It doesn't open images or links.** If what matters is in a screenshot, it can't tell.
 - **Of a long discussion it reads the newest comments,** up to 200 and about 200,000 characters in all, and says how many it left out. A description that doesn't fit is an error.
 - **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but each Git command has ten minutes to finish.
-- **It skips the issues that [secure-it](https://github.com/leanish/leanish-development) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
+- **It skips the issues that [secure-it](../secure-it/README.md) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
 - **The issue and the code it reads go to the model's provider.** The last line on stderr is a JSON summary, with the tokens used.
 
 ## Tickets from elsewhere
@@ -112,7 +113,7 @@ Only GitHub Issues is built in. A ticket from any other tracker works too, once 
 ```
 
 ```bash
-node agents/triage-it/src/cli.ts --ticket ABC-123.json --repo acme/widget
+node triage-it/src/cli.ts --ticket ABC-123.json --repo acme/widget
 ```
 
 `url`, `author`, `relation` and `createdAt` of the ticket are optional. Comments go oldest first. `omittedComments` says how many older comments you left out. `state` and `relation` are in the tracker's own words. An unknown field is an error.

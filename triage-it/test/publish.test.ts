@@ -12,7 +12,7 @@ import { configurationFile } from "../src/configuration.ts";
 import { ghSend, type GitHubSend } from "../src/github-tracker.ts";
 import type { Answer } from "../src/report.ts";
 import { type Machine, triageIt } from "../src/triage-it.ts";
-import { ownVersion } from "../src/version.ts";
+import { ownVersion, PACKAGE } from "../src/version.ts";
 import { ANSWER, git, put, repositoryWith, tempDir } from "./fixtures.ts";
 
 const REPOSITORY = "leanish/widget";
@@ -448,7 +448,7 @@ _Written with AI and published by triage-it._`);
     ["the repository isn't in the configuration", () => ({ home: homeWith({ publishIn: ["leanish/other"] }) }), 'to publish in leanish/widget, add it to "publishIn"'],
     ["there's no configuration", () => ({ home: tempDir() }), 'add it to "publishIn"'],
     ["the configuration is wrong", () => ({ home: homeWith({ publishIn: "leanish/widget" }) }), "isn't valid"],
-    ["the configuration isn't JSON", () => ({ home: homeWith(undefined) }), "config.json isn't valid JSON"],
+    ["the configuration isn't YAML", () => ({ home: homeWith(undefined) }), "agent.yaml isn't YAML"],
     ["it can't tell which triage-it runs", () => ({ version: () => Promise.reject(new Error("uncommitted changes")) }), "uncommitted changes"],
   ])("fails before the agent starts when %s", async (_, machine, error) => {
     const github = new FakeGitHub();
@@ -472,9 +472,13 @@ it("sends what it publishes to gh as data, never as arguments", async () => {
 });
 
 describe("ownVersion", () => {
+  it("reads the package that has the release's version, not this tool's 0.0.0", () => {
+    expect(JSON.parse(readFileSync(PACKAGE, "utf8"))).toMatchObject({ name: "leanish-supply-chain", version: expect.stringMatching(/^(?!0\.0\.0$)\d+\.\d+\.\d+/) });
+  });
+
   const copy = (files: Readonly<Record<string, string>> = {}) => {
-    const repository = repositoryWith({ "agents/triage-it/package.json": '{ "version": "1.2.3" }', "other.txt": "a", ...files });
-    return { repository, file: join(repository, "agents/triage-it/package.json") };
+    const repository = repositoryWith({ "package.json": '{ "version": "1.2.3" }', "other.txt": "a", ...files });
+    return { repository, file: join(repository, "package.json") };
   };
 
   it("is the version and the commit of its checkout", async () => {

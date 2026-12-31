@@ -1,5 +1,5 @@
 import type { Origin } from "./export-record.ts";
-import { HIDDEN } from "./terminal.ts";
+import { HIDDEN } from "@leanish/tool-runtime/terminal";
 
 /** What a finding can do to a reader, worst first; the skill's SKILL.md defines each. */
 const IMPACTS = ["unsafe", "breaks", "misleads", "detail"] as const;

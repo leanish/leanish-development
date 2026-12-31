@@ -1,4 +1,4 @@
-/** What document-it prints can carry text from a wiki, a website or a file, and none of it may act on the terminal, or on GitHub Actions. */
+/** What a tool prints can carry text from strangers, such as a wiki, a website or an issue, and none of it may act on the terminal, or on GitHub Actions. */
 
 /**
  * Characters that nobody sees, and that could hide text from a person and not from an agent: zero-width marks and

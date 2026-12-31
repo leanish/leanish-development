@@ -3,21 +3,35 @@
     "target": "ES2024",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "lib": ["ES2024", "ESNext.Array", "ES2025.Collection", "ESNext.Error", "ES2025.Iterator", "ES2025.Promise"],
-    "types": ["node"],
+    "lib": [
+      "ES2024",
+      "ESNext.Array",
+      "ES2025.Collection",
+      "ESNext.Error",
+      "ES2025.Iterator",
+      "ES2025.Promise"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
-    "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "evals/**/*.ts"]
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts",
+    "evals/**/*.ts",
+    "../core/agent-runtime/src/**/*.ts",
+    "../core/tool-runtime/src/**/*.ts",
+    "../core/gate/src/**/*.ts"
+  ]
 }

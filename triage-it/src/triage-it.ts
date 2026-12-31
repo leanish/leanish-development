@@ -19,6 +19,8 @@ import { runSkill } from "@leanish/agent-runtime/skill/run-skill";
 import type { CodingAgentRunner } from "@leanish/agent-runtime/skill/runner";
 import { SkillLoader } from "@leanish/agent-runtime/skill/skill-loader";
 import { SchemaValidator } from "@leanish/agent-runtime/skill/validator";
+import { withTempDir } from "@leanish/tool-runtime/temp-dir";
+import { terminal } from "@leanish/tool-runtime/terminal";
 
 import { type Clone, cloneOf } from "./clone.ts";
 import { assertPublishable } from "./configuration.ts";
@@ -27,7 +29,6 @@ import { ghSend, type GitHubSend, gitHubTracker } from "./github-tracker.ts";
 import { decide, isSame } from "./proposal.ts";
 import { publish } from "./publish.ts";
 import { type Answer, assertActionable, markdownReport, type Triage, triageOf } from "./report.ts";
-import { withTempDir } from "./temp-dir.ts";
 import { type Ticket, ticketFrom, ticketText } from "./ticket.ts";
 import { ownVersion, type Version } from "./version.ts";
 
@@ -63,7 +64,9 @@ interface Options {
 
 /** Triages the ticket that `argv` names; resolves to the exit code, which is 0 whatever the verdict. */
 export async function triageIt(argv: ReadonlyArray<string>, machine: Partial<Machine> = {}): Promise<number> {
-  const { stdout = process.stdout, stderr = process.stderr, api = ghApi, clone = cloneOf, runner = claudeRunner } = machine;
+  const stdout = terminal(machine.stdout ?? process.stdout);
+  const stderr = terminal(machine.stderr ?? process.stderr);
+  const { api = ghApi, clone = cloneOf, runner = claudeRunner } = machine;
   const report = startRunReport({ stream: stderr });
   const fail = async (exitCode: number, err: unknown): Promise<number> => {
     await report.end({ status: "error", exitCode, error: (err as Error).message });
@@ -80,7 +83,7 @@ export async function triageIt(argv: ReadonlyArray<string>, machine: Partial<Mac
   const { source } = options;
   report.identified({ tool: "triage-it", repo: source.repository, ticket: "file" in source ? source.file : `#${source.number}` });
   try {
-    const publication = options.publish && !("file" in source) ? await preparePublication(source, machine) : undefined;
+    const publication = options.publish && !("file" in source) ? await preparePublication(source, { ...machine, stdout, stderr }) : undefined;
     const ticket = publication !== undefined ? publication.ticket : "file" in source ? await readTicket(source.file) : await readIssue(source, api);
     if (ticket === "secure-it") {
       await write(stderr, "Nothing to triage: secure-it opened this issue and keeps it up to date by itself.\n");
@@ -108,8 +111,8 @@ interface Publication {
 }
 
 /** Checks all that publishing needs before the agent spends anything, and keeps the issue as it is before the agent reads it. */
-async function preparePublication(address: IssueAddress, machine: Partial<Machine>): Promise<Publication> {
-  const { stdout = process.stdout, stderr = process.stderr, api = ghApi, send = ghSend, version: versionOf = ownVersion, home = homedir() } = machine;
+async function preparePublication(address: IssueAddress, machine: Partial<Machine> & Pick<Machine, "stdout" | "stderr">): Promise<Publication> {
+  const { stdout, stderr, api = ghApi, send = ghSend, version: versionOf = ownVersion, home = homedir() } = machine;
   await assertPublishable(address.repository, home);
   const version = await versionOf();
   const tracker = gitHubTracker(address, api, send);
@@ -162,7 +165,7 @@ interface TriageRun extends Pick<Options, "model">, Pick<Machine, "clone" | "std
 
 /** Everything the agent can read is in a directory made for this run: a new clone, never a checkout with someone's work in it. */
 async function triageTicket(ticket: Ticket, repository: string, run: TriageRun): Promise<Triage> {
-  return withTempDir(tmpdir(), "triage-it-", async (directory) => {
+  return withTempDir("triage-it", tmpdir(), "triage-it-", async (directory) => {
     const code = await run.clone(repository, join(directory, "repository"));
     const ticketDirectory = join(directory, "ticket");
     const ticketFile = join(ticketDirectory, "ticket.md");

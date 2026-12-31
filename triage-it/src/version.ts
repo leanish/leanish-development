@@ -11,7 +11,8 @@ export interface Version {
   readonly commit: string;
 }
 
-const PACKAGE = fileURLToPath(new URL("../package.json", import.meta.url));
+// Every tool of this repository has the version of its root.
+export const PACKAGE = fileURLToPath(new URL("../../package.json", import.meta.url));
 
 /** Throws when no commit has exactly this copy, because what it publishes says which one ran. */
 export async function ownVersion(packageFile = PACKAGE): Promise<Version> {

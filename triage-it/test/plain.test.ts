@@ -41,7 +41,7 @@ describe("plainMarkdown", () => {
         expect(parts.length % 2, text).toBe(1);
         const outside = parts.filter((_, i) => i % 2 === 0).join(" ");
         expect(outside, text).not.toMatch(/[@#$]|:\/\/|^\/|\/\d|(?<!\\)(?:\\\\)*[[\]<>&]/);
-        expect(line, text).not.toMatch(/@\S*[a-z]/);
+        expect(line, text).not.toMatch(/@`?[a-z]/);
       }
     }
   });

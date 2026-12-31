@@ -6,8 +6,8 @@ import { parseArgs } from "node:util";
 import { type ExportRecord, type Origin, parseRecord, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
 import { realPath } from "./own-file.ts";
 import { PageWriter } from "./pages.ts";
-import { withTempDir } from "./temp-dir.ts";
-import { oneLine, terminal } from "./terminal.ts";
+import { withTempDir } from "@leanish/tool-runtime/temp-dir";
+import { oneLine, terminal } from "@leanish/tool-runtime/terminal";
 
 /** Brings the pages published at `source`. `scratch` is an empty directory for its own files. */
 export type Gather = (source: string, pages: PageWriter, scratch: string) => Promise<Pick<Origin, "commit">>;
@@ -40,7 +40,7 @@ export async function writeExport(source: string, directory: string, gather: Gat
   checkReplaceable(target, target);
   mkdirSync(dirname(target), { recursive: true });
   // Next to the target, so that moving it there is a rename.
-  return withTempDir(dirname(target), `.${basename(target)}-`, async (temp) => {
+  return withTempDir("document-it", dirname(target), `.${basename(target)}-`, async (temp) => {
     const fresh = join(temp, "export");
     const scratch = join(temp, "scratch");
     for (const path of [fresh, scratch]) mkdirSync(path);

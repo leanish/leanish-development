@@ -137,6 +137,13 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Website export doesn't keep which tab a text is from.** The labels of a page's tabs end up together above all their contents, or are lost, so `npm install` and `yarn add` can come one after the other with nothing to tell them apart. Check that commands have the right platform, version or package manager before relying on the audit.
 - **Auditing an external export on Linux requires `/proc/self/fd`.**
 
+### triage-it
+
+- **With `--publish`, nobody reads the comment first.** It can quote private code, or miss a vulnerability and discuss it in public.
+- **Its comments aren't signed.** A pre-acceptance is recognized by the account that wrote it and a mark in the comment, so any program that uses your login can write one.
+- **An issue can change between the last check and the write,** because GitHub can't do both at once. The gap is small.
+- **It doesn't see your other issues, the Git history, images or links.** [The rest of its limits](../triage-it/README.md#good-to-know).
+
 ### Publishing @leanish/agent-runtime
 
 The workflow waits up to 20 minutes for the release commit's CI. If CI takes longer or hasn't started, nothing is published: rerun the failed jobs when it's green.

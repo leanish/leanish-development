@@ -55,6 +55,14 @@ const ticketFile = (ticket: object = TICKET) => put(join(tempDir(), "ticket.json
 describe("triageIt", () => {
   afterEach(() => vi.unstubAllEnvs());
 
+  it("prints nothing from a stranger's text that acts on the terminal, and JSON with the same value", async () => {
+    publish(repositoryWith({ "src/client.ts": "" }));
+    const summary = "a\u001b[2J\u202Eb\u200Bc";
+    const { stdout } = await run([`${REPOSITORY}#7`, "--json"], { answer: { ...ANSWER, summary } });
+    expect(stdout).toContain("a\\u001b[2J\\u202eb\\u200bc");
+    expect(JSON.parse(stdout)).toMatchObject({ summary });
+  });
+
   it("triages an issue against a new clone of its repository, and removes it", async () => {
     const origin = repositoryWith({ "src/client.ts": "const RETRIES = 3;\n" });
     put(join(origin, ".env"), "uncommitted");

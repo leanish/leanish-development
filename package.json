@@ -12,7 +12,8 @@
     "core/*",
     "bump-it",
     "document-it",
-    "secure-it"
+    "secure-it",
+    "triage-it"
   ],
   "scripts": {
     "check": "node --test test/workspace-layout.test.mjs test/eslint-typescript-parser.test.mjs test/documented-version.test.mjs && npm run lint && npm run check --workspaces",

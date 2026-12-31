@@ -2,7 +2,7 @@
 
 **Tools that take the upkeep out of your repositories. You decide every merge.**
 
-The first job is your supply chain. The second is your users' documentation: [document-it](document-it/README.md) flags where it may no longer match the code.
+The first job is your supply chain. The second is your users' documentation: [document-it](document-it/README.md) flags where it may no longer match the code. The third is your issues: [triage-it](triage-it/README.md) reads one against the code and says whether it can be done, and what it would take.
 
 ## Dependency security that blames the right pull request
 
@@ -49,7 +49,8 @@ the Codex CLI for its sandbox, even if Claude Code is your agent. Start with npm
 - It finds *known* vulnerabilities and malware. It doesn't analyze what's inside a package.
 - A passing PR can still have [coverage gaps](docs/coverage-gaps.md). The report names those it detects, and the list has the
   rest.
-- The tools open PRs, and can mark their own ready or close them. They never merge.
+- secure-it and bump-it open PRs, and can mark their own ready or close them. They never merge.
+- triage-it answers and closes issues only with `--publish`, in the repositories you list, and nobody reads the comment first.
 
 ## Go deeper
 

@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
-    "node": ">=24.15"
+    "node": ">=24"
   },
   "bin": {
     "triage-it": "./src/cli.ts"
@@ -18,7 +18,9 @@
     "evals": "node evals/run.ts"
   },
   "dependencies": {
-    "@leanish/agent-runtime": "^0.12.3"
+    "@leanish/agent-runtime": "0.0.0",
+    "@leanish/tool-runtime": "0.0.0",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",

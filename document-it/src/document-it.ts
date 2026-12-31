@@ -25,7 +25,7 @@ import { noOtherRepository } from "./git-environment.ts";
 import { realPath } from "./own-file.ts";
 import { projectNames } from "./projects.ts";
 import { type Audit, type ExternalAudit, markdownReport } from "./report.ts";
-import { terminal } from "./terminal.ts";
+import { terminal } from "@leanish/tool-runtime/terminal";
 
 export const USAGE = "usage: document-it [directory | --external <name> [--config <agent.yaml>]] [--json] [--model <model>] [--effort <effort>] [--read-deny <path>]...";
 

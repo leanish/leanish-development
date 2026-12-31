@@ -106,6 +106,6 @@ Thanks, we'll do it.
     const report = reportOf({ summary: hostile, reply: `\`\`\`\n${hostile}` });
     expect(report).toContain("a \\<img src=x> \\![b](https://x.example) [hidden HTML comment starts] c [hidden HTML comment ends] [U+001B][31m[U+200B] # d");
     expect(report).toContain("````markdown\n```\na <img src=x>");
-    expect(report).not.toMatch(/<!--|\u001B|\u200B/);
+    for (const hidden of ["<!--", "\u001B", "\u200B"]) expect(report).not.toContain(hidden);
   });
 });

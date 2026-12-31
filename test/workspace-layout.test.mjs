@@ -75,7 +75,8 @@ const ALLOWED = {
   "@leanish/setup": ["@leanish/tool-runtime", "@leanish/gate"],
   "@leanish/bump-it": ["@leanish/agent-runtime", "@leanish/gate", "@leanish/tool-runtime"],
   "@leanish/secure-it": ["@leanish/agent-runtime", "@leanish/gate", "@leanish/tool-runtime"],
-  "@leanish/document-it": ["@leanish/agent-runtime"],
+  "@leanish/document-it": ["@leanish/agent-runtime", "@leanish/tool-runtime"],
+  "@leanish/triage-it": ["@leanish/agent-runtime", "@leanish/tool-runtime"],
 };
 
 // Published packages' public API that may have no consumer in this repository; every other export needs one.

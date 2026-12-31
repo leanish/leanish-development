@@ -1,3 +1,5 @@
+import { SECURE_IT_ISSUE_LABEL } from "@leanish/tool-runtime/github-issues";
+
 import { run } from "./run.ts";
 import { type Ticket, ticketFrom } from "./ticket.ts";
 
@@ -11,8 +13,6 @@ export interface IssueAddress {
 
 /** GitHub's largest page. */
 export const PAGE = 100;
-/** What secure-it puts on the issues it opens and keeps up to date by itself. */
-const SECURE_IT_LABEL = "leanish:secure-it-issue";
 
 /** The issue that `owner/repo#number` or its address names, or nothing. */
 export function issueAddress(text: string): IssueAddress | undefined {
@@ -59,7 +59,7 @@ export async function readIssue({ repository, number }: IssueAddress, api: GitHu
   // GitHub answers for a transferred issue or a renamed repository with where it is now.
   if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${id} is now ${issue.html_url}; use that address`);
   if (issue.pull_request !== undefined) throw new Error(`${id} is a pull request, not an issue`);
-  if (issue.labels.some(({ name }) => name.toLowerCase() === SECURE_IT_LABEL)) return "secure-it";
+  if (issue.labels.some(({ name }) => name.toLowerCase() === SECURE_IT_ISSUE_LABEL)) return "secure-it";
 
   // GitHub gives the oldest first, so the newest are on the last page, which can have only a few.
   const lastPage = Math.ceil(issue.comments / PAGE);
