@@ -57,7 +57,7 @@ Check both the exit code and the rows; a blocked row wins over a pending choice.
 | Codex as the agent | A login stored in a file under `CODEX_HOME` or `~/.codex` |
 | Claude Code as the agent | CLI 2.1.312 or later, signed in, and `CLAUDE_CONFIG_DIR` unset |
 | The agent's desktop app | Directly under `/Applications` or `~/Applications`, recognized by its bundle id, not its name |
-| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it's set, else the `PATH`'s. A `JAVA_HOME` with another version, or without both files, blocks, as Gradle would use it |
+| `--java <major>` | `java` and `javac` of exactly that version: those of `JAVA_HOME` if it isn't empty, else the `PATH`'s. A `JAVA_HOME` with another version, or without both files, blocks, as Gradle would use it |
 
 With one usable agent, it picks it; with two, pass `--agent`. A blocked check says what to install or repair, and `doctor` never does it for you. It reads only whether a login exists, never its contents. It doesn't check that the app can run scheduled tasks.
 
