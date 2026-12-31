@@ -122,7 +122,7 @@ describe("temporary exact npm declarations", () => {
     expect(restored).toBe(outcome === "success");
     expect(await readFile(join(dir, "package.json"), "utf8")).toBe(original);
   });
-  it("installs an alias's package under the alias's name, and leaves its declaration as it was", async () => {
+  it("pins an alias's package under the alias's name for the install, and puts its declaration back", async () => {
     const dir = await mkdtemp(join(process.cwd(), ".exact-test-"));
     dirs.push(dir);
     const manifest = { dependencies: { lib: "npm:real-lib@^1.0.0" } };

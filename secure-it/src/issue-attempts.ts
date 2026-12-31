@@ -15,6 +15,7 @@ import { issueWrite } from "./issue-access.ts";
 import { withoutPr } from "./issue-assessment.ts";
 import { type Assessment, type Attempt, type IssueRecord, subjectId } from "./issue-model.ts";
 import { recordShows, type TrackedIssue } from "./issue-reconcile.ts";
+import { isReservedBranch } from "./issue-tracking.ts";
 import { hasLabel, isLabel, type IssueSeal, issueWriter, recordOf, TAKE_EARLY_LABEL } from "./issue-text.ts";
 
 export interface AttemptClient extends IssueSeal {
@@ -65,17 +66,18 @@ export async function endAttempt(client: AttemptClient, number: number, id: stri
   const record = recordOf((await client.issues.getIssue({ repo: client.repo, number })).body, client);
   const attempt = record?.attempts.find((entry) => entry.id === id);
   if (attempt === undefined || attempt.outcome !== undefined || attempt.pr !== undefined) return;
-  const pr = await publishedFrom(client, attempt.branch);
+  const pr = await publishedFrom(client, attempt);
   await settleAttempt(client, number, id, pr === undefined ? { outcome: "failed" } : endWith(client, pr), assessment);
 }
 
 /**
- * The tool's PR from `branch`, open or not: the one into the client's base branch or, with none, the only one moved to
- * another. With several of those, which one was the attempt's is unknown.
+ * The tool's PR from the attempt's branch, open or not: the one into the client's base branch or, with none, the only
+ * one moved to another. With several of those, or on the branch of a PR it was going to reuse, which was there before
+ * the attempt, nothing says that it's the attempt's.
  */
-async function publishedFrom(client: AttemptClient, branch: string): Promise<GitHubPullRequest | undefined> {
-  const own = (await client.github.findPullRequests({ repo: client.repo, branch })).filter(client.ours);
-  return own.find((pr) => pr.baseRef === client.base) ?? (own.length === 1 ? own[0] : undefined);
+async function publishedFrom(client: AttemptClient, attempt: Pick<Attempt, "branch" | "grantEventId">): Promise<GitHubPullRequest | undefined> {
+  const own = (await client.github.findPullRequests({ repo: client.repo, branch: attempt.branch })).filter(client.ours);
+  return own.find((pr) => pr.baseRef === client.base) ?? (own.length === 1 && isReservedBranch(attempt) ? own[0] : undefined);
 }
 
 /** How the attempt goes on with `pr`. One moved to another base branch ends it, merged or not: it fixes nothing here. */
@@ -106,7 +108,7 @@ export async function recoverAttempts(client: AttemptClient, tracked: ReadonlyAr
       }
       if (attempt.outcome !== undefined) continue;
       const pr = attempt.pr === undefined
-        ? await publishedFrom(client, attempt.branch)
+        ? await publishedFrom(client, attempt)
         : await client.github.getPullRequest({ repo: client.repo, number: attempt.pr });
       const patch: AttemptPatch = pr === undefined ? { outcome: "interrupted" } : endWith(client, pr);
       if (attempt.pr === pr?.number && patch.outcome === undefined) continue;

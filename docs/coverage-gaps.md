@@ -21,6 +21,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Operating-system packages and container images.** Dockerfile CLIs are covered only through configured npm manifests and lockfiles.
 - **Code copied into a package.** JavaScript vendored without its own manifest and shaded Java classes aren't packages anywhere, so their advisories can't match.
 - **What a Gradle build hides or changes** in [the inventory](security-model.md#the-ci-gate), and its local files and JARs.
+- **When a PR moves an npm lockfile and takes it off the gate's list,** the notes can say `fixed` for its advisories, and there's no warning about the moved lockfile. Moved or not, list every lockfile you want checked.
 - **Whether the scheduled scan still runs.** GitHub can delay or skip it, and disables it after 60 days without activity in a public repository.
 
 ### Advisories
@@ -34,7 +35,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### GitHub Actions
 
-- **An action behind a symbolic link isn't read.** GitHub does run it, so a PR can hide a remote `uses:` there, without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links.
+- **A local action named with `./` behind a symbolic link isn't read** when checking a commit. GitHub does run it, so a PR can hide a remote `uses:` there, which can go without a reported gap. GitHub refuses workflows behind a link, and the tools refuse edits that add links. With `$/`, it fails.
 - **Moving an unpinned `uses:`** from another key into a step of the same workflow doesn't change the count, so it's a gap, not a failure.
 - **A new use of an action** that only its repository reports, as malware too, only warns when it's the same version in a file that already had it, or when a workflow starts to call a local action that already used it. It could run with other permissions. In a file that didn't have that version, malware fails.
 - **An action without an immutable release** can't be newly used, unless you [trust its owner](../core/gate/reference.md#configuration-githubsupply-chainjson). This repository trusts `leanish`, `actions` and `aws-actions`.
@@ -53,7 +54,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **secure-it doesn't guarantee that no young version runs before it's held.** Planning resolves Gradle candidates, and floor removals and dynamic versions can bring a young transitive. If only verification finds it, the fix stops, its issue names it, and the agent runs again on each run until it ages.
 - **A Maven version that the base already had in any configuration isn't new,** so an update that takes it to another one isn't held.
 - **One young version can hold a whole batch.** If a Gradle candidate brings one, the routine decision waits, unrelated fixes included. An unreadable date also waits.
-- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too, until they age ([rules](../secure-it/reference.md#what-a-run-does), step 2).
+- **Fixes that can only be planned together wait together,** and a failed plan can block young npm fixes too, for as long as it fails ([rules](../secure-it/reference.md#what-a-run-does), step 2).
 - **A fix that waited can fail when its PR finally opens,** and need adapting then.
 - **A young npm package that fixes only its own advisories can be refused late,** after the agent worked on it. Nothing is published.
 - **`take-early` ends on any failure,** even a passing one. Another attempt needs a new reason and label. Planning refuses beforehand what it can tell that the gate will, but not all of it. It also doesn't reach an ordinary PR that was already open for the same plan, which review can mark ready once CI passes.
@@ -63,16 +64,16 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **They're as public as the repository.** On a public one they show what is still vulnerable and until when. Nothing in them shows that the code is reachable, and an advisory only the package's repository reports may be wrong.
 - **A base branch that no run covers any more keeps its issues.** Only runs on a branch of that exact name update or close them. If it's renamed or deleted, or the configured or default branch changes, its open issues stay until a person closes them, and the new name starts without their dismissals and `take-early` labels. A branch created again with the old name goes on with them. Issues from before they named their branch belong to none: a run notes the numbers of the open ones it can read.
 - **They belong to one login.** With a write PAT from another account, secure-it starts over: old dismissals and attempts don't count. Both tools also leave the other account's PRs alone.
-- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. A fix that couldn't be planned isn't a gap: it doesn't keep open an issue whose advisories are gone.
+- **Only a complete scan closes one as fixed.** If the repository always has a gap, the issue stays open until the gap goes or a person closes it. It also stays open while another fix can't be planned. An issue can close as resolved when the file with the advisory leaves the gate's configuration, though it's still in the repository.
 - **A run with an incomplete inventory changes no issue** and executes nothing, so new findings have none yet. When only some fixes can't be chosen, the rest go on.
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
-- **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The text always names it.
+- **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The title may abbreviate a long name; the text always has it whole.
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
 - **A failed lookup can cost you a `take-early` authorization.** When secure-it can't tell who published a version, or its Maven POM is missing, that run can replace the fix's issue with another that has no authorization. The findings stay tracked: when the fix appears again, give it its own reason and label.
-- **An early PR that was moved to another base branch is missing from the issue's attempts** if several PRs came from its branch and none targets the base any more, because nothing says which one it was.
-- **The upgrade reminder for open issues from before 0.13.0 appears in the run's log and in the `notes` of its result.** The scheduled summary only counts it. If you use that one, follow the changelog's upgrade steps to identify which issues to close.
+- **An early PR that was moved to another base branch is missing from the issue's attempts** if secure-it hadn't recorded the PR's number yet, several PRs came from its branch and none targets the base any more, because nothing says which one it was. Without that number, it's also missing if the attempt was to update a PR that was already open, even when it's the only one from its branch.
+- **The upgrade reminder for open issues from before 0.13.0 appears in the run's log and in the `notes` of its result.** The scheduled summary only counts it. If you use that one, follow [0.13.0's upgrade steps](../CHANGELOG.md#0130---2026-12-30) to identify which issues to close.
 
 **Closing an issue:**
 
@@ -86,7 +87,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 **PRs that need you to choose:**
 
 - After a reference closes an issue, a later fix can open beside a PR that a person pushed to.
-- After an interruption, one run can open a PR that overlaps with an earlier one taken early.
+- After an interruption, or when a fix taken early can now go with others, one run can open a PR that overlaps with an earlier one taken early. Merge one and close the other.
 - If publishing fails and GitHub's list doesn't show the PR yet, the early attempt ends and the PR is left alone.
 - PRs from before issues existed, without a `Tracks` line, are left to their owner. Close them before upgrading.
 
@@ -131,7 +132,8 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### document-it
 
-- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. With roles that name none, the page goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
+- **An export's own list, `document-it.json`, has no size limit:** it's read whole before any page. The export commands write a small one; check it if you write your own.
+- **Website export doesn't keep which tab a text is from.** The labels of a page's tabs end up together above all their contents, or are lost, so `npm install` and `yarn add` can come one after the other with nothing to tell them apart. Check that commands have the right platform, version or package manager before relying on the audit.
 - **Auditing an external export on Linux requires `/proc/self/fd`.**
 
 ### Publishing @leanish/agent-runtime

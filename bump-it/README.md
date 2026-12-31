@@ -22,7 +22,7 @@ It covers npm, Gradle and GitHub Actions.
 - **Node's types** beyond the oldest Node major your repository says it supports.
 - **Your commits.** If you push to one of its pull requests, that one is yours.
 
-The npm scopes, Maven groups, Gradle plugin ids and action owners [you list as trusted](../core/gate/reference.md#configuration-githubsupply-chainjson) don't wait the seven days. That trust doesn't pass to their dependencies, unless they're on your list too.
+The npm scopes, Maven groups, Gradle plugin ID prefixes and action owners [you list as trusted](../core/gate/reference.md#configuration-githubsupply-chainjson) don't wait the seven days. That trust doesn't pass to their dependencies, unless they're on your list too.
 
 ## After it opens a pull request
 
