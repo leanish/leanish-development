@@ -10,6 +10,7 @@ import { deliverSkillUsage } from "../usage/skill-usage.ts";
 import {
   assertCodexLoginAvailable,
   CodexLoginKeptError,
+  loginDenials,
   linkCodexLogin,
   reconcileCodexLogin,
 } from "./codex-login.ts";
@@ -282,7 +283,7 @@ export class CodexRunner implements CodingAgentRunner {
           gitEntries: invocation.workingCopies.map((wc) => join(wc.path, ".git")),
           stagedHome: staged.dir,
           writableRoots: access === "write" ? this.#writableRoots : [],
-          readDenied: this.#readDenied,
+          readDenied: [...new Set([...this.#readDenied, ...(this.#loginHome === undefined ? [] : loginDenials(this.#loginHome))])],
           readAllowed: this.#readAllowed,
         }),
         // The same env spawnCapture builds for the CLI below, but with the real HOME.

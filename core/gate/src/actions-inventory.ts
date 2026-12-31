@@ -192,11 +192,12 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
         const committed = local.startsWith("$/");
         const isWorkflow = LOCAL_WORKFLOW.test(path);
+        const action = [posix.join(path, "action.yml"), posix.join(path, "action.yaml")];
         queue.push(
           // `$/` is held to what GitHub runs there; `./` goes by its name.
           (committed ? job : isWorkflow)
-            ? { committed, files: isWorkflow ? [path] : [], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { committed, files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            ? { committed, files: !isWorkflow ? [] : job ? [path] : [path, ...action], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+            : { committed, files: action, missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }

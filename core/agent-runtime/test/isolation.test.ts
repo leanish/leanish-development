@@ -30,6 +30,7 @@ describe("isolationPolicy", () => {
       `${HOME}/Library/Keychains`,
       "/Users/dev/private-data",
       `${HOME}/.codex/auth.json`,
+      `${HOME}/.codex/auth.json.agent-runtime`,
     ]);
     expect(options.loginHome).toBe(`${HOME}/.codex`);
     expect(options.buildCacheRoot).toBe(SETTINGS.buildCacheRoot);
@@ -58,8 +59,8 @@ describe("isolationPolicy", () => {
         if (name.endsWith(".backup")) await writeFile(join(home, name), "test fixture only");
         else await mkdir(join(home, name));
       }
-      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: join(home, ".codex-work") } });
-      expect([...readDenied].sort()).toEqual([...logins.map((name) => join(home, name)), join(home, ".codex-work/auth.json")].sort());
+      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: "/synthetic/codex-home" } });
+      expect(readDenied.filter((path) => path.startsWith(home)).sort()).toEqual(logins.map((name) => join(home, name)).sort());
     } finally {
       await rm(home, { recursive: true, force: true });
     }
@@ -151,7 +152,7 @@ describe("runner adapters", () => {
     GIT_COMMITTER_NAME: "secure-it",
     GIT_COMMITTER_EMAIL: "secure-it@example.com",
   };
-  const READ_DENIED = [`${HOME}/.ssh`, "/Users/dev/private-data", `${HOME}/.codex/auth.json`];
+  const READ_DENIED = [`${HOME}/.ssh`, "/Users/dev/private-data", `${HOME}/.codex/auth.json`, `${HOME}/.codex/auth.json.agent-runtime`];
   const LAMBDA: IsolationPolicy = { buildCacheRoot: "/tmp/agent-runtime-cache", readDenied: [], env: {} };
 
   it("gives Codex the options codexIsolation gave it", () => {
@@ -189,10 +190,10 @@ describe("runner adapters", () => {
 
   it("denies the login a hand-made policy links, even when the policy doesn't", () => {
     const linked = codexRunnerOptions({ ...LAMBDA, loginHome: "/synthetic/codex-home" });
-    expect(linked).toMatchObject({ loginHome: "/synthetic/codex-home", readDenied: ["/synthetic/codex-home/auth.json"] });
+    expect(linked).toMatchObject({ loginHome: "/synthetic/codex-home", readDenied: ["/synthetic/codex-home/auth.json", "/synthetic/codex-home/auth.json.agent-runtime"] });
     // A policy that already denies it lists it once.
     expect(codexRunnerOptions({ ...LAMBDA, loginHome: "/synthetic/codex-home", readDenied: ["/synthetic/codex-home/auth.json"] }).readDenied)
-      .toEqual(["/synthetic/codex-home/auth.json"]);
+      .toEqual(["/synthetic/codex-home/auth.json", "/synthetic/codex-home/auth.json.agent-runtime"]);
   });
 
   it("accepts a Lambda function's hand-made policy, with no settings, home or login", () => {

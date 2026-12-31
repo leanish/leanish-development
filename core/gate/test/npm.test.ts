@@ -368,11 +368,11 @@ describe("release age", () => {
     const head = pkgs({}, { "node_modules/@acme/x": { version: "1.0.0", resolved: "https://npm.acme.dev/@acme/x/-/x-1.0.0.tgz" } });
     const registries = ["https://registry.npmjs.org", "https://npm.acme.dev"];
     expect(await changes([], head, fake({}), { config: parseConfig({ npm: { registries } }) })).toEqual([
-      "@acme/x@1.0.0 comes from https://npm.acme.dev/@acme/x/-/x-1.0.0.tgz, where the gate can't check its release age or publisher identity",
+      "@acme/x@1.0.0 comes from https://npm.acme.dev, where the gate can't check its release age or publisher identity",
     ]);
     const trusted = parseConfig({ npm: { registries }, trustedPackages: { npm: { scopes: ["@acme"] } } });
     expect(await changes([], head, fake({}), { config: trusted })).toEqual([
-      "@acme/x@1.0.0 comes from https://npm.acme.dev/@acme/x/-/x-1.0.0.tgz, where the gate can't check its publisher identity; an identity exception records the review",
+      "@acme/x@1.0.0 comes from https://npm.acme.dev, where the gate can't check its publisher identity; an identity exception records the review",
     ]);
     const reviewed = (expires: string) =>
       parseExceptions({ identity: [{ package: "@acme/x", version: "1.0.0", reason: "our CI published it", expires }] });
