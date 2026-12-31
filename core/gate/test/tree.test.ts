@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { readActionsInventory } from "../src/actions-inventory.ts";
 import { namingFailures } from "../src/http.ts";
 import { gitTree, workingTree } from "../src/tree.ts";
 import { runProcess } from "../src/process.ts";
@@ -74,6 +75,8 @@ describe("symbolic links leading outside", () => {
     expect(await tree.list("actions")).not.toContain("actions/dir-out/action.yml");
     expect(await tree.read("actions/dir-in/action.yml")).toBe("runs: inside\n");
     expect(await tree.read("actions/broken.yml")).toBeUndefined();
+    expect(await tree.read("actions/dir-in/action.yml", { links: false })).toBeUndefined();
+    expect(await tree.read("actions/inside/action.yml", { links: false })).toBe("runs: inside\n");
     expect(await workingTree(join(fixture, "linked-repo")).read("actions/dir-in/action.yml")).toBe("runs: inside\n");
   });
 
@@ -86,6 +89,28 @@ describe("symbolic links leading outside", () => {
     expect(await tree.read("actions/file-out.yml")).toBe("../../repo-other/action/action.yml");
     expect(await tree.read("actions/broken.yml")).toBe("../missing/action.yml");
     expect(await tree.read("actions/dir-out/action.yml")).toBeUndefined();
+    expect(await tree.read("actions/broken.yml", { links: false })).toBeUndefined();
+    expect(await tree.read("actions/inside/action.yml", { links: false })).toBe("runs: inside\n");
+  });
+
+  it("fail a `$/` action, even one already read on its own or with an `action.yaml` beside the link", async () => {
+    const linked = join(fixture, "linked-action");
+    const action = (name: string) => `runs:\n  using: composite\n  steps:\n    - uses: actions/${name}@v7\n`;
+    await mkdir(join(linked, ".github/workflows"), { recursive: true });
+    await mkdir(join(linked, ".github/actions/build"), { recursive: true });
+    await mkdir(join(linked, "real"));
+    await writeFile(join(linked, ".github/workflows/ci.yml"), "on: push\njobs:\n  a:\n    steps:\n      - uses: $/.github/actions/build\n");
+    await writeFile(join(linked, "real/action.yml"), action("setup-node"));
+    await symlink("../../../real/action.yml", join(linked, ".github/actions/build/action.yml"));
+    await writeFile(join(linked, ".github/actions/build/action.yaml"), action("cache"));
+    execFileSync("git", ["init", "--quiet"], { cwd: linked });
+    execFileSync("git", ["add", "."], { cwd: linked });
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture"], { cwd: linked });
+    const message = "GitHub Actions file .github/actions/build/action.yml, which a `$/` path names, is behind a symbolic link, so what it uses isn't read";
+    for (const tree of [workingTree(linked), await gitTree(linked, "HEAD", runProcess, join(linked, ".git"))]) {
+      await expect(readActionsInventory(tree)).rejects.toThrow(message);
+      expect((await readActionsInventory(tree, { missingAreGaps: true })).gaps).toEqual([message]);
+    }
   });
 });
 

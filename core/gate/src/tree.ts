@@ -14,8 +14,9 @@ export interface Tree {
   /**
    * The file's content, or undefined when the tree has no such file. A working tree refuses a path that leads outside
    * the root, through `..` or symbolic links: the repository may be untrusted, and what's outside isn't its content.
+   * With `links: false`, a file that is a symbolic link, or is reached through one, counts as missing.
    */
-  read(path: string): Promise<string | undefined>;
+  read(path: string, options?: { readonly links?: boolean }): Promise<string | undefined>;
   /**
    * Every file under `dir`, recursively, as paths from the root; empty when there's no such directory. A working tree
    * refuses a `dir` that leads outside the root, as `read` does. A commit's
@@ -28,11 +29,13 @@ export interface Tree {
 export function workingTree(root: string): Tree {
   return {
     id: "worktree",
-    async read(path) {
+    async read(path, options) {
       try {
         // Resolved first, through every link on the way (a linked file or folder); read from the resolved path only when inside.
         const resolved = await realpath(join(root, path));
-        if (!within(await realpath(root), resolved)) throw new Error(`${path} leads outside the repository`);
+        const top = await realpath(root);
+        if (!within(top, resolved)) throw new Error(`${path} leads outside the repository`);
+        if (options?.links === false && resolved !== join(top, path)) return undefined;
         return await readFile(resolved, "utf8");
       } catch (err) {
         // ENOTDIR: a parent is a file (`ci.yml/action.yml`), so there's no such file either. A broken link is missing too.
@@ -69,6 +72,9 @@ function isMissing(err: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
+/** What Git records as the mode of a symbolic link. */
+const LINK_MODE = "120000";
+
 /** The tree of `revision`, resolved once through the recorded metadata; its real objects never follow replace refs. */
 export async function gitTree(root: string, revision: string, run: RunProcess, gitDir: string | undefined): Promise<Tree> {
   const git = (args: ReadonlyArray<string>) => run("git", gitArgs(root, gitDir, args), { cwd: root, env: gitEnvironment() });
@@ -77,10 +83,11 @@ export async function gitTree(root: string, revision: string, run: RunProcess, g
   const sha = resolved.stdout.trim();
   return {
     id: sha,
-    async read(path) {
-      const listed = await git(["ls-tree", "-z", "--name-only", sha, "--", path]);
+    async read(path, options) {
+      const listed = await git(["ls-tree", "-z", sha, "--", path]);
       if (listed.code !== 0) throw new Error(`git ls-tree ${sha} ${path} failed: ${listed.stderr.trim()}`);
       if (listed.stdout.trim() === "") return undefined;
+      if (options?.links === false && listed.stdout.startsWith(`${LINK_MODE} `)) return undefined;
       const shown = await git(["show", `${sha}:${path}`]);
       if (shown.code !== 0) throw new Error(`git show ${sha}:${path} failed: ${shown.stderr.trim()}`);
       return shown.stdout;

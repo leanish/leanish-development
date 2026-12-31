@@ -135,12 +135,13 @@ function isLocal(value: string): boolean {
 
 /**
  * Every `uses:` in the tree's workflows and actions, local actions followed. One that isn't there is a gap for `./`,
- * which a job can make before it's used. `$/` names a file of this very commit, so it fails; `missingAreGaps` is for a
- * base, which a PR may be repairing.
+ * which a job can make before it's used. `$/` names a file of this very commit, so it fails, as it does behind a
+ * symbolic link, which a commit's tree doesn't follow and GitHub does; `missingAreGaps` is for a base, which a PR may
+ * be repairing.
  */
 export async function readActionsInventory(tree: Tree, { missingAreGaps = false }: { readonly missingAreGaps?: boolean } = {}): Promise<ActionsInventory> {
-  // `missing`: what to say when none of `files` exists (only for files a `uses:` points at), and whether it fails.
-  const queue: Array<{ files: string[]; missing: string | undefined; fails?: boolean }> = [
+  // `missing`: what to say when none of `files` exists (only for files a `uses:` points at). `committed`: a `$/` path's.
+  const queue: Array<{ files: string[]; missing: string | undefined; committed?: boolean }> = [
     ...(await tree.list(".github/workflows")).filter((path) => LOCAL_WORKFLOW.test(path)).map((file) => ({ files: [file], missing: undefined })),
     ...(await tree.list(".github/actions")).filter((path) => /\/action\.ya?ml$/.test(path)).map((file) => ({ files: [file], missing: undefined })),
     { files: ["action.yml", "action.yaml"], missing: undefined },
@@ -151,9 +152,15 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
   const files: string[] = [];
   const gaps: string[] = [];
   while (queue.length > 0) {
-    const { files: candidates, missing, fails } = queue.shift()!;
+    const { files: candidates, missing, committed } = queue.shift()!;
     let found = false;
+    let linked: string | undefined;
     for (const file of candidates) {
+      // Before `seen`: the file may have been read on its own, or for a `./`, which accept a link.
+      if (committed === true && await tree.read(file) !== undefined && await tree.read(file, { links: false }) === undefined) {
+        linked = `GitHub Actions file ${file}, which a \`$/\` path names, is behind a symbolic link, so what it uses isn't read`;
+        break;
+      }
       if (seen.has(file)) {
         found = true;
         continue;
@@ -171,17 +178,18 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
         const path = posix.normalize(local.replace(/^\$\//, "./").replace(/(?<!\/)\/+$/, ""));
         // A working tree would read it from outside the checkout, a commit can't: refused before any read, the same on both.
         if (path === ".." || path.startsWith("../")) throw new Error(`${file}: \`uses: ${local}\` points outside the repository`);
-        const fails = local.startsWith("$/") && !missingAreGaps;
+        const committed = local.startsWith("$/");
         queue.push(
           LOCAL_WORKFLOW.test(path)
-            ? { fails, files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
-            : { fails, files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
+            ? { committed, files: [path], missing: `GitHub Actions local workflow ${local} (${file}) doesn't exist, so what it uses isn't read` }
+            : { committed, files: [posix.join(path, "action.yml"), posix.join(path, "action.yaml")], missing: `GitHub Actions local action ${local} (${file}) has no action.yml, so what it uses isn't read` },
         );
       }
     }
-    if (found || missing === undefined) continue;
-    if (fails === true) throw new Error(missing);
-    gaps.push(missing);
+    const problem = linked ?? (found ? undefined : missing);
+    if (problem === undefined) continue;
+    if (committed === true && !missingAreGaps) throw new Error(problem);
+    gaps.push(problem);
   }
   return { uses, docker, files, gaps };
 }

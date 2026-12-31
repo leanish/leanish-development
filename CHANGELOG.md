@@ -8,8 +8,8 @@
   that whole project, so it could also read the pages meant to be kept from it. Export them somewhere else and change
   `directory`.
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as
-  `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and changed nothing.
-  Scripts that look for the old outcome must look for both.
+  `ci-unadaptable`. It used to be `adaptation-unchanged`, which also means that the agent tried and nothing new was
+  published. Scripts that look for the old outcome must look for both.
 - The scheduled task's new prompt asks for a report that starts with how many PRs had, when they were reviewed, a failed
   CI that needs a person, beside the verdict. A task you already have keeps running the release it names. For each one,
   install v0.13.1 first and, from that release's folder, run [`schedule`](core/setup/commands.md#local-app-schedules)
@@ -35,14 +35,15 @@
   where the CLI usually says why, instead of the first.
 - secure-it no longer holds an npm fix, or lists a young version in its issue as a reason to wait, for a companion that the base already has
   at that same version and place. If that fix shared its waiting issue with others, theirs can
-  be replaced by a new one, which needs its own `take-early` reason and label.
+  be replaced by a new one, which needs its own `take-early` reason and label. A draft already taken early keeps its wait.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
 - Once the coding agent's CLI has failed in a `review`, the later PRs that need it to move to a newer base end as
   `deferred`, with the reason, as those that need adapting do. They were an `error`.
 - The gate reads actions and reusable workflows of the same repository written with `$/`. It failed because it took them for
-  something it couldn't pin. It still fails when the file isn't in the repository.
+  something it couldn't pin. It still fails when the file isn't in the repository, or is behind a symbolic
+  link.
 - In failures and warnings, the gate's log shows control characters other than tabs as text, and indents what follows a
   line break.
   In the job summary, names keep their repeated spaces, and none starts a list or draws a line.
