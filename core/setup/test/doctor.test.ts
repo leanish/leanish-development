@@ -1,10 +1,12 @@
+import { join } from "node:path";
+
 import { describe, expect, it, vi } from "vitest";
 
 import type { RunProcess } from "@leanish/gate/process";
 
 import { Commands } from "../src/commands.ts";
 import { exitCode } from "../src/contracts.ts";
-import { doctor, type DoctorMachine } from "../src/doctor.ts";
+import { doctor, doctorMachine, type DoctorMachine } from "../src/doctor.ts";
 
 function machine() {
   const files = new Set(["/usr/bin/security", "/usr/bin/lockf", "/home/.codex/auth.json"]);
@@ -110,6 +112,10 @@ describe("doctor", () => {
     expect(java).toMatchObject({ status: "blocked", data: { missing, source: "JAVA_HOME" } });
     for (const file of missing) expect(java?.message).toContain(file);
     expect(run.mock.calls.some(([command]) => command === "java" || command === "javac")).toBe(false);
+  });
+
+  it("finds nothing under a path that is a file, such as a JAVA_HOME set to the java executable", async () => {
+    expect(await doctorMachine().exists(join(process.execPath, "bin", "java"), "file")).toBe(false);
   });
 
   it("blocks when gh is only signed in through a token variable, which release leaves out", async () => {

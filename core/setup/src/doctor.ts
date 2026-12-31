@@ -31,7 +31,9 @@ export function doctorMachine(): DoctorMachine {
         const entry = await stat(path);
         return kind === "file" ? entry.isFile() : entry.isDirectory();
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+        const code = (error as NodeJS.ErrnoException).code;
+        // ENOTDIR: a JAVA_HOME set to the java executable instead of its JDK.
+        if (code === "ENOENT" || code === "ENOTDIR") return false;
         throw error;
       }
     },
