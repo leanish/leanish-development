@@ -84,18 +84,54 @@ export function githubRefusal(response: Awaited<ReturnType<Fetch>>, hasToken: bo
   return hasToken ? " (the token can't read it?)" : " (rate limited? set GITHUB_TOKEN)";
 }
 
-/** Walk causes without looping; explicit cancellation always takes priority over a nested socket error. */
-function isTransient(error: unknown): boolean {
-  const seen = new Set<unknown>();
-  let transient = false;
-  for (let current = error; current !== null && typeof current === "object" && !seen.has(current);) {
-    seen.add(current);
-    const entry = current as { name?: unknown; code?: unknown; cause?: unknown };
-    if (entry.name === "AbortError" || entry.name === "TimeoutError") return false;
-    if (typeof entry.code === "string" && TRANSIENT_CODES.has(entry.code)) transient = true;
-    current = entry.cause;
+/** Returns the repository site for diagnostics. */
+export function siteOf(url: string): string {
+  const parsed = URL.parse(url);
+  return parsed === null || parsed.host === "" ? "an address that can't be read" : `${parsed.protocol}//${parsed.host}`;
+}
+
+/** Fetches a repository resource and reports request or response failures using a stable diagnostic. */
+export async function fetchFrom(fetch: Fetch, repository: string, path: string, init?: Parameters<Fetch>[1]): ReturnType<Fetch> {
+  const told = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work();
+    } catch (err) {
+      const code = codeOf(err);
+      throw new Error(`${init?.method ?? "GET"} ${path} in ${siteOf(repository)} failed${code === undefined ? "" : `: ${code}`}`);
+    }
+  };
+  const response = await told(() => fetch(`${repository}/${path}`, init));
+  return { ok: response.ok, status: response.status, headers: response.headers, text: () => told(() => response.text()), json: () => told(() => response.json()) };
+}
+
+/** The codes that a diagnostic names. */
+const TOLD_CODES: ReadonlySet<string> = new Set([
+  ...TRANSIENT_CODES, "ENOTFOUND", "EAI_AGAIN", "ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "ERR_INVALID_URL", "CERT_HAS_EXPIRED",
+  "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "ERR_TLS_CERT_ALTNAME_INVALID", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+]);
+
+/** The first known code among an error and its causes, or that it was stopped. */
+function codeOf(error: unknown): string | undefined {
+  for (const { name, code } of causesOf(error)) {
+    if (typeof code === "string" && TOLD_CODES.has(code)) return code;
+    if (name === "AbortError" || name === "TimeoutError") return name;
   }
-  return transient;
+  return undefined;
+}
+
+/** An error and its causes, each once. */
+function causesOf(error: unknown): ReadonlyArray<{ readonly name?: unknown; readonly code?: unknown }> {
+  const seen = new Set<object>();
+  for (let current = error; current !== null && typeof current === "object" && !seen.has(current); current = (current as { cause?: unknown }).cause) seen.add(current);
+  return [...seen];
+}
+
+/** Explicit cancellation always takes priority over a nested socket error. */
+function isTransient(error: unknown): boolean {
+  const causes = causesOf(error);
+  if (causes.some(({ name }) => name === "AbortError" || name === "TimeoutError")) return false;
+  return causes.some(({ code }) => typeof code === "string" && TRANSIENT_CODES.has(code));
 }
 
 /** The cause's code and message (some causes carry only one of them), else the error's own message. */

@@ -662,7 +662,7 @@ describe("Maven release age", () => {
       maven("io.github.leanish.java-conventions:io.github.leanish.java-conventions.gradle.plugin", "0.6.3"),
     ];
     expect(await age([], head, fakeFetch({}), { config })).toEqual([
-      "com.acme:internal@1.0 isn't in https://repo1.maven.org/maven2 or https://plugins.gradle.org/m2, so the gate can't check its release age",
+      "com.acme:internal@1.0 isn't in https://repo1.maven.org or https://plugins.gradle.org, so the gate can't check its release age",
     ]);
     const noHeader = fakeFetch({ [central("com.acme:internal", "1.0")]: { headers: {} } });
     await expect(age([], head, noHeader, { config })).rejects.toThrow("has no valid Last-Modified header");

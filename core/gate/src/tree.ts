@@ -12,7 +12,7 @@ export interface Tree {
   /** `worktree` or the full commit SHA. */
   readonly id: string;
   /**
-   * The file's content, or undefined when the tree has no such file. A working tree refuses a path that leads outside
+   * The file's content, or undefined when the tree has no such file, a folder there included. A working tree refuses a path that leads outside
    * the root, through `..` or symbolic links: the repository may be untrusted, and what's outside isn't its content.
    * With `links: false`, a file that is a symbolic link, or is reached through one, counts as missing.
    */
@@ -69,11 +69,12 @@ function within(root: string, path: string): boolean {
 
 function isMissing(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException).code;
-  return code === "ENOENT" || code === "ENOTDIR";
+  return code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR";
 }
 
 /** What Git records as the mode of a symbolic link. */
 const LINK_MODE = "120000";
+const FOLDER_MODE = "040000";
 
 /** The tree of `revision`, resolved once through the recorded metadata; its real objects never follow replace refs. */
 export async function gitTree(root: string, revision: string, run: RunProcess, gitDir: string | undefined): Promise<Tree> {
@@ -87,6 +88,7 @@ export async function gitTree(root: string, revision: string, run: RunProcess, g
       const listed = await git(["ls-tree", "-z", sha, "--", path]);
       if (listed.code !== 0) throw new Error(`git ls-tree ${sha} ${path} failed: ${listed.stderr.trim()}`);
       if (listed.stdout.trim() === "") return undefined;
+      if (listed.stdout.startsWith(`${FOLDER_MODE} `)) return undefined;
       if (options?.links === false && listed.stdout.startsWith(`${LINK_MODE} `)) return undefined;
       const shown = await git(["show", `${sha}:${path}`]);
       if (shown.code !== 0) throw new Error(`git show ${sha}:${path} failed: ${shown.stderr.trim()}`);

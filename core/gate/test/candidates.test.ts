@@ -244,7 +244,7 @@ describe("securityCandidates", () => {
     const fetch: GateEnvironment["fetch"] = (url, init) => (String(url).startsWith("https://repo1.maven.org/") ? maven : env.fetch)(url, init);
     const gradle: GradleInventory = { schemaVersion: 1, tree: "worktree", builds: [{ build: ".", configurations: [{ id: ":runtimeClasspath", kind: "project", resolved: [{ group: "g", name: "lib", version: "1.0" }], unresolved: [], declared: [], error: undefined }] }] };
     const candidates = securityCandidates(await tree({ other: "1.0.0" }, { "settings.gradle": "" }), { ...env, fetch }, { head: gradle });
-    await expect(candidates).rejects.toThrow(/POM lookup .* failed with HTTP 429/);
+    await expect(candidates).rejects.toThrow(/lookup of the POM of g:lib@1.1 in https:\/\/repo1.maven.org failed with HTTP 429/);
   });
 
   it("lets trusted packages skip the wait, and plans for excepted findings too", async () => {

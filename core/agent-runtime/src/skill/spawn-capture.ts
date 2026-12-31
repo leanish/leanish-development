@@ -103,8 +103,8 @@ export function withoutAmbientCredentials(
  * `label` used in error messages.
  *
  * Behaviour:
- *   - only the last `captureCapBytes` UTF-16 code units of stdout and of
- *     stderr are kept, so a runaway subprocess can't exhaust memory. The
+ *   - only the end of stdout and of stderr is kept (`captureCapBytes`), so a
+ *     runaway subprocess can't exhaust memory. The
  *     optional stdout callback gets the earlier lines too, each with its cap;
  *   - the CLI runs in its own process group: on a timeout, and after it
  *     exits, the whole group is SIGKILLed and awaited — every command it
@@ -134,9 +134,9 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
     child.stdin.on("error", () => {});
     child.stdin.end(options.stdin ?? "");
 
-    let stdout = "";
-    let stderr = "";
     const cap = options.captureCapBytes;
+    const stdout = new BoundedTail(cap + 2 * redactor.longest + 1);
+    const stderr = new BoundedTail(cap + 2 * redactor.longest + 1);
 
     // Keep the most-recent `cap` chars of each stream (a bounded tail), not the
     // first `cap`: the terminal JSON block lands at the END of stdout, and a
@@ -156,38 +156,36 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
         // A line consumer's failure must not change the run's outcome.
       }
     };
+    const emitCut = (line: string): void => emitLine(line.length > maxLine ? line.slice(0, redactor.cutBefore(line, maxLine)) : line);
     const acceptLines = (text: string): void => {
       const lines = (pendingLine + text).split("\n");
       pendingLine = lines.pop() ?? "";
       for (const line of lines) {
         if (discarding) discarding = false;
-        else emitLine(line.length > maxLine ? line.slice(0, maxLine) : line);
+        else emitCut(line);
       }
-      if (pendingLine.length > maxLine) {
-        if (!discarding) emitLine(pendingLine.slice(0, maxLine));
+      if (pendingLine.length > maxLine + redactor.longest) {
+        if (!discarding) emitCut(pendingLine);
         discarding = true;
         pendingLine = "";
       }
     };
     child.stdout.on("data", (chunk: Buffer) => {
       const text = decoder.write(chunk);
-      stdout += text;
-      if (stdout.length > cap) stdout = stdout.slice(stdout.length - cap);
+      stdout.add(text);
       if (options.onStdoutLine !== undefined) acceptLines(text);
     });
     child.stdout.on("end", () => {
       const text = decoder.end();
-      stdout += text;
-      if (stdout.length > cap) stdout = stdout.slice(stdout.length - cap);
+      stdout.add(text);
       if (options.onStdoutLine === undefined) return;
       acceptLines(text);
-      if (pendingLine !== "" && !discarding) emitLine(pendingLine);
+      if (pendingLine !== "" && !discarding) emitCut(pendingLine);
       pendingLine = "";
     });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString("utf8");
-      if (stderr.length > cap) stderr = stderr.slice(stderr.length - cap);
-    });
+    const stderrDecoder = new StringDecoder("utf8");
+    child.stderr.on("data", (chunk: Buffer) => stderr.add(stderrDecoder.write(chunk)));
+    child.stderr.on("end", () => stderr.add(stderrDecoder.end()));
 
     let exited = false;
     let timedOut = false;
@@ -225,20 +223,58 @@ export async function spawnCapture(options: SpawnCaptureOptions): Promise<SkillI
       forgetGroup();
       // Anything the CLI left running in the background goes with it.
       void killGroup(group).then(() => {
+        const kept = stderr.last(cap, redactor);
+        const redacted = cleaned(cap > 0 && kept.cut ? withoutSplitWord(kept.text) : kept.text);
         if (code !== 0) {
-          const redacted = cleaned(stderr);
           const reason = tail(redacted.trim().split("\n").at(-1)!.trim());
           const message = `${options.label}: '${options.bin}' exited with code ${code}${reason === "" ? "" : `: ${reason}`}; stderr tail: ${tail(redacted)}`;
           reject(code === null ? new Error(message) : new CodingAgentExitError(message, reason));
           return;
         }
         resolve({
-          responseText: redactor.redact(stdout),
-          ...(stderr.length > 0 ? { stderrTail: tail(cleaned(stderr)) } : {}),
+          responseText: redactor.redact(stdout.last(cap, redactor).text),
+          ...(redacted.length > 0 ? { stderrTail: tail(redacted) } : {}),
         });
       });
     });
   }));
+}
+
+/** The last `count` UTF-16 code units of `text`: none for 0, which `slice(-0)` would take for all. */
+function lastOf(text: string, count: number): string {
+  return text.slice(Math.max(0, text.length - count));
+}
+
+/** The end of a stream, at most `bound` UTF-16 code units of it. */
+class BoundedTail {
+  readonly #bound: number;
+  #text = "";
+  #cut = false;
+
+  constructor(bound: number) {
+    this.#bound = bound;
+  }
+
+  add(text: string): void {
+    this.#text += text;
+    if (this.#text.length <= this.#bound) return;
+    this.#text = lastOf(this.#text, this.#bound);
+    this.#cut = true;
+  }
+
+  /** At most the last `count` UTF-16 code units, and whether they start inside a word. */
+  last(count: number, redactor: Redactor): { readonly text: string; readonly cut: boolean } {
+    const excess = this.#text.length - count;
+    if (excess <= 0) return { text: this.#text, cut: this.#cut };
+    const start = redactor.cutAfter(this.#text, excess);
+    return { text: this.#text.slice(start), cut: !/\s/.test(this.#text[start - 1]!) };
+  }
+}
+
+/** `text` without its first word, which is incomplete. */
+function withoutSplitWord(text: string): string {
+  const rest = text.replace(/^\S+/, "");
+  return rest.trim() === "" && rest !== text ? "(one word, too long to show)" : rest;
 }
 
 /** How long to wait for a killed group's members to disappear before giving up. */

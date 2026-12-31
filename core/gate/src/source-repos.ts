@@ -5,7 +5,7 @@
  * `scm` (or project `url`), walking up to 5 parent POMs; config overrides win.
  * Undefined when nothing names a GitHub repository: a reported coverage gap.
  */
-import { mapLimited, type Fetch } from "./http.ts";
+import { fetchFrom, mapLimited, type Fetch } from "./http.ts";
 import { dig, isObject } from "./json.ts";
 import { npmPackageUrl } from "./npm-url.ts";
 import { actionRepository, packageKey, type PackageVersion, versionKey } from "./package-version.ts";
@@ -62,7 +62,7 @@ async function mavenRepository(pkg: PackageVersion, options: SourceRepoOptions, 
 /** The POM of `pkg` from the first repository that has it; undefined when none does. */
 export async function fetchPom(pkg: PackageVersion, options: SourceRepoOptions): Promise<string | undefined> {
   for (const base of options.mavenRepositories) {
-    const response = await options.fetch(pomUrl(base, pkg));
+    const response = await fetchFrom(options.fetch, base, pomPath(pkg));
     if (response.status === 404) continue;
     if (!response.ok) throw new Error(`POM lookup of ${pkg.name}:${pkg.version} failed with HTTP ${response.status}${rateLimitHint(response.status)}`);
     return response.text();
@@ -75,9 +75,10 @@ export function rateLimitHint(status: number): string {
   return status === 429 ? ": the repository is getting too many requests, so run it again later" : "";
 }
 
-export function pomUrl(base: string, pkg: PackageVersion): string {
+/** Where a Maven repository has the POM of `pkg`. */
+export function pomPath(pkg: PackageVersion): string {
   const [group, artifact] = mavenCoordinates(pkg.name);
-  return `${base}/${group.replaceAll(".", "/")}/${artifact}/${pkg.version}/${artifact}-${pkg.version}.pom`;
+  return `${group.replaceAll(".", "/")}/${artifact}/${pkg.version}/${artifact}-${pkg.version}.pom`;
 }
 
 export function mavenCoordinates(name: string): [group: string, artifact: string] {

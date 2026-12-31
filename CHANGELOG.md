@@ -16,6 +16,9 @@
   with `--release v0.13.1`: an earlier release's `schedule` gives the old prompt. Put the prompt it gives in the task and
   its rule in the file that `commandRule` names, and, with Codex, restart the app. The rule of an earlier release doesn't
   let this one run. Run `schedule-check` from the same folder.
+- The gate makes registry and repository diagnostics more consistent, and how it reads files.
+- `@leanish/agent-runtime` changes Codex login isolation and recovery. Follow the runner's message if it refuses a
+  `loginHome` or asks you to recover a login.
 - The titles of secure-it's new issues end with their base branch, such as `on release/1.x`, when `repos[].branch` sets it.
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
@@ -34,7 +37,8 @@
   be replaced by a new one, which needs its own `take-early` reason and label. Before you upgrade, merge or close every open PR taken
   early for such a fix, ready ones included: secure-it could open a second PR with the same fix beside one. If you can't
   tell whether a PR is one of those, include it, and pause the scheduled runs meanwhile.
-  A PR that 0.13.0 opened with such a companion gets a new description when its base moves.
+  When secure-it successfully rebases a 0.13.0 PR that changed such a companion's declaration without changing its
+  version, it also refreshes the PR description.
 - When a `take-early` PR was moved to another base branch and it's clear which PR it was, its attempt ends as
   `interrupted` and keeps its number.
   It could end as `failed`, with no link to the PR.
