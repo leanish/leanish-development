@@ -131,7 +131,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 ### document-it
 
-- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. If a page has several panels and one can't be told, or two tabs side by side have the same label, it goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
+- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. If a page has several panels and one can't be told, two tabs side by side have the same label, or a tab takes its name from another element (`aria-labelledby`), it goes to "Not checked". With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
 - **Auditing an external export on Linux requires `/proc/self/fd`.**
 
 ### Publishing @leanish/agent-runtime

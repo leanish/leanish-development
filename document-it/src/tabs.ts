@@ -17,8 +17,8 @@ const SHAPES: ReadonlyArray<Shape> = [
 ];
 
 /**
- * Writes above each panel in `content` its tab's label. False when a page with several panels leaves one without a
- * label of its own, so nobody could tell what it's for.
+ * Writes above each panel in `content` its tab's label. False when two tabs of a list have the same label, or a page
+ * with several panels leaves one without its own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
   const found = SHAPES.flatMap((shape) =>
@@ -51,7 +51,7 @@ export function labelTabs(content: Element): boolean {
   const filled = [...everyPanel].filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
   for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab))) list.remove();
   for (const [panel, label] of labels) panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
-  return filled.length < 2 || filled.every((panel) => labels.has(panel));
+  return repeated.size === 0 && (filled.length < 2 || filled.every((panel) => labels.has(panel)));
 }
 
 /** The panels in the set that `list`'s generator writes, if it's one that does and no other list is in it. */
@@ -68,8 +68,9 @@ function names(element: Element, attribute: string, other: Element): boolean {
   return other.id !== "" && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
 }
 
-/** As a screen reader says it: `aria-label` can tell apart two tabs that look the same. */
+/** An explicit `aria-label` when there is one, then the tab's text. None for a tab that takes its name from another element, which isn't read. */
 function labelOf(tab: Element): string {
+  if ((tab.getAttribute("aria-labelledby") ?? "").trim() !== "") return "";
   return (tab.getAttribute("aria-label")?.trim() || tab.textContent!).replace(/\s+/g, " ").trim();
 }
 
