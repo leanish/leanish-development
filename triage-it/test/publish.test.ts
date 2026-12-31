@@ -447,6 +447,7 @@ _Written with AI and published by triage-it._`);
   it.each<[string, () => Partial<Machine>, string]>([
     ["the repository isn't in the configuration", () => ({ home: homeWith({ publishIn: ["leanish/other"] }) }), 'to publish in leanish/widget, add it to "publishIn"'],
     ["there's no configuration", () => ({ home: tempDir() }), 'add it to "publishIn"'],
+    ["the configuration is empty", () => ({ home: homeWith(null) }), "isn't valid"],
     ["the configuration is wrong", () => ({ home: homeWith({ publishIn: "leanish/widget" }) }), "isn't valid"],
     ["the configuration isn't YAML", () => ({ home: homeWith(undefined) }), "agent.yaml isn't YAML"],
     ["it can't tell which triage-it runs", () => ({ version: () => Promise.reject(new Error("uncommitted changes")) }), "uncommitted changes"],
