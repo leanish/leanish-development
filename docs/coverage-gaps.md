@@ -68,7 +68,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **Without its label, an issue is unmanaged:** a run opens another for the same findings, and the old one's dismissal stops counting. A PR taken early under it stays open.
 - **A run reads at most** 5,000 labelled entries, and 1,000 comments or events per issue. Past that, it fails rather than use half a history.
 - **GitHub's list can lag for seconds,** so two runs in a row can open a duplicate. The next one closes it, unless a person labelled it `take-early` or it's running an early attempt.
-- **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The text always names it.
+- **An issue's title names its base branch only if [`repos[].branch`](tool-configuration.md) sets it,** and only when it's opened: titles already there don't change. The title may abbreviate a long name; the text always has it whole.
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
 - **A failed lookup can cost you a `take-early` authorization.** When secure-it can't tell who published a version, or its Maven POM is missing, that run can replace the fix's issue with another that has no authorization. The findings stay tracked: when the fix appears again, give it its own reason and label.
 - **An early PR that was moved to another base branch is missing from the issue's attempts** if secure-it hadn't recorded the PR's number yet, several PRs came from its branch and none targets the base any more, because nothing says which one it was.
