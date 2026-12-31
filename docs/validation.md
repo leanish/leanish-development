@@ -1370,14 +1370,16 @@ Released as v0.13.0 (ad1ffa9), rc.22 plus its release metadata and that CHANGELO
 
 0.13.1 fixes the minor findings of 0.13.0's reviews, and two security problems:
 [GHSA-5f8q-xrff-9f7g](https://github.com/leanish/leanish-development/security/advisories/GHSA-5f8q-xrff-9f7g) and
-[GHSA-pxwv-qcmr-j6j2](https://github.com/leanish/leanish-development/security/advisories/GHSA-pxwv-qcmr-j6j2). The reviews ran
-before the candidate, on a local branch that had everything, so that the security fixes weren't public before a release had
-them. The candidate was then tagged on the reviewed code, without new review rounds. Its only later change was minimatch.
+[GHSA-pxwv-qcmr-j6j2](https://github.com/leanish/leanish-development/security/advisories/GHSA-pxwv-qcmr-j6j2).
+
+The reviews ran on a local branch before publication. After the final review, #639 updated minimatch and its companions.
+#640 published the reviewed fixes, with the security regression cases and explanatory comments held for the advisory
+follow-up. That tree became rc.1. Stable added only release metadata.
 
 rc.1 (a4c1d57), on macOS:
 
-- **Tests**: `npm run check` passed 5,031 tests with 37 skips. The tests of the security fixes were left out of the release
-  and added afterwards: with them, it's 5,054.
+- **Tests**: the candidate's Mac check passed 5,031 workspace tests with 37 skips. After release, restoring the deferred
+  security regression cases brought the count to 5,054 passes with 37 skips.
 - **Local runs before the candidate**: document-it's suite with real Claude Code passed (356 tests), and so did the 14-test
   `runSandboxed` suite. `scan` and `candidates` gave the same results as 0.13.0 on TEST_npm-actions, TEST_npm-bundles and leanish-skills.
 - **Gate**: pinned to rc.1, it passed the PRs of TEST_npm-actions and TEST_gradle. Its scans of their main branches failed only for
@@ -1400,7 +1402,7 @@ What each reviewer added:
 - **Sol**: nearly all the blockers. Among them, a Gradle build that stopped at a folder named `settings.gradle`, which led to one rule
   for folders where files are read, instead of an exception per caller. It also corrected both advisories.
 - **Astra**, once, on the final code: no blocker and four minor findings. One went in, and the rest wait for the next patch.
-- **Usage** wasn't measured per model. Sol's rounds were most of it.
+- **Usage** wasn't measured per model.
 
 Released as v0.13.1 (a9cff81), rc.1 plus its release metadata (#641). `@leanish/agent-runtime` 0.13.1 is on npm, with the same
 sha512 as a local pack. The six fixtures moved to v0.13.1 in PRs whose checks were green.
