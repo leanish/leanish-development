@@ -25,7 +25,7 @@
 
 ### Fixed
 
-- A website's export keeps the label of each tab beside its content, so `npm install` and `yarn add` no longer end up
+- A website's export quotes the content of each tab under its label, so `npm install` and `yarn add` no longer end up
   one after the other with nothing to tell them apart. It knows the tabs of Docusaurus, Material for MkDocs, VitePress
   and those that name each tab's panel with ARIA attributes. If a page has several and it can't tell the label of one,
   or two tabs side by side have the same label, the page goes to "Not checked".

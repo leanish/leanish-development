@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { readHtml } from "../src/website.ts";
 
 const read = (html: string) => readHtml(`<main>${html}</main>`, new URL("https://widget.example/docs/"));
-const LABELLED = "**npm**\n\nnpm install widget\n\n**Yarn**\n\nyarn add widget";
+/** What each tab's panel should become: a quote under its label. */
+const quoted = (...tabs: ReadonlyArray<readonly [label: string, text: string]>) =>
+  tabs.map(([label, text]) => `**${label}**\n\n${text}`.replace(/^/gm, "> ")).join("\n\n");
+const LABELLED = quoted(["npm", "npm install widget"], ["Yarn", "yarn add widget"]);
 
 const NESTED = `<div class="tabs-container"><ul role="tablist"><li role="tab">macOS</li><li role="tab">Linux</li></ul><div>
   <div role="tabpanel"><div class="tabs-container"><ul role="tablist"><li role="tab">Intel</li><li role="tab">ARM</li></ul><div><div role="tabpanel">a</div><div role="tabpanel">b</div></div></div></div>
@@ -29,13 +32,13 @@ describe("a website's tabs", () => {
     const html = '<div><div role="tablist"><button role="tab" id="n">npm</button><button role="tab" id="y">Yarn</button></div><pre role="tabpanel" aria-labelledby="n">npm install widget</pre><pre role="tabpanel" aria-labelledby="y">yarn add widget</pre></div>';
     const { text, problem } = read(html);
     expect(problem).toBeUndefined();
-    expect(text).toBe("**npm**\n\n```text\nnpm install widget\n```\n\n**Yarn**\n\n```text\nyarn add widget\n```");
+    expect(text).toBe(quoted(["npm", "```text\nnpm install widget\n```"], ["Yarn", "```text\nyarn add widget\n```"]));
     expect(read(html.replaceAll("<pre role", "<code role").replaceAll("</pre>", "</code>").replace("<code", "<pre><code").replace(/<\/div>$/, "</pre></div>")).problem).toBeDefined();
   });
 
   it("take the name a screen reader says, when two look the same", () => {
     const html = '<div role="tablist"><button role="tab" aria-controls="p0" aria-label="Install on Linux">Install</button><button role="tab" aria-controls="p1" aria-label="Install on macOS">Install</button></div><div role="tabpanel" id="p0">a</div><div role="tabpanel" id="p1">b</div>';
-    expect(read(html)).toMatchObject({ text: "**Install on Linux**\n\na\n\n**Install on macOS**\n\nb" });
+    expect(read(html)).toMatchObject({ text: quoted(["Install on Linux", "a"], ["Install on macOS", "b"]) });
   });
 
   it("go by the label the page names for each, whatever their order", () => {
@@ -71,7 +74,22 @@ describe("a website's tabs", () => {
   it("keep each set's labels apart when one is inside another's panel", () => {
     const { text, problem } = read(NESTED);
     expect(problem).toBeUndefined();
-    expect(text).toBe("**macOS**\n\n**Intel**\n\na\n\n**ARM**\n\nb\n\n**Linux**\n\nc");
+    expect(text).toBe(quoted(["macOS", quoted(["Intel", "a"], ["ARM", "b"])], ["Linux", "c"]));
+  });
+
+  it("end where their panel does, inside another's too", () => {
+    const shared = "<p>configure-widget</p>";
+    const last = '<div role="tabpanel">b</div></div></div>';
+    expect(NESTED).toContain(last);
+    expect(read(NESTED + shared).text).toBe(`${quoted(["macOS", quoted(["Intel", "a"], ["ARM", "b"])], ["Linux", "c"])}\n\nconfigure-widget`);
+    expect(read(NESTED.replace(last, last + shared)).text).toBe(quoted(["macOS", `${quoted(["Intel", "a"], ["ARM", "b"])}\n\nconfigure-widget`], ["Linux", "c"]));
+    expect(read(NESTED.replace(last, last.replace("b<", `b${shared}<`))).text).toBe(quoted(["macOS", quoted(["Intel", "a"], ["ARM", "b\n\nconfigure-widget"])], ["Linux", "c"]));
+  });
+
+  it("can't be told apart in a table's cell, which is written in one line", () => {
+    const { text, problem } = read(`<table><tr><td>${NESTED}</td></tr></table>`);
+    expect(problem).toBeDefined();
+    expect(text).not.toContain("**");
   });
 
   it.each([

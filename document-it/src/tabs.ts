@@ -17,7 +17,7 @@ const SHAPES: ReadonlyArray<Shape> = [
 ];
 
 /**
- * Writes above each panel in `content` its tab's label. False when two tabs of a list have the same label, or a page
+ * Quotes each panel in `content` under its tab's label, so that where it ends can be told too. False when two tabs of a list have the same label, or a page
  * with several panels leaves one without its own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
@@ -43,14 +43,14 @@ export function labelTabs(content: Element): boolean {
   const written = new Set<Element>();
   for (const [panel, [tab, ...others]] of claims) {
     const label = labelOf(tab!);
-    // Inside a code block, a label would read as part of the code: those are left without one.
-    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null) continue;
+    // A code block would show the label as code, and a table cell is written in one line, where nothing can be quoted.
+    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre, td, th") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
   const filled = [...everyPanel].filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
   for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab))) list.remove();
-  for (const [panel, label] of labels) panel.parentElement!.insertBefore(paragraph(label, panel.ownerDocument), panel);
+  for (const [panel, label] of labels) quote(panel, label);
   return repeated.size === 0 && (filled.length < 2 || filled.every((panel) => labels.has(panel)));
 }
 
@@ -84,12 +84,16 @@ function labelOf(tab: Element): string {
   return (tab.getAttribute("aria-label")?.trim() || tab.textContent!).replace(/\s+/g, " ").trim();
 }
 
-function paragraph(label: string, document: Document): Element {
-  const element = document.createElement("p");
+function quote(panel: Element, label: string): void {
+  const document = panel.ownerDocument;
   const strong = document.createElement("strong");
   strong.textContent = label;
-  element.appendChild(strong);
-  return element;
+  const title = document.createElement("p");
+  title.appendChild(strong);
+  const block = document.createElement("blockquote");
+  panel.parentElement!.replaceChild(block, panel);
+  block.appendChild(title);
+  block.appendChild(panel);
 }
 
 /** An array, because domino answers a lone class or tag with a collection that can't be iterated. */
