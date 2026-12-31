@@ -15,6 +15,7 @@ import { join } from "node:path";
  */
 const AUTH_FILE = "auth.json";
 
+/** Characters in saved login names that warrant denying the whole login directory. */
 const PATTERN = /[*?[\]{}!\\]/;
 
 /** Directory for recovered logins. */

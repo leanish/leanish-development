@@ -1,5 +1,5 @@
 // New in this repository.
-import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { claudeCodeRunnerOptions, codexRunnerOptions, type IsolationPolicy, isolationPolicy, type IsolationSettings } from "../src/isolation.ts";
 import { KeychainStore } from "../src/secret-store.ts";
 import { ClaudeCodeRunner } from "../src/skill/claude-code-runner.ts";
+import { assertLiteral } from "../src/skill/claude-code-settings.ts";
+import { codexPermissionArgs } from "../src/skill/codex-permissions.ts";
 import { CodexRunner } from "../src/skill/codex-runner.ts";
 
 const SETTINGS: IsolationSettings = {
@@ -52,15 +54,56 @@ describe("isolationPolicy", () => {
   });
 
   it("denies the logins of every Codex and Claude account in the home, whatever follows their name", async () => {
-    const home = await mkdtemp(join(tmpdir(), "agent-logins-"));
+    const home = await realpath(await mkdtemp(join(tmpdir(), "agent-logins-")));
     try {
       const logins = [".claude", ".claude-work", ".claude.json.backup", ".codex", ".codex-work", ".Codex-Old"];
       for (const name of [...logins, ".cache", "claude", "codex-notes"]) {
         if (name.endsWith(".backup")) await writeFile(join(home, name), "test fixture only");
         else await mkdir(join(home, name));
       }
-      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: "/synthetic/codex-home" } });
-      expect(readDenied.filter((path) => path.startsWith(home)).sort()).toEqual(logins.map((name) => join(home, name)).sort());
+      const loginHome = join(home, ".codex-work");
+      const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home, env: { CODEX_HOME: loginHome } });
+      expect([...readDenied].sort()).toEqual(
+        [...logins.map((name) => join(home, name)), join(loginHome, "auth.json"), join(loginHome, "auth.json.agent-runtime")].sort(),
+      );
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  });
+
+  it("denies the copies of the Codex login that a run saved, and where the next one goes, also by their real paths", async () => {
+    const root = await realpath(await mkdtemp(join(tmpdir(), "saved-logins-")));
+    try {
+      const home = join(root, "home");
+      await mkdir(home);
+      for (const name of ["auth.json", "auth.json.agent-runtime-2026-12-01", "config.toml"]) await writeFile(join(home, name), "test fixture only");
+      const link = join(root, "link");
+      await symlink("home", link);
+      const expected = [
+        join(link, "auth.json"), join(home, "auth.json"),
+        ...[link, home].flatMap((at) => [join(at, "auth.json.agent-runtime"), join(at, "auth.json.agent-runtime-2026-12-01")]),
+      ];
+      expect(isolationPolicy({ ...SETTINGS, readDeny: [] }, { home: HOME, env: { CODEX_HOME: link } }).readDenied).toEqual(expected);
+      expect(codexRunnerOptions({ buildCacheRoot: "/tmp/cache", readDenied: [], env: {}, loginHome: link }).readDenied).toEqual(expected);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("denies all of a login's directory when it can't be listed", () => {
+    const unlisted = (path: string) => { if (path === "/mounted/codex") throw Object.assign(new Error("permission denied"), { code: "EACCES" }); return []; };
+    const { readDenied } = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home: HOME, env: { CODEX_HOME: "/mounted/codex" }, exists: () => false, list: unlisted });
+    expect(readDenied).toEqual(["/mounted/codex", "/mounted/codex/auth.json"]);
+  });
+
+  it("denies all of a login's directory when a saved copy's name would read as a pattern, and both runners take it", async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), "saved-logins-")));
+    try {
+      for (const name of ["auth.json", "auth.json.agent-runtime-2026-12-01 [archived]"]) await writeFile(join(home, name), "test fixture only");
+      const policy = isolationPolicy({ ...SETTINGS, readDeny: [] }, { home: HOME, env: { CODEX_HOME: home } });
+      expect(policy.readDenied).toEqual([home, join(home, "auth.json")]);
+      expect(() => assertLiteral(policy.readDenied, "denied path")).not.toThrow();
+      expect(codexPermissionArgs({ stagedHome: "/staged", access: "read-only", readDenied: policy.readDenied, readAllowed: [], writableRoots: [], gitDirs: [], gitEntries: [] }).join(" ")).toContain(home);
     } finally {
       await rm(home, { recursive: true, force: true });
     }

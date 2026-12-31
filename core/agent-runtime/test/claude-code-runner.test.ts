@@ -390,16 +390,21 @@ describe("ClaudeCodeRunner (against a stub binary)", () => {
     expect(scrubProxyCredentials("proxyUser=srt.x proxyPassword=y")).toBe("proxyUser=<redacted> proxyPassword=<redacted>");
   });
 
-  it("redacts the same URL credentials as before, and reads a long run of colons in linear time", () => {
-    const cases = ["http://u:p@h", "//a:b:c@h", "//:a:b@h", "//a::@h", "//:p@h", "//u:@h", "//u@h", "//a:b @h", "x //a:b@h and //c:d@h", "///a:b@h", "//a:b//c:d@h"];
+  it("redacts what comes before a URL's host, and reads long runs in linear time", () => {
+    const cases = ["http://u:p@h", "//a:b:c@h", "//:a:b@h", "//a::@h", "//:p@h", "//u:@h", "//u@h", "//a:b @h", "x //a:b@h and //c:d@h", "///a:b@h", "//a:b//c:d@h", "//a:b@c@h", "//a:b@h,//c:d@e@h", "//a:b@h?to=c@d", "//a:b@h#c@d", "//a:b?c@h", "//a:@b@h"];
     expect(cases.map(scrubProxyCredentials)).toEqual([
       "http://<redacted>@h", "//<redacted>@h", "//<redacted>@h", "//<redacted>@h", "//:p@h", "//u:@h", "//u@h", "//a:b @h",
-      "x //<redacted>@h and //<redacted>@h", "///<redacted>@h", "//a:b//<redacted>@h",
+      "x //<redacted>@h and //<redacted>@h", "///<redacted>@h", "//a:b//<redacted>@h", "//<redacted>@h", "//<redacted>@h,//<redacted>@h",
+      "//<redacted>@h?to=c@d", "//<redacted>@h#c@d", "//<redacted>@h", "//<redacted>@h",
     ]);
     const colons = `//${":".repeat(100_000)}`;
     const started = performance.now();
     // The replaced regex let both parts trade colons: polynomial backtracking, seconds at this length.
     expect(scrubProxyCredentials(colons)).toBe(colons);
+    const password = `//a:${"@:".repeat(50_000)}`;
+    expect(scrubProxyCredentials(password)).toBe("//<redacted>@:");
+    const unfinished = "//a:b".repeat(50_000);
+    expect(scrubProxyCredentials(unfinished)).toBe(unfinished);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 

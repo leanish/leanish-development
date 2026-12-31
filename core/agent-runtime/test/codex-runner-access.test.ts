@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { CodexLoginKeptError } from "../src/skill/codex-login.ts";
+import { CodexLoginKeptError, loginDenials } from "../src/skill/codex-login.ts";
 import { CodexRunner } from "../src/skill/codex-runner.ts";
 import { SkillLoader } from "../src/skill/skill-loader.ts";
 import type { LoadedSkill } from "../src/skill/skill.ts";
@@ -467,6 +467,21 @@ describe("CodexRunner login reuse", () => {
     } finally {
       await chmod(loginHome, 0o700);
     }
+  });
+
+  it("saves the replaced login beside the real one when its folder is a link, and writes nothing through it", async () => {
+    const loginHome = await loginHomeWith('{"token":"original"}');
+    const elsewhere = await mkdtemp(join(tmpdir(), "codex-login-elsewhere-"));
+    await symlink(elsewhere, join(loginHome, "auth.json.agent-runtime"));
+    const { bin } = await stubCodex(() => REPLACE_LOGIN);
+    const error = await new CodexRunner({ bin, suppressFlags: [], loginHome }).run(invocation([])).catch((err) => err);
+    expect(await readdir(elsewhere)).toEqual([]);
+    const [saved, ...others] = (await readdir(loginHome)).filter((name) => name.startsWith("auth.json.agent-runtime-"));
+    expect(others).toEqual([]);
+    expect((error as Error).message).toContain(`saved to ${join(loginHome, saved!)} `);
+    expect(await readFile(join(loginHome, saved!), "utf8")).toBe('{"token":"refreshed"}');
+    expect((await stat(join(loginHome, saved!))).mode & 0o777).toBe(0o600);
+    expect(loginDenials(loginHome)).toContain(join(loginHome, saved!));
   });
 });
 

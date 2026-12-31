@@ -55,7 +55,7 @@ An `IsolationPolicy` has four fields:
 | `readDenied` | What the agent's commands may not read |
 | `env` | Variables added to the environment they get |
 | `buildCacheRoot` | Where the build tools' caches go |
-| `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses |
+| `loginHome` | Optional, only for Codex: the home whose `codex login` a run reuses. Its path can't have `*`, `?`, `[` or `]`, nor can the one that it or its `auth.json` links to |
 
 `isolationPolicy(settings)` builds the one secure-it and bump-it use on a developer's machine. It denies the sensitive home paths, whatever is directly in the home at that moment with a name that starts with `.codex` or `.claude`, in upper or lower case, your configured ones and the Codex login, its symlink target included. It sets the commit identity, if you give one, and npm without lifecycle scripts and with the repository's release age. It also puts your `commandPath` first on the `PATH`: include `guardDir()` (`./guard-dir`) there to get the `gh` and `git` guards, as secure-it and bump-it do. You can also write a policy by hand: nothing in it needs settings, a home or a login.
 
