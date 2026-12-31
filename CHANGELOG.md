@@ -20,7 +20,7 @@
 - document-it's export commands refuse a destination that is a link, and an audit refuses a `covers` path that is a
   `.git` folder or a bare repository. An export replaced the link with a directory; an audit read Git's files as the
   project's. Give the directory the link leads to, and the project's checkout.
-- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories in it. They said
+- When a PR takes a lockfile off the gate's list, the notes say `no longer checked` for the advisories that only it had. They said
   `fixed`, though the vulnerable versions could still be there.
 
 ### Fixed
