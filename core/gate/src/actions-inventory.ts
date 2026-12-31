@@ -166,7 +166,7 @@ export async function readActionsInventory(tree: Tree, { missingAreGaps = false 
       // Before `seen`: the file may have been read on its own, or for a `./`, which accept a link.
       if (committed === true && !unlinked.has(file)) {
         if (await tree.read(file) !== undefined && await tree.read(file, { links: false }) === undefined) {
-          linked = `GitHub Actions file ${file}, which a \`$/\` path names, is behind a symbolic link, so what it uses isn't read`;
+          linked = `GitHub Actions file ${file}, which a \`$/\` path names, is spelled differently or behind a symbolic link, so what it uses isn't read`;
           break;
         }
         unlinked.add(file);

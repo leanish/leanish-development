@@ -56,7 +56,7 @@ node document-it/src/export-site.ts https://widget.example.com/docs/ ~/docs/widg
 
 Run it again to update the pages: when the run finishes, it replaces the whole export, and never a directory with other files in it, nor a link: give the directory itself. A page that couldn't be fetched this time is listed as skipped, and its earlier copy goes too. If no page can be exported, it fails and keeps the earlier export. Empty directories inside it are deleted. If the earlier export can't be moved into the temporary directory for cleanup, it stays beside the new one, in a folder whose name ends in `-previous`, and the command says so.
 
-**Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. They can't be inside a project they're compared with either: the audit doesn't start. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
+**Keep exports where only you can change them,** the directories above them included: not in a folder that other people, or programs you don't trust, can write to. They can't be in the directory of a project they're compared with, or inside it, either: the audit doesn't start. document-it checks where each page is when it opens it, but it can't protect a directory that someone else changes while it works.
 
 **2. Audit them.** One set of docs can describe several projects that work together. Say which ones in `~/.config/leanish/document-it/agent.yaml`:
 

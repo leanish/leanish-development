@@ -4,7 +4,7 @@
 
 ### Changed
 
-- document-it doesn't start an audit when the exported pages are inside a project they're compared with. The agent reads
+- document-it doesn't start an audit when the exported pages are in the directory of a project they're compared with, or inside it. The agent reads
   that whole project, so it could also read the pages meant to be kept from it. Export them somewhere else and change
   `directory`.
 - A PR whose failed CI the tool has nothing to adapt to, such as bump-it's routine PRs, now ends its review as

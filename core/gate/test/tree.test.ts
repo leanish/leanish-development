@@ -106,7 +106,7 @@ describe("symbolic links leading outside", () => {
     execFileSync("git", ["init", "--quiet"], { cwd: linked });
     execFileSync("git", ["add", "."], { cwd: linked });
     execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "fixture"], { cwd: linked });
-    const message = "GitHub Actions file .github/actions/build/action.yml, which a `$/` path names, is behind a symbolic link, so what it uses isn't read";
+    const message = "GitHub Actions file .github/actions/build/action.yml, which a `$/` path names, is spelled differently or behind a symbolic link, so what it uses isn't read";
     for (const tree of [workingTree(linked), await gitTree(linked, "HEAD", runProcess, join(linked, ".git"))]) {
       await expect(readActionsInventory(tree)).rejects.toThrow(message);
       expect((await readActionsInventory(tree, { missingAreGaps: true })).gaps).toEqual([message]);
