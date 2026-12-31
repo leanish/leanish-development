@@ -201,6 +201,16 @@ describe("an early attempt whose PR targets another base branch", () => {
     expect(attempt!.pr).toBeUndefined();
   });
 
+  it("names no PR on a branch it was going to reuse, whose PR was moved before the attempt published", async () => {
+    const reused = "secure-it/2026-10-30-security-updates";
+    const { issues, client, assessment } = await attempting({ branch: reused }, RELEASE);
+    client.github.prs.set(7, ownPr({ number: 7, headRef: reused, baseRef: RELEASE }));
+    await endAttempt(client, 1, "a1", assessment);
+    const [attempt] = recordOf(issues.issues.get(1)!.body, sealFor(REPO))!.attempts;
+    expect(attempt).toMatchObject({ outcome: "failed" });
+    expect(attempt!.pr).toBeUndefined();
+  });
+
   it("takes the one into its own branch before one that was moved", async () => {
     const { issues, client, assessment } = await attempting({}, RELEASE);
     client.github.prs.set(8, ownPr({ number: 8, headRef: BRANCH, baseRef: "main" }));
