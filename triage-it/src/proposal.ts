@@ -118,7 +118,12 @@ function isMine({ authorId, body }: PublishedComment, account: Account): boolean
 
 function markOf({ body, createdAt, updatedAt }: PublishedComment): Mark | undefined {
   const [, json] = MARK.exec(body.trimEnd()) ?? [];
-  return json === undefined || createdAt !== updatedAt ? undefined : (JSON.parse(json) as Mark);
+  if (json === undefined || createdAt !== updatedAt) return undefined;
+  try {
+    return JSON.parse(json) as Mark;
+  } catch {
+    return undefined;
+  }
 }
 
 function closedSince({ lastClosedAt }: Discussion, { createdAt }: PublishedComment): boolean {

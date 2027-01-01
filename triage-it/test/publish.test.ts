@@ -472,6 +472,7 @@ _Written with AI and published by triage-it._`);
     });
 
     it.each<[string, (github: FakeGitHub) => void]>([
+      ["has a mark that can't be read", (github) => void (github.comments[0]!.body = github.comments[0]!.body.replace(/\} -->$/, ", oops} -->"))],
       ["was edited", (github) => void (github.comments[0]!.updated_at = github.now())],
       ["lost its mark's form", (github) => void (github.comments[0]!.body = "<!-- triage-it x -->")],
       ["lost its mark", (github) => void Object.assign(github.comments[0]!, { body: github.comments[0]!.body.split("\n\n<!--")[0], updated_at: github.now() })],

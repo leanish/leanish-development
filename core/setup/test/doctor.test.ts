@@ -95,6 +95,16 @@ describe("doctor", () => {
     expect((await doctor({ agent: "codex", java: 25 }, { ...host, env: { JAVA_HOME: "/jdk" } })).find((entry) => entry.step === "java")?.status).toBe("blocked");
   });
 
+  it("leaves a .. in JAVA_HOME for the system to resolve, after the links before it", async () => {
+    const { host, files, outputs } = machine();
+    files.add("/links/current/../jdk/bin/java");
+    files.add("/links/current/../jdk/bin/javac");
+    outputs.set("/links/current/../jdk/bin/java -version", 'openjdk version "25.0.1"');
+    outputs.set("/links/current/../jdk/bin/javac -version", "javac 25.0.1");
+    const results = await doctor({ agent: "codex", java: 25 }, { ...host, env: { JAVA_HOME: "/links/current/../jdk" } });
+    expect(results.find((entry) => entry.step === "java")?.status).toBe("already-done");
+  });
+
   it.each([undefined, ""])("uses PATH's JDK when JAVA_HOME is unset or empty: %j", async (javaHome) => {
     const { host } = machine();
     const results = await doctor({ agent: "codex", java: 25 }, { ...host, env: javaHome === undefined ? {} : { JAVA_HOME: javaHome } });
