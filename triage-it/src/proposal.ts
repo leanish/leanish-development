@@ -101,7 +101,8 @@ function commentFor(triage: Triage, mark: Mark, { version, now }: DecisionContex
   const visibleText =
     mark.action === "pre-accept"
       ? [
-          `**Pre-accepted.** ${reply}`,
+          "**Pre-accepted.**",
+          reply,
           ["Done when:", "", ...criteria.map((criterion) => `- ${criterion}`)].join("\n"),
           `Pre-accepted by triage-it v${version.number} (commit \`${version.commit.slice(0, 7)}\`) on ${date} at ${time.slice(0, 5)} UTC, checked against this project's commit \`${code}\`. It can be done; whether to do it is still the maintainer's decision.\n${CREDIT}`,
         ]

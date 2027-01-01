@@ -7,6 +7,7 @@ export async function publish({ steps, comment }: Proposal, before: Discussion, 
   const done: string[] = [];
   for (const step of steps) {
     try {
+      if ((await tracker.account()).id !== account.id) throw new Error("the account that publishes changed since it started");
       if (!isSame(expected, await tracker.read())) throw new Error("the ticket changed since it was read");
       if (step === "comment") {
         const published = await tracker.comment(comment);
