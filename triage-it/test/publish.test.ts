@@ -305,6 +305,18 @@ _Written with AI and published by triage-it._`);
       expect(github.sent).toEqual([]);
     });
 
+    it("with a comment that arrives after the list of comments was read, it doesn't close", async () => {
+      const github = new FakeGitHub();
+      const api: Machine["api"] = async (path) => {
+        const answer = await github.api(path);
+        if (github.comments.length === 1 && path.startsWith(`${PATH}/comments?`)) github.say(STRANGER, "Still broken.");
+        return answer;
+      };
+      const { exitCode, errors } = await run(github, REFUSE, { api });
+      expect([exitCode, github.state]).toEqual([1, "open"]);
+      expect(errors).toContain("the issue got a comment while it was being read");
+    });
+
     it("between the comment and the close, it doesn't close", async () => {
       const github = new FakeGitHub();
       const send: GitHubSend = async (...args) => {
