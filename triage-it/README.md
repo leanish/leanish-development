@@ -123,7 +123,7 @@ Only GitHub Issues is built in. A ticket from any other tracker works too, once 
 node triage-it/src/cli.ts --ticket ABC-123.json --repo acme/widget
 ```
 
-`url`, `author` and `createdAt` of the ticket are optional, and so is the `relation` of any author. The rest is needed, even if it's an empty list. Comments go oldest first. `omittedComments` says how many older comments you left out. `state` and `relation` are in the tracker's own words. An unknown field is an error.
+`url`, `author` and `createdAt` of the ticket are optional, and so are a comment's `author` and the `relation` of any author. `labels` and `comments` can be empty lists, but not missing. Comments go oldest first. `omittedComments` says how many older comments you left out. `state` and `relation` are in the tracker's own words. An unknown field is an error.
 
 To build another tracker in, write what [`github.ts`](src/github.ts) is for GitHub: a function that returns a [`Ticket`](src/ticket.ts). Nothing after it knows where the ticket came from. To publish there too, write its [`Tracker`](src/tracker.ts), as [`github-tracker.ts`](src/github-tracker.ts) does: what decides is the same.
 
