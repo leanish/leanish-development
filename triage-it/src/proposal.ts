@@ -63,14 +63,15 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   if (doubtful !== undefined) return stop(`An earlier comment of triage-it was edited, so it can't tell what it already said: ${doubtful.comment.url}. Continue by hand.`);
 
   const now: Mark = { action, ticket: ticketFingerprint(discussion), discussion: discussionFingerprint(discussion, account) };
+  const inForce = marks.filter(({ comment, mark }) => mark!.action === "pre-accept" && mark!.ticket === now.ticket && !closedSince(discussion, comment));
   const answered = marks.findLast(({ mark }) => mark!.discussion === now.discussion);
   if (answered !== undefined && answered.mark!.action !== action) return stop(`triage-it already answered this same discussion in another way: ${answered.comment.url}. Decide by hand which one stands.`);
+  if (inForce.length > 1) return stop("It has more than one pre-acceptance in force. Leave only one, by hand.");
   // What an earlier run left half done is the owner's: the code, the answer or the owner's mind can have changed since.
   const byHand = (what: string, { url }: PublishedComment): Decision => stop(`triage-it already answered this, but ${what}: ${url}. Finish by hand if the comment still holds, or delete the comment and run it again.`);
   const nothingMissing = ({ url }: PublishedComment): Decision => ({ nothing: `triage-it already published this, and nothing is missing: ${url}`, needsOwner: false });
   if (action === "pre-accept") {
-    const inForce = marks.findLast(({ comment, mark }) => mark!.action === "pre-accept" && mark!.ticket === now.ticket && !closedSince(discussion, comment));
-    if (inForce !== undefined) return discussion.preAccepted ? nothingMissing(inForce.comment) : byHand("the label isn't there", inForce.comment);
+    if (inForce[0] !== undefined) return discussion.preAccepted ? nothingMissing(inForce[0].comment) : byHand("the label isn't there", inForce[0].comment);
   } else if (answered !== undefined) {
     // Only a pre-acceptance is given again: closing the issue ended the earlier one.
     if (closedSince(discussion, answered.comment)) return stop(`It was closed and opened again since triage-it answered the same: ${answered.comment.url}. Answer by hand.`);

@@ -67,7 +67,7 @@ After the report, it publishes without asking, and says what it did, with a link
 
 **It looks at the issue again before each step.** If it, its labels or its comments changed, it stops. GitHub can't check and write at once, so a small gap remains. It doesn't look at the code again: the project can get new commits while the agent reads, so every comment says which one it was checked against.
 
-**It doesn't finish what it left half done.** If a step fails after the comment, or someone removed the label, it won't try again by itself: the next run says what's missing and where the comment is, and you finish by hand. To start over while the issue is open, delete that comment and run it again. When nothing is missing, it doesn't repeat itself. If you edited one of its comments and it can still tell that it's its own, or this time the agent gives another verdict on the same discussion, it stops and leaves that issue to you.
+**It doesn't finish what it left half done.** If a step fails after the comment, or someone removed the label, it won't try again by itself: while that answer is still about the same discussion, or the pre-acceptance still holds, the next run says what's missing and where the comment is. If the comment is still right, finish by hand. To start over while the issue is open, delete what triage-it said there and run it again. When nothing is missing, it doesn't repeat itself. If you edited one of its comments and it can still tell that it's its own, or this time the agent gives another verdict on the same discussion, it stops and leaves that issue to you.
 
 **It uses your `gh` login,** which can do much more than this. The agent never has it: other code publishes, after the agent has finished, and it can only comment, add that label and close that issue.
 
@@ -92,7 +92,7 @@ A ticket can still try to skew the verdict, or get text from the repository quot
 - **It doesn't look at your other issues or pull requests,** so it finds a duplicate only if the ticket mentions it, and can't check the other one. It doesn't see the Git history either.
 - **It doesn't open images or links.** If what matters is in a screenshot, it can't tell.
 - **Of a long discussion it reads the newest comments,** up to 200 and about 200,000 characters in all, and says how many it left out. A description that doesn't fit is an error.
-- **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass 64 MiB, and each Git command has ten minutes to finish.
+- **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass some 67 million characters, and each Git command has ten minutes to finish.
 - **It skips the issues that [secure-it](../secure-it/README.md) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
 - **The issue and the code it reads go to the model's provider.** The last line on stderr is a JSON summary, with the tokens used when they can be measured.
 

@@ -298,6 +298,7 @@ _Written with AI and published by triage-it._`);
       const { exitCode, errors } = await run(github, REFUSE, { send });
       expect(exitCode).toBe(1);
       expect(errors).toContain("Done before: the comment (https://github.com/leanish/widget/issues/7#issuecomment-1)");
+      expect(errors).toContain("Read the ticket again: if the comment is there and still holds");
       expect(github.state).toBe("open");
     });
 
@@ -452,6 +453,16 @@ _Written with AI and published by triage-it._`);
       const { length } = github.sent;
       const { report } = await run(github);
       expect(report).toContain("> **You need to act:** An earlier comment of triage-it was edited");
+      expect(github.sent).toHaveLength(length);
+    });
+
+    it("stops when there's more than one pre-acceptance in force, whatever the verdict", async () => {
+      const github = new FakeGitHub();
+      await run(github);
+      github.say(LEAN, github.comments[0]!.body);
+      github.say(STRANGER, "Don't do it.");
+      const { length } = github.sent;
+      for (const answer of [{}, REFUSE]) expect((await run(github, answer)).report).toContain("more than one pre-acceptance in force");
       expect(github.sent).toHaveLength(length);
     });
   });
