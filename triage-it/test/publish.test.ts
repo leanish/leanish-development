@@ -172,7 +172,7 @@ _Written with AI and published by triage-it._`);
     const github = new FakeGitHub();
     expect((await run(github, answer)).exitCode).toBe(0);
     expect(github).toMatchObject({ sent, state, stateReason: reason, labels: [] });
-    expect(github.comments[0]!.body).toContain("_Written with AI and published by triage-it._");
+    expect(github.comments[0]!.body).toContain("\n\nChecked against this project's commit `bbbbbbb`.\n_Written with AI and published by triage-it._");
   });
 
   it.each<[string, Partial<Answer>, string]>([
@@ -183,6 +183,7 @@ _Written with AI and published by triage-it._`);
     ["has an answer with an @", { ...DONE, reply: "Run `npm install @example/widget`." }, "can't be published as it is"],
     ["has an answer that is indented code", { ...DONE, reply: "    retries: 5" }, "can't be published as it is"],
     ["has an answer with code next to a path", { ...REFUSE, reply: "Use `src`/2" }, "can't be published as it is"],
+    ["has a criterion with padded code", { acceptanceCriteria: ["It prints `  10  `."] }, "can't be published as it is"],
     ["has a criterion with an @", { acceptanceCriteria: ["`npm install @example/widget` works."] }, "can't be published as it is"],
     ["has a criterion of two lines", { acceptanceCriteria: ["It prints:\na"] }, "can't be published as it is"],
     ["can be done, without evidence", { evidence: [] }, "cites nothing from the repository"],
@@ -297,6 +298,7 @@ _Written with AI and published by triage-it._`);
       const { exitCode, errors } = await run(github, REFUSE, { send });
       expect(exitCode).toBe(1);
       expect(errors).toContain("Done before: the comment (https://github.com/leanish/widget/issues/7#issuecomment-1)");
+      expect(errors).toContain("Read the ticket again: if the comment is there and still holds");
       expect(github.state).toBe("open");
     });
 
@@ -339,9 +341,9 @@ _Written with AI and published by triage-it._`);
     };
 
     it.each<[string, Partial<Answer>, string, string]>([
-      ["label", {}, "/labels", `POST ${PATH}/labels`],
-      ["close", REFUSE, "", `PATCH ${PATH}`],
-    ])("does only the %s that failed", async (_, answer, path, missing) => {
+      ["label", {}, "/labels", "the label isn't there"],
+      ["close", REFUSE, "", "the issue is still open"],
+    ])("leaves the %s that failed to the owner, until the comment is deleted", async (_, answer, path, notice) => {
       const github = new FakeGitHub();
       github.before = { [path]: failing };
       const first = await run(github, answer);
@@ -349,35 +351,23 @@ _Written with AI and published by triage-it._`);
       expect(first.errors).toContain("502. Done before: the comment (");
       github.before = {};
 
-      // The agent never says the same twice.
-      const { exitCode, errors } = await run(github, { ...answer, reply: "In other words." });
-
-      expect(exitCode).toBe(0);
-      expect(errors).toContain(`The comment was already there: ${github.comments[0]!.html_url}`);
-      expect(github.comments).toHaveLength(1);
-      expect(github.sent.at(-1)).toBe(missing);
-    });
-
-    it("doesn't finish a close with an answer about older code", async () => {
-      const github = new FakeGitHub();
-      github.before = { "": failing };
-      await run(github, REFUSE);
-      github.before = {};
       const { length } = github.sent;
-      const { report } = await run(github, REFUSE, { clone: cloneAt("c") });
-      expect(report).toContain(`> **You need to act:** triage-it already answered this for another commit of the project, and didn't close it: ${github.comments[0]!.html_url}.`);
+      const second = await run(github, answer, { clone: cloneAt("c") });
+      expect(second.report).toContain(`> **You need to act:** triage-it already answered this, but ${notice}: ${github.comments[0]!.html_url}. Finish by hand`);
       expect(github.sent).toHaveLength(length);
-      expect(github.state).toBe("open");
+
+      github.comments = [];
+      expect((await run(github, answer)).exitCode).toBe(0);
+      expect(github.sent).toHaveLength(length + 2);
     });
 
-    it("adds the label that a pre-acceptance lacked, also after a new commit", async () => {
+    it("doesn't add again a label that someone removed", async () => {
       const github = new FakeGitHub();
-      github.before = { "/labels": failing };
       await run(github);
-      github.before = {};
-      await run(github, {}, { clone: cloneAt("c") });
-      expect(github.comments).toHaveLength(1);
-      expect(github.labels).toEqual(["pre-accepted"]);
+      github.labels = [];
+      github.say(STRANGER, "Not like this.");
+      expect((await run(github, { acceptanceCriteria: ["Something else."] })).report).toContain("the label isn't there");
+      expect(github.labels).toEqual([]);
     });
 
     it("finds the comment that GitHub took without answering", async () => {
@@ -466,11 +456,14 @@ _Written with AI and published by triage-it._`);
       expect(github.sent).toHaveLength(length);
     });
 
-    it("stops when there's more than one pre-acceptance in force", async () => {
+    it("stops when there's more than one pre-acceptance in force, whatever the verdict", async () => {
       const github = new FakeGitHub();
       await run(github);
       github.say(LEAN, github.comments[0]!.body);
-      expect((await run(github)).report).toContain("more than one pre-acceptance in force");
+      github.say(STRANGER, "Don't do it.");
+      const { length } = github.sent;
+      for (const answer of [{}, REFUSE]) expect((await run(github, answer)).report).toContain("more than one pre-acceptance in force");
+      expect(github.sent).toHaveLength(length);
     });
   });
 

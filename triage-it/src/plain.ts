@@ -19,7 +19,9 @@ const NEEDS_CHANGES = /@(?=\S)|``|\t|^ +\S/m;
 export function plainMarkdown(text: string): string | undefined {
   const lines = text.split("\n");
   const unpaired = lines.some((line) => line.split("`").length % 2 === 0);
-  if (unpaired || NEEDS_CHANGES.test(text) || !text.isWellFormed() || visible(text) !== text) return undefined;
+  // The page leaves out a space at each end.
+  const padded = lines.some((line) => line.split("`").some((part, i) => i % 2 === 1 && part.startsWith(" ") && part.endsWith(" ") && part.trim() !== ""));
+  if (unpaired || padded || NEEDS_CHANGES.test(text) || !text.isWellFormed() || visible(text) !== text) return undefined;
   const shown = lines.map(plainLine).join("\n");
   // Two code spans that touch would be read as something else, and only a space could part them.
   return shown.includes("``") ? undefined : shown;

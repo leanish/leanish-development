@@ -135,8 +135,7 @@ async function preparePublication(address: IssueAddress, machine: Partial<Machin
       }
       await write(stdout, markdownReport(triage));
       const done = await publish(decision, discussion, account, tracker);
-      const earlier = decision.published === undefined ? "" : ` The comment was already there: ${decision.published.url}`;
-      await write(stderr, `Published in ${ticket.id}: ${done.join(", ")}.${earlier}\n`);
+      await write(stderr, `Published in ${ticket.id}: ${done.join(", ")}.\n`);
       return decision.action;
     },
   };

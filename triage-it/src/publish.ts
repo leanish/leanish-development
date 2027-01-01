@@ -18,7 +18,7 @@ export async function publish({ steps, comment }: Proposal, before: Discussion, 
         done.push(describe(step, tracker));
       }
     } catch (err) {
-      throw new Error(`stopped at "${describe(step, tracker)}": ${(err as Error).message}. Done before: ${done.length === 0 ? "nothing" : done.join(", ")}. Look at the ticket, and run it again: it tells what it can verify that was already published`, { cause: err });
+      throw new Error(`stopped at "${describe(step, tracker)}": ${(err as Error).message}. Done before: ${done.length === 0 ? "nothing" : done.join(", ")}. Read the ticket again: if the comment is there and still holds, do the rest by hand; if it isn't there, run it again`, { cause: err });
     }
   }
   return done;
