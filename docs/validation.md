@@ -1406,3 +1406,40 @@ What each reviewer added:
 
 Released as v0.13.1 (a9cff81), rc.1 plus its release metadata (#641). `@leanish/agent-runtime` 0.13.1 is on npm, with the same
 sha512 as a local pack. The six fixtures moved to v0.13.1 in PRs whose checks were green.
+
+## Release reviews and candidate of 0.14.0 — 2027-01-01
+
+0.14.0 adds triage-it, and `doctor` blocks in two cases it used to let through.
+
+It took eleven review rounds of `main` and one candidate. Each round was three Haiku reviews and a new Sol thread over everything since
+0.13.1, and the fixes of each one were reviewed by that same Sol (#647, #649 to #657). Nearly all the blockers were in `--publish`, which
+writes on GitHub without anyone reading it first.
+
+rc.1 (3e2d1d6), on macOS:
+
+- **Tests**: the release commit's full check passed 5,325 workspace tests with 38 skips. The opt-in test that tries to make the real Claude
+  Code read outside the clone passed too.
+- **triage-it's evals**: 42 of 42 runs on 14 fixtures, with the real model, on an earlier commit (90b1ec6). Its prompt didn't change after that; the
+  scorer did.
+- **triage-it on GitHub**, installed as a user would, with four issues written for it in leanish-development-rattle. It pre-accepted one,
+  asked on another, answered and closed a question, and closed one as not advisable: the four right, in 23 to 38 seconds each.
+  Running it again published nothing. With the label removed by hand, it said so and didn't put it back.
+- **Setup**: the candidate installed by name. `doctor` passed with a stored login, and blocked with a `GH_TOKEN` that doesn't work.
+- **Gate**: `gate` opened the adoption PRs of TEST_npm-actions and TEST_gradle, and their checks passed, pinned to rc.1.
+- **Claude Code with Haiku medium**: 21 of 21 PRs green, none of the 18 skill runs failed, 936 s.
+- **Codex with Terra medium**: 21 of 21 PRs green, none of the 18 skill runs failed, 770 s.
+- **One bump-it run reported an error in both passes, as it did with 0.13.1**: in TEST_npm-bundles it refuses an update that brings known
+  vulnerabilities inside a package.
+- **Not measured**: the cost of both passes, because their configs had no prices for those models.
+- **Not exercised live**: the scheduled task, whose code didn't change; triage-it on Linux; and a repository without the `pre-accepted` label,
+  though GitHub creates a missing label in the same request, tried separately.
+
+What each reviewer added:
+
+- **Haiku**: mostly small mismatches between texts and code, and cases for Sol to settle.
+- **Sol**: nearly all the blockers, such as commands changed when published, closing an issue on an old answer, and losing a paid report if GitHub
+  failed at the end. It withdrew or lowered several others, as limits already written down. About $7.60 at API prices.
+- **Astra**, three times: `doctor` no longer noticed an expired token, and the report showed `__init__.py` as `init.py`. Its last review found
+  nothing that blocked. About $7.30, at the prices of Astra 6.
+
+Released as v0.14.0 (c552f25), rc.1 plus its release metadata (#658).
