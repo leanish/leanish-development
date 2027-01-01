@@ -37,19 +37,21 @@ export function labelTabs(content: Element): boolean {
     const says = (element: Element) => named.has(element) || element.hasAttribute("aria-controls") || element.hasAttribute("aria-labelledby");
     if (tabs.length > 0 && panels.length === tabs.length && ![...panels, ...tabs].some(says) && radiosAgree(list, shape, tabs, content)) panels.forEach((panel, i) => claim(panel, tabs[i]!));
   }
-  const repeated = new Set(found.flatMap(({ tabs }) => tabs.filter((tab) => tabs.some((other) => other !== tab && labelOf(other) === labelOf(tab)))));
+  const labelsOfTabs = new Map(found.flatMap(({ tabs }) => tabs.map((tab) => [tab, labelOf(tab)] as const)));
+  const repeated = new Set(found.flatMap(({ tabs }) => tabs.filter((tab) => tabs.some((other) => other !== tab && labelsOfTabs.get(other) === labelsOfTabs.get(tab)))));
   // All of them are paired before any is written: a panel's new text could be read as part of another's label.
   const labels = new Map<Element, string>();
   const written = new Set<Element>();
   for (const [panel, [tab, ...others]] of claims) {
-    const label = labelOf(tab!);
+    const label = labelsOfTabs.get(tab!)!;
     // A code block would show the label as code, and a table cell is written in one line, where nothing can be quoted.
     if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
   const filled = [...everyPanel].filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
-  for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab))) list.remove();
+  const withPanels = new Set(found.flatMap(({ list, shape }) => list.querySelector(shape.panel) === null ? [] : [list]));
+  for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab)) && !withPanels.has(list)) list.remove();
   for (const [panel, label] of labels) quote(panel, label);
   return repeated.size === 0 && (filled.length < 2 || filled.every((panel) => labels.has(panel)));
 }

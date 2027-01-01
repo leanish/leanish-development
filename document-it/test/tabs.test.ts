@@ -76,6 +76,11 @@ describe("a website's tabs", () => {
     expect(text).not.toContain("**");
   });
 
+  it("keep their content when it's inside the list of labels", () => {
+    const html = '<div role="tablist"><button role="tab" id="n">npm</button><button role="tab" id="y">Yarn</button><div role="tabpanel" aria-labelledby="n">npm install widget</div><div role="tabpanel" aria-labelledby="y">yarn add widget</div></div>';
+    expect(read(html).text).toBe(LABELLED);
+  });
+
   it("don't count in the navigation, which the export leaves out", () => {
     const { text, problem } = read('<nav><div role="tabpanel">a</div><div role="tabpanel">b</div></nav><p>Install widget.</p>');
     expect({ text, problem }).toEqual({ text: "Install widget.", problem: undefined });
