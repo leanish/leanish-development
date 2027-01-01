@@ -73,7 +73,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **A `take-early` authorization belongs to the decision on its issue.** If secure-it replaces that issue, wait for the fix decision to appear again. A new authorization needs its own reason and label.
 - **A failed lookup can cost you a `take-early` authorization.** When secure-it can't tell who published a version, or its Maven POM is missing, that run can replace the fix's issue with another that has no authorization. The findings stay tracked: when the fix appears again, give it its own reason and label.
 - **An early PR that was moved to another base branch is missing from the issue's attempts** if secure-it hadn't recorded the PR's number yet, several PRs came from its branch and none targets the base any more, because nothing says which one it was. Without that number, it's also missing if the attempt was to update a PR that was already open, even when it's the only one from its branch.
-- **An early attempt already recorded as failed stays failed after upgrade,** even if its PR could now be identified. Recovery only revisits unfinished attempts.
+- **An early attempt already recorded as failed stays failed after upgrade,** even if its PR could now be identified: recovery doesn't look at it again.
 - **The upgrade reminder for open issues from before 0.13.0 appears in the run's log and in the `notes` of its result.** The scheduled summary only counts it. If you use that one, follow [0.13.0's upgrade steps](../CHANGELOG.md#0130---2026-12-30) to identify which issues to close.
 
 **Closing an issue:**
@@ -141,8 +141,12 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 
 - **With `--publish`, nobody reads the comment first.** It can quote private code, or miss a vulnerability and discuss it in public.
 - **Its comments aren't signed.** A pre-acceptance is recognized by the account that wrote it and a mark in the comment, so any program that uses your login can write one.
+- **It only recognizes its own comments from the account it runs with.** If two people publish on the same repository, each with their own account, one run can contradict the other's.
+- **On a disk that ignores case, as a Mac's usually does, folders whose names differ only in case are mixed** in the copy it reads, so it can miss a problem that only other systems have.
+- **The report's prose is Markdown:** a name written there without code marks can lose its underscores, and a link can be clicked. The evidence, the proposed change and the criteria show names as they are.
+- **It can ask a question on a locked issue,** where its author may not be able to answer.
 - **An issue can change during the last check, or between it and the write,** because GitHub can't do all that at once. The gap is small.
-- **It doesn't see your other issues, the Git history, or the issue's images and links.** [The rest of its limits](../triage-it/README.md#good-to-know).
+- **It doesn't see your other issues or the Git history, and doesn't open the issue's images and links.** [The rest of its limits](../triage-it/README.md#good-to-know).
 
 ### Publishing @leanish/agent-runtime
 
