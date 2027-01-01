@@ -1,3 +1,4 @@
+import { Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
 
 import { type Answer, assertActionable, markdownReport, PRIVATE_REPLY, triageOf } from "../src/report.ts";
@@ -5,6 +6,14 @@ import { ANSWER, TICKET } from "./fixtures.ts";
 
 const CLONE = { projectId: "leanish/widget", path: "/tmp/x/repository", branch: "main", headSha: "0123456789", files: new Set(["src/client.ts"]) };
 const reportOf = (answer: Partial<Answer>, ticket = TICKET) => markdownReport(triageOf(ticket, CLONE, { ...ANSWER, ...answer }));
+
+/** What the page shows as code. */
+function codeIn(markdown: string): ReadonlyArray<string | null> {
+  const walker = new Parser().parse(markdown).walker();
+  const code = [];
+  for (let event = walker.next(); event !== null; event = walker.next()) if (event.entering && event.node.type.startsWith("code")) code.push(event.node.literal);
+  return code;
+}
 
 describe("assertActionable", () => {
   it.each<[string, Partial<Answer>]>([
@@ -56,7 +65,7 @@ describe("markdownReport", () => {
 
 ## Evidence
 
-- src/client.ts:1: RETRIES is 3
+- \`src/client.ts\`:1: RETRIES is 3
 
 ## Proposed change
 
@@ -66,7 +75,9 @@ Set RETRIES to 5 in src/client.ts.
 
 ## Done when
 
+\`\`\`markdown
 - It retries 5 times.
+\`\`\`
 
 ## Risks
 
@@ -98,7 +109,7 @@ Thanks, we'll do it.
   });
 
   it("points out a file that doesn't exist", () => {
-    expect(reportOf({ evidence: [{ file: "src/made-up.ts", shows: "x" }] })).toContain("- src/made-up.ts **(the repository has no such file)**: x");
+    expect(reportOf({ evidence: [{ file: "src/made-up.ts", shows: "x" }] })).toContain("- `src/made-up.ts` **(the repository has no such file)**: x");
   });
 
   it("leaves nothing from the ticket hidden, or able to act on the page or the terminal", () => {
@@ -109,9 +120,9 @@ Thanks, we'll do it.
     for (const hidden of ["<!--", "\u001B", "\u200B"]) expect(report).not.toContain(hidden);
   });
 
-  it("has the criteria as they are, to copy", () => {
-    const criteria = (acceptanceCriteria: string[]) => reportOf({ acceptanceCriteria }).split("## Done when\n\n")[1]!.split("\n\n## ")[0];
-    expect(criteria(["It retries."])).toBe("- It retries.");
-    expect(criteria(["It retries.", "It prints:\n  a  b"])).toBe("```markdown\n- It retries.\n- It prints:\n  a  b\n```");
+  it.each(["src/__init__.py", "docs/*name*.md", "a`b``c", "`a`", "src/[id]/<b>.ts"])("shows %s as it is, in the evidence and in the criteria", (name) => {
+    const code = codeIn(reportOf({ evidence: [{ file: name, shows: "x" }], acceptanceCriteria: [`${name} is there.`, "It prints:\n  a  b"] }));
+    expect(code).toContain(name);
+    expect(code).toContain(`- ${name} is there.\n- It prints:\n  a  b\n`);
   });
 });
