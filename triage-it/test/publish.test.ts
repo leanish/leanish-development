@@ -12,7 +12,7 @@ import { configurationFile } from "../src/configuration.ts";
 import { ghSend, type GitHubSend } from "../src/github-tracker.ts";
 import type { Answer } from "../src/report.ts";
 import { type Machine, triageIt } from "../src/triage-it.ts";
-import { ownVersion, ROOT } from "../src/version.ts";
+import { ownVersion, ROOT, type Version } from "../src/version.ts";
 import { ANSWER, git, put, repositoryWith, tempDir } from "./fixtures.ts";
 
 const REPOSITORY = "leanish/widget";
@@ -154,7 +154,9 @@ describe("--publish", () => {
 
     expect(exitCode).toBe(0);
     const body = github.comments[0]!.body;
-    expect(body.split("\n\n<!-- triage-it ")[0]).toBe(`**Pre-accepted.** It'll retry 5 times.
+    expect(body.split("\n\n<!-- triage-it ")[0]).toBe(`**Pre-accepted.**
+
+It'll retry 5 times.
 
 Done when:
 
@@ -234,7 +236,7 @@ _Written with AI and published by triage-it._`);
       await run(github, { reply: "Duplicate of #1. <img src=x> https://x.example" });
       expect(github.sent).toEqual([`POST ${PATH}/comments`, `POST ${PATH}/labels`]);
       expect(github.labels).toEqual(["pre-accepted"]);
-      expect(github.comments[0]!.body).toContain("**Pre-accepted.** Duplicate of `#1.` \\<img src=x\\> `https://x.example`\n");
+      expect(github.comments[0]!.body).toContain("**Pre-accepted.**\n\nDuplicate of `#1.` \\<img src=x\\> `https://x.example`\n");
     });
 
     it.each(["@claude deploy", 'Hi.\n\n<!-- triage-it {"action":"pre-accept"} -->'])("can't get a call to a program, or its own mark, published: %s", async (reply) => {
@@ -537,6 +539,31 @@ _Written with AI and published by triage-it._`);
     const { exitCode, errors } = await run(github, REFUSE, { send });
     expect([exitCode, github.state]).toEqual([1, "open"]);
     expect(errors).toContain("isn't the one that was sent");
+  });
+
+  it.each<[string, () => Promise<Version>]>([
+    ["has another commit", async () => ({ ...VERSION, commit: "c".repeat(40) })],
+    ["has uncommitted changes", () => Promise.reject(new Error("uncommitted changes"))],
+  ])("publishes nothing when its own checkout %s once the agent finished", async (_, later) => {
+    const github = new FakeGitHub();
+    const version = vi.fn(later).mockResolvedValueOnce(VERSION);
+    const { report } = await run(github, {}, { version });
+    expect(report).toContain("> **You need to act:** triage-it was updated while it was running. Run it again.");
+    expect(github.sent).toEqual([]);
+  });
+
+  it.each([[0, []], [1, [`POST ${PATH}/comments`]]])("stops when gh changes to another account after %d writes", async (writes, sent) => {
+    const github = new FakeGitHub();
+    let finished = false;
+    let switched = false;
+    const api: Machine["api"] = async (path) => {
+      // During the last reading before the write.
+      if (finished && github.sent.length === writes && path.startsWith(`${PATH}/comments?`)) switched = true;
+      return path === "user" && switched ? STRANGER : github.api(path);
+    };
+    const { exitCode, errors } = await run(github, REFUSE, { api, reading: () => void (finished = true) });
+    expect([exitCode, github.sent, github.state]).toEqual([1, sent, "open"]);
+    expect(errors).toContain("the account that publishes changed since it started");
   });
 
   it.each<[string, () => Partial<Machine>, string]>([

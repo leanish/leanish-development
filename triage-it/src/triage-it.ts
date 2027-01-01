@@ -26,7 +26,7 @@ import { type Clone, cloneOf } from "./clone.ts";
 import { assertPublishable } from "./configuration.ts";
 import { ghApi, type GitHubApi, isRepository, type IssueAddress, issueAddress, readIssue } from "./github.ts";
 import { ghSend, type GitHubSend, gitHubTracker } from "./github-tracker.ts";
-import { decide, isSame } from "./proposal.ts";
+import { decide, type Decision, isSame } from "./proposal.ts";
 import { publish } from "./publish.ts";
 import { type Answer, assertActionable, markdownReport, type Triage, triageOf } from "./report.ts";
 import { type Ticket, ticketFrom, ticketText } from "./ticket.ts";
@@ -126,8 +126,11 @@ async function preparePublication(address: IssueAddress, machine: Partial<Machin
   return {
     ticket,
     finish: async (ticket, triage) => {
+      const stop = (nothing: string): Decision => ({ nothing, needsOwner: true });
+      // Every comment says what wrote it, and the agent's instructions were read after the version.
+      const updated = await versionOf().then(({ commit }) => commit !== version.commit, () => true);
       const changed = !isSame(discussion, await tracker.read());
-      const decision = changed ? { nothing: "The issue changed while it was being read. Run it again.", needsOwner: true } : decide(triage, { discussion, account, version, now: new Date() });
+      const decision = updated ? stop("triage-it was updated while it was running. Run it again.") : changed ? stop("The issue changed while it was being read. Run it again.") : decide(triage, { discussion, account, version, now: new Date() });
       if ("nothing" in decision) {
         await write(stdout, markdownReport(triage, decision.needsOwner ? decision.nothing : ""));
         await write(stderr, `Nothing was published. ${decision.needsOwner ? "The report starts with what you need to do." : decision.nothing}\n`);
