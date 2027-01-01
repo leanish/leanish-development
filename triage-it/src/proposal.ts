@@ -13,10 +13,8 @@ export type Step = "comment" | "pre-accept" | Closing;
 export interface Proposal {
   readonly action: Action;
   readonly steps: ReadonlyArray<Step>;
-  /** Exactly what is published, when `steps` has a comment. */
+  /** Exactly what is published. */
   readonly comment: string;
-  /** The comment that an earlier run already published, when only the rest is missing. */
-  readonly published?: PublishedComment;
 }
 
 /** What to publish, or why nothing is. `needsOwner`: someone has to look at it. */
@@ -44,8 +42,6 @@ interface Mark {
   readonly ticket: string;
   /** Fingerprint of those and everything that others had written. */
   readonly discussion: string;
-  /** The project's commit that the agent read. */
-  readonly code: string;
 }
 
 export function decide(triage: Triage, context: DecisionContext): Decision {
@@ -66,40 +62,31 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   const doubtful = marks.find(({ mark }) => mark === undefined);
   if (doubtful !== undefined) return stop(`An earlier comment of triage-it was edited, so it can't tell what it already said: ${doubtful.comment.url}. Continue by hand.`);
 
-  const now: Mark = { action, ticket: ticketFingerprint(discussion), discussion: discussionFingerprint(discussion, account), code: triage.repository.commit };
-  const inForce = marks.filter(({ comment, mark }) => mark!.action === "pre-accept" && mark!.ticket === now.ticket && !closedSince(discussion, comment));
+  const now: Mark = { action, ticket: ticketFingerprint(discussion), discussion: discussionFingerprint(discussion, account) };
   const answered = marks.findLast(({ mark }) => mark!.discussion === now.discussion);
   if (answered !== undefined && answered.mark!.action !== action) return stop(`triage-it already answered this same discussion in another way: ${answered.comment.url}. Decide by hand which one stands.`);
-  if (inForce.length > 1) return stop("It has more than one pre-acceptance in force. Leave only one, by hand.");
-  if (action === "pre-accept" && inForce[0] !== undefined) return rest(action, inForce[0].comment, discussion);
-  // Only a pre-acceptance is given again: closing the issue ended the earlier one.
-  if (action !== "pre-accept" && answered !== undefined) {
+  // What an earlier run left half done is the owner's: the code, the answer or the owner's mind can have changed since.
+  const byHand = (what: string, { url }: PublishedComment): Decision => stop(`triage-it already answered this, but ${what}: ${url}. Finish by hand if the comment still holds, or delete the comment and run it again.`);
+  const nothingMissing = ({ url }: PublishedComment): Decision => ({ nothing: `triage-it already published this, and nothing is missing: ${url}`, needsOwner: false });
+  if (action === "pre-accept") {
+    const inForce = marks.findLast(({ comment, mark }) => mark!.action === "pre-accept" && mark!.ticket === now.ticket && !closedSince(discussion, comment));
+    if (inForce !== undefined) return discussion.preAccepted ? nothingMissing(inForce.comment) : byHand("the label isn't there", inForce.comment);
+  } else if (answered !== undefined) {
+    // Only a pre-acceptance is given again: closing the issue ended the earlier one.
     if (closedSince(discussion, answered.comment)) return stop(`It was closed and opened again since triage-it answered the same: ${answered.comment.url}. Answer by hand.`);
-    if (action !== "ask" && answered.mark!.code !== now.code) return stop(`triage-it already answered this for another commit of the project, and didn't close it: ${answered.comment.url}. Finish by hand.`);
-    return rest(action, answered.comment, discussion);
+    return action === "ask" ? nothingMissing(answered.comment) : byHand("the issue is still open", answered.comment);
   }
 
   const comment = commentFor(triage, now, context);
   if (comment === undefined) return stop("The draft has something that can't be published as it is: an @, which could call a person or a program, or code or spacing that would change. Post it by hand.");
   if (comment.length > MAX_COMMENT_CHARS) return stop(`The comment has ${comment.length} characters, over the limit of ${MAX_COMMENT_CHARS}. Shorten the draft and post it by hand.`);
-  return { action, comment, steps: ["comment", ...stepsAfterComment(action, discussion)] };
+  return { action, comment, steps: action === "ask" || (action === "pre-accept" && discussion.preAccepted) ? ["comment"] : ["comment", action] };
 }
 
 /** Whether nothing changed between two readings. */
 export function isSame(before: Discussion, after: Discussion): boolean {
   const compared = ({ title, body, open, lastClosedAt, labels, comments }: Discussion): string => JSON.stringify([title, body, open, lastClosedAt, labels, comments.map(({ id, authorId, body, updatedAt }) => [id, authorId, body, updatedAt])]);
   return compared(before) === compared(after);
-}
-
-function rest(action: Action, published: PublishedComment, discussion: Discussion): Decision {
-  const steps = stepsAfterComment(action, discussion);
-  if (steps.length === 0) return { nothing: `triage-it already published this, and nothing is missing: ${published.url}`, needsOwner: false };
-  return { action, steps, comment: published.body, published };
-}
-
-function stepsAfterComment(action: Action, { preAccepted }: Discussion): ReadonlyArray<Step> {
-  if (action === "ask") return [];
-  return action === "pre-accept" && preAccepted ? [] : [action];
 }
 
 /** `undefined` when something in it can't be published as it is. */
@@ -109,15 +96,16 @@ function commentFor(triage: Triage, mark: Mark, { version, now }: DecisionContex
   // In a list, a second line would be read as something else.
   if (reply === undefined || criteria.some((criterion) => criterion === undefined || criterion.includes("\n"))) return undefined;
   const [date, time] = now.toISOString().split("T") as [string, string];
+  const code = triage.repository.commit.slice(0, 7);
   const visibleText =
     mark.action === "pre-accept"
       ? [
           `**Pre-accepted.** ${reply}`,
           ["Done when:", "", ...criteria.map((criterion) => `- ${criterion}`)].join("\n"),
-          `Pre-accepted by triage-it v${version.number} (commit \`${version.commit.slice(0, 7)}\`) on ${date} at ${time.slice(0, 5)} UTC, checked against this project's commit \`${mark.code.slice(0, 7)}\`. It can be done; whether to do it is still the maintainer's decision.\n${CREDIT}`,
+          `Pre-accepted by triage-it v${version.number} (commit \`${version.commit.slice(0, 7)}\`) on ${date} at ${time.slice(0, 5)} UTC, checked against this project's commit \`${code}\`. It can be done; whether to do it is still the maintainer's decision.\n${CREDIT}`,
         ]
-      : [reply, CREDIT];
-  return [...visibleText, `<!-- triage-it ${JSON.stringify({ ...mark, version: version.commit })} -->`].join("\n\n");
+      : [reply, `Checked against this project's commit \`${code}\`.\n${CREDIT}`];
+  return [...visibleText, `<!-- triage-it ${JSON.stringify({ ...mark, version: version.commit, code: triage.repository.commit })} -->`].join("\n\n");
 }
 
 const CREDIT = "_Written with AI and published by triage-it._";

@@ -31,6 +31,7 @@ describe("plainMarkdown", () => {
     ["code between two backticks", "``a ` b``"],
     ["code left open", "`a #12"],
     ["code over two lines", "`a\nb`"],
+    ["code with a space at both ends, which the page leaves out", "Use `  10  `"],
     ["an indented line", "Use:\n  a: 1"],
     ["a first line that is indented", "    retries: 5"],
     ["code next to what would become code", "Use `src`/2"],
