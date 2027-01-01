@@ -145,6 +145,8 @@ describe("a website's tabs", () => {
     ["an id they name is repeated", '<div role="tablist"><button role="tab" aria-controls="n">npm</button><button role="tab" aria-controls="y">Yarn</button></div><div role="tabpanel" id="n">npm install widget</div><div role="tabpanel" id="y">yarn add widget</div><section hidden><div role="tabpanel" id="y">npm install old-widget</div><div role="tabpanel" id="n">yarn add old-widget</div></section>'],
     ["only one of several is in the page", '<div class="tabs-container"><ul role="tablist"><li role="tab">npm</li><li role="tab">Yarn</li></ul><div><div role="tabpanel">npm install widget</div></div></div>'],
     ["one is inside its own label", '<div role="tablist"><div role="tab" aria-controls="p0">npm <div role="tabpanel" id="p0">a</div></div><div role="tab" aria-controls="p1">Yarn <div role="tabpanel" id="p1">b</div></div></div>'],
+    ["one is inside another's label", '<div role="tablist"><div role="tab" aria-controls="p0">npm <div role="tabpanel" id="p1">b</div></div><div role="tab" aria-controls="p1">Yarn</div></div><div role="tabpanel" id="p0">a</div>'],
+    ["an empty id is all they have", '<div role="tablist"><button role="tab">npm</button></div><div role="tabpanel" id="">a</div><div role="tabpanel">b</div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");
@@ -154,6 +156,10 @@ describe("a website's tabs", () => {
     expect(read('<div role="tabpanel">a</div>').problem).toBeUndefined();
     expect(read('<div role="tabpanel">a</div><div role="tabpanel"></div>').problem).toBeUndefined();
     expect(read('<div role="tablist"><button role="tab">Browse</button><button role="tab">Browse</button></div><p>Setup</p>')).toMatchObject({ text: "Setup" });
+  });
+
+  it("aren't affected by empty ids elsewhere", () => {
+    expect(read(`<h2 id="">Setup</h2><div class="tabs-container"><ul role="tablist"><li role="tab">npm</li></ul><div><div role="tabpanel" id="">a</div></div></div>`).text).toBe(`## Setup\n\n${quoted(["npm", "a"])}`);
   });
 
   it("leave the other text of their list", () => {

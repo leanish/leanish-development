@@ -16,6 +16,8 @@ const SHAPES: ReadonlyArray<Shape> = [
   { set: ".vp-code-group", list: ".vp-code-group > .tabs", tab: "label", panel: ".vp-code-group > .blocks > *" },
 ];
 
+const ANY_PANEL = SHAPES.map(({ panel }) => panel).join(", ");
+
 /**
  * Quotes each panel in `content` under its tab's label, so that where it ends can be told too. False when a panel
  * that could be one of several is left without its own, so nobody could tell what it's for.
@@ -27,7 +29,7 @@ export function labelTabs(content: Element): boolean {
   const everyPanel = new Set(SHAPES.flatMap((shape) => all(content, shape.panel)));
   // An id that several elements have tells none of them apart.
   const ids = new Map<string, number>();
-  for (const { id } of all(content, "[id]")) ids.set(id, (ids.get(id) ?? 0) + 1);
+  for (const { id } of all(content, "[id]:not([id=''])")) ids.set(id, (ids.get(id) ?? 0) + 1);
   const names = (element: Element, attribute: string, other: Element): boolean =>
     ids.get(other.id) === 1 && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
   const claims = new Map<Element, Set<Element>>();
@@ -50,7 +52,7 @@ export function labelTabs(content: Element): boolean {
   for (const [panel, [tab, ...others]] of claims) {
     const label = labelsOfTabs.get(tab!)!;
     // A code block would show the label as code, and a table cell is written in one line, where nothing can be quoted.
-    if (others.length > 0 || label === "" || tab!.contains(panel) || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
+    if (others.length > 0 || label === "" || tab!.querySelector(ANY_PANEL) !== null || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
