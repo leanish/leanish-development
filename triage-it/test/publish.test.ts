@@ -181,6 +181,8 @@ _Written with AI and published by triage-it._`);
     ["needs the owner's decision", { ...ASK, questions: [], ownerDecision: "Whether to support Java 17." }, "decide this first: Whether to support Java 17."],
     ["is answered with a file that doesn't exist", { evidence: [{ file: "src/made-up.ts", shows: "x" }] }, "src/made-up.ts"],
     ["has an answer with an @", { ...DONE, reply: "Run `npm install @example/widget`." }, "can't be published as it is"],
+    ["has an answer that is indented code", { ...DONE, reply: "    retries: 5" }, "can't be published as it is"],
+    ["has an answer with code next to a path", { ...REFUSE, reply: "Use `src`/2" }, "can't be published as it is"],
     ["has a criterion with an @", { acceptanceCriteria: ["`npm install @example/widget` works."] }, "can't be published as it is"],
     ["has a criterion of two lines", { acceptanceCriteria: ["It prints:\na"] }, "can't be published as it is"],
     ["can be done, without evidence", { evidence: [] }, "cites nothing from the repository"],

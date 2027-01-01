@@ -17,22 +17,19 @@ const NEEDS_CHANGES = /@(?=\S)|``|\t|^ +\S/m;
  * can't show it without changing it.
  */
 export function plainMarkdown(text: string): string | undefined {
-  const lines = text.trim().split("\n").map((line) => line.trimEnd());
+  const lines = text.split("\n");
   const unpaired = lines.some((line) => line.split("`").length % 2 === 0);
-  if (unpaired || NEEDS_CHANGES.test(lines.join("\n")) || !text.isWellFormed() || visible(text) !== text) return undefined;
-  return lines
-    .map(plainLine)
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n");
+  if (unpaired || NEEDS_CHANGES.test(text) || !text.isWellFormed() || visible(text) !== text) return undefined;
+  const shown = lines.map(plainLine).join("\n");
+  // Two code spans that touch would be read as something else, and only a space could part them.
+  return shown.includes("``") ? undefined : shown;
 }
 
 function plainLine(line: string): string {
   return line
     .split(/(`[^`]+`)/)
     .flatMap((part, i) => (i % 2 === 1 ? [part] : part.split(/(\s+)/).map(plainWord)))
-    .filter((part) => part !== "")
-    // Two code spans that touch would be read as something else.
-    .reduce((all, part) => (all.endsWith("`") && part.startsWith("`") ? `${all} ${part}` : all + part), "");
+    .join("");
 }
 
 function plainWord(word: string): string {

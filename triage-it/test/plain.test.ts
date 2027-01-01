@@ -19,10 +19,9 @@ describe("plainMarkdown", () => {
     ["a command for a bot", "Hello\n/close now", "Hello\n`/close` now"],
     ["a formula", "$x$", "`$x$`"],
     ["emphasis and a task", "*a* __b__ ~~c~~ [ ] d\\", "\\*a\\* \\_\\_b\\_\\_ \\~\\~c\\~\\~ \\[ \\] d\\\\"],
-    ["code next to a reference", "`a`#12`b`", "`a` `#12` `b`"],
   ])("disables %s", (_, text, plain) => expect(plainMarkdown(text)).toBe(plain));
 
-  it("keeps the spacing of code", () => expect(plainMarkdown(" Use `a  b`.  \n\n\n\nBye ")).toBe("Use `a  b`.\n\nBye"));
+  it("keeps the spacing", () => expect(plainMarkdown("Use `a  b`.  \n\n\n\nBye \n")).toBe("Use `a  b`.  \n\n\n\nBye \n"));
 
   it.each([
     ["a package's scope", "Run `npm install @example/widget`"],
@@ -33,13 +32,15 @@ describe("plainMarkdown", () => {
     ["code left open", "`a #12"],
     ["code over two lines", "`a\nb`"],
     ["an indented line", "Use:\n  a: 1"],
+    ["a first line that is indented", "    retries: 5"],
+    ["code next to what would become code", "Use `src`/2"],
     ["a tab", "a\tb"],
     ["a hidden comment", "a <!-- b -->"],
     ["what can't be seen", "a\u200Bb"],
     ["half a character", "a\uD800"],
   ])("doesn't change %s, so it can't show it", (_, text) => expect(plainMarkdown(text)).toBeUndefined());
 
-  it("leaves nothing that could act outside code, whatever the mix", () => {
+  it("leaves nothing that could act outside code, and changes nothing, whatever the mix", () => {
     const pieces = ["`", "``", "\\", "@octocat", "#12", "<b>", "](", "[", "https://x.example", " ", "\n", "a", "&", "/close", "$", "issues/8"];
     let shown = 0;
     // Every sequence of four pieces.
@@ -48,6 +49,9 @@ describe("plainMarkdown", () => {
       const plain = plainMarkdown(text);
       if (plain === undefined) continue;
       shown += 1;
+      // Without the code marks and the escapes that it adds, it's the same text.
+      const same = plain.split("`").map((part, i) => (i % 2 === 1 ? part : part.replace(/\\([\\*_[\]<>&~|])/g, "$1"))).join("");
+      expect(same).toBe(text.replaceAll("`", ""));
       for (const line of plain.split("\n")) {
         // Runs of one backtick, in pairs: so what's between them is code, and the rest isn't.
         expect(line, text).not.toContain("``");

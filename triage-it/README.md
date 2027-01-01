@@ -61,7 +61,7 @@ After the report, it publishes without asking, and says what it did, with a link
 
 **It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters, or when the issue is closed. To pre-accept or close, it must also cite something from the repository and have read the whole discussion.
 
-**It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` before anything, such as a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, an indented line, an unpaired backtick, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
+**It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` right before something else, as in a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, an indented line, an unpaired backtick, code right next to a reference or a path, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
 
 **A pre-acceptance** says when it was given, by which version and commit of triage-it, and against which commit of the project. So triage-it must run from a checkout with nothing uncommitted. It holds while the title and the description stay the same and nobody closes the issue. It's a record, not proof: any program that uses your login can write one, and the label alone means nothing.
 
