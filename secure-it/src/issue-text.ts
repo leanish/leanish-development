@@ -30,11 +30,7 @@ const MAX_BLOCKED_DETAIL_CHARS = 10_000;
 const DETAIL_CUT = " ... [truncated]";
 /** The label a person adds, after a `take-early: <reason>` comment, to let secure-it fix a waiting decision now. */
 export const TAKE_EARLY_LABEL = "take-early";
-/**
- * The label on every issue the tool opens: its listing reads only these, never the login's PRs or other issues. A person
- * who removes it takes the issue out of the tool's sight, and a run opens another for what it tracked.
- */
-export const ISSUE_LABEL = "leanish:secure-it-issue";
+export { SECURE_IT_ISSUE_LABEL as ISSUE_LABEL } from "@leanish/tool-runtime/github-issues";
 
 /**
  * Whether `value` names label `name`: GitHub matches label names ignoring case, and an issue shows the repository's

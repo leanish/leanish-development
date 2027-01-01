@@ -17,6 +17,12 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 /** GitHub logins: alphanumerics and single hyphens; `[bot]` suffixes appear on apps. */
 const LOGIN_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\[bot\])?$/;
+/**
+ * The label on every issue secure-it opens: its listing reads only these, never the login's PRs or other issues, and
+ * triage-it leaves them alone. A person who removes it takes the issue out of the tool's sight, and a run opens another
+ * for what it tracked.
+ */
+export const SECURE_IT_ISSUE_LABEL = "leanish:secure-it-issue";
 /** Conservative client cap on an issue or comment body, in UTF-16 units, as for PR bodies. */
 export const MAX_ISSUE_BODY_CHARS = 65_536;
 export const MAX_ISSUE_TITLE_CHARS = 256;

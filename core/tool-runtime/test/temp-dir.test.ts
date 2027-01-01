@@ -1,9 +1,10 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { expect, it, vi } from "vitest";
 
 import { withTempDir } from "../src/temp-dir.ts";
-import { tempDir } from "./fixtures.ts";
 
 const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 const listeners = () => SIGNALS.map((signal) => process.listenerCount(signal));
@@ -18,7 +19,7 @@ it.each([false, true])("stops listening for signals once it's done (its removal 
   removal.fails = fails;
   const before = listeners();
   let directory = "";
-  const done = withTempDir(tempDir(), "x-", async (path) => {
+  const done = withTempDir("widget-it", mkdtempSync(join(tmpdir(), "tool-runtime-test-")), "x-", async (path) => {
     directory = path;
     expect(listeners()).toEqual(before.map((count) => count + 1));
   });

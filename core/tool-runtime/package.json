@@ -2,7 +2,7 @@
   "name": "@leanish/tool-runtime",
   "version": "0.0.0",
   "private": true,
-  "description": "What secure-it and bump-it share: config, their PRs on GitHub (publication with race checks, review ticks), and the command around a run.",
+  "description": "What the tools share: config, their PRs on GitHub (publication with race checks, review ticks), the command around a run, and what they print.",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
@@ -58,6 +58,8 @@
     "./review": "./src/review.ts",
     "./sandboxed": "./src/sandboxed.ts",
     "./secrets": "./src/secrets.ts",
+    "./temp-dir": "./src/temp-dir.ts",
+    "./terminal": "./src/terminal.ts",
     "./undecided-moves": "./src/undecided-moves.ts",
     "./test/fake-github": "./test/fake-github.ts",
     "./test/fake-issues": "./test/fake-issues.ts",

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- [triage-it](triage-it/README.md): it reads a GitHub issue against the project's code and says whether it can be done, what it
+  would take or what's missing, with evidence and a draft reply. It publishes nothing by default. With `--publish`, and only
+  in the repositories you list, it comments, pre-accepts or closes the issue for you.
+
 ### Changed
 
 - `doctor --java` blocks when `JAVA_HOME` isn't empty but lacks `bin/java` or `bin/javac`, and names what's missing. It checked the

@@ -314,7 +314,7 @@ their environment allows them. Report these skips separately from passed tests:
 - **Seatbelt** (`runSandboxed`): only on macOS where `codex sandbox` can apply a sandbox inside the current process.
 - **macOS only:** the launchd plist checks and `run.sh`'s contract tests.
 - **Real Claude Code** (document-it's read limits): only with `DOCUMENT_IT_CLAUDE_TESTS=1`, which CI doesn't set. It needs
-  a signed-in Claude Code and spends tokens.
+  a signed-in Claude Code and spends tokens. triage-it's are the same, with `TRIAGE_IT_CLAUDE_TESTS=1`.
 
 The reusable workflow also inventories base/head and runs the gate on the exact PR candidate.
 

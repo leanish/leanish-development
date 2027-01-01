@@ -29,6 +29,8 @@
   "include": [
     "src/**/*.ts",
     "test/**/*.ts",
-    "../core/agent-runtime/src/**/*.ts"
+    "../core/agent-runtime/src/**/*.ts",
+    "../core/tool-runtime/src/**/*.ts",
+    "../core/gate/src/**/*.ts"
   ]
 }

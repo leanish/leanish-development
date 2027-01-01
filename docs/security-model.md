@@ -124,3 +124,13 @@ secure-it keeps its record hidden in the issue's description, which anyone who c
 ### Scheduled app tasks
 
 An app task runs one exact launcher command outside the app's sandbox. So run it from its own folder (`~/.local/share/leanish/tasks/<task>`), never the tools' checkout: the task can write in its folder, and must not be able to change what it launches. [Setup](../core/setup/commands.md#local-app-schedules) prepares that folder. For a Claude task, check yourself which folder it really runs in, and that its permission mode doesn't approve edits outside it.
+
+## triage-it
+
+It reads issues that anyone can write, and the rules above for secure-it and bump-it aren't its own: it has no tokens, and uses your `gh` and Git logins.
+
+- **The agent never gets them.** The command reads the issue and clones the code before the agent starts, and other code publishes after it finishes.
+- **The agent can only read** the ticket and a new clone of the default branch. It can't run commands, edit files or browse the web.
+- **The issue chooses nothing.** The repository, the model and `--publish` come from your command, and `publishIn` in your configuration says where it may write.
+- **What it can write is fixed:** one comment, the label `pre-accepted`, and closing that issue. The code does nothing else, though your login could.
+- **It publishes without asking,** so what the agent wrote reaches the issue before anyone reads it. Leave `--publish` off where that would matter. [What it checks first](../triage-it/README.md#let-it-publish), and [its limits](coverage-gaps.md#triage-it).

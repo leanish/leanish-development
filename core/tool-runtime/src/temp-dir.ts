@@ -6,8 +6,8 @@ import { terminal } from "./terminal.ts";
 
 const SIGNALS: ReadonlyArray<NodeJS.Signals> = ["SIGINT", "SIGTERM", "SIGHUP"];
 
-/** A private directory in `parent` that's gone when `use` settles, and also when a signal ends the process. */
-export async function withTempDir<T>(parent: string, prefix: string, use: (directory: string) => Promise<T>): Promise<T> {
+/** A private directory in `parent` that's gone when `use` settles, and also when a signal ends the process. `tool` signs the message when it can't be removed. */
+export async function withTempDir<T>(tool: string, parent: string, prefix: string, use: (directory: string) => Promise<T>): Promise<T> {
   let directory: string | undefined;
   let handling = false;
   const stop = (): void => {
@@ -23,7 +23,7 @@ export async function withTempDir<T>(parent: string, prefix: string, use: (direc
     try {
       if (directory !== undefined) rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     } catch (err) {
-      terminal(process.stderr).write(`document-it: couldn't remove ${directory}: ${(err as Error).message}\n`);
+      terminal(process.stderr).write(`${tool}: couldn't remove ${directory}: ${(err as Error).message}\n`);
     }
     stop();
     process.kill(process.pid, signal);

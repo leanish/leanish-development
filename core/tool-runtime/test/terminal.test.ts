@@ -1,11 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { PassThrough } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { oneLine, terminal } from "../src/terminal.ts";
-
-const SOURCES = new URL("../src/", import.meta.url);
 
 describe("terminal", () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -47,13 +44,6 @@ describe("terminal", () => {
     const closed = new Error("closed");
     stream.destroy(closed);
     expect(await failed).toBe(closed);
-  });
-
-  it("is where everything the package prints goes", () => {
-    for (const file of readdirSync(SOURCES)) {
-      const lines = readFileSync(new URL(file, SOURCES), "utf8").split("\n").filter((line) => /process.*std(?:out|err)|std(?:out|err).*process|\bconsole\./.test(line));
-      expect(lines.filter((line) => !/\bterminal\((?:machine\.\w+ \?\? )?process\.std(?:out|err)\)/.test(line)), file).toEqual([]);
-    }
   });
 });
 

@@ -9,7 +9,7 @@ import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 import { type ExportRecord, type Origin, readRecord, RECORD, unlistedFiles } from "./export-record.ts";
 import { readOwnFile, realPath } from "./own-file.ts";
 import { MAX_PAGE_BYTES, type Page, PageWriter, type SkippedPage } from "./pages.ts";
-import { withTempDir } from "./temp-dir.ts";
+import { withTempDir } from "@leanish/tool-runtime/temp-dir";
 
 /** One source's pages, copied. */
 export interface ExternalDocs {
@@ -26,7 +26,7 @@ export interface ExternalDocs {
  * no page to read, fails.
  */
 export async function withExternalDocs<T>(name: string, directory: string, readDenied: ReadonlyArray<string>, use: (docs: ExternalDocs) => Promise<T>): Promise<T> {
-  return withTempDir(tmpdir(), "document-it-", async (copy) => {
+  return withTempDir("document-it", tmpdir(), "document-it-", async (copy) => {
     const docs = await copyExport(name, directory, readDenied, copy).catch((err: Error) => {
       throw new Error(`${name}: ${err.message}`);
     });
