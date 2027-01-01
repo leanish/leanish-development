@@ -280,7 +280,7 @@ function toMarkdown(): TurndownService {
   service.escape = (text) => text;
   service.addRule("code block", { filter: "pre", replacement: (_, node) => `\n\n${fenced(node.textContent!.replace(/\n$/, ""))}\n\n` });
   // The default rule also starts a line after U+2028 and U+2029, which Markdown doesn't: its mark would be part of the text.
-  service.addRule("quote", { filter: "blockquote", replacement: (text) => `\n\n> ${text.trim().replaceAll("\n", "\n> ")}\n\n` });
+  service.addRule("quote", { filter: "blockquote", replacement: (text) => `\n\n> ${text.replace(/^\n+/, "").replace(/(?<!\n)\n+$/, "").replaceAll("\n", "\n> ")}\n\n` });
   // Some themes lay out code blocks in tables.
   service.addRule("table cell", { filter: (node) => ["TD", "TH"].includes(node.nodeName) && node.querySelector("pre") === null, replacement: (text) => `${text.trim().replace(/\s+/g, " ")} | ` });
   service.addRule("table row", { filter: (node) => node.nodeName === "TR" && node.querySelector("pre") === null, replacement: (text) => `\n${text.trim()}\n` });

@@ -141,14 +141,28 @@ describe("a website's tabs", () => {
     ["VitePress's labels aren't in the order of their buttons", '<div class="vp-code-group"><div class="tabs"><input type="radio" id="a"><input type="radio" id="b"><label for="b">Yarn</label><label for="a">npm</label></div><div class="blocks"><div>npm install widget</div><div>yarn add widget</div></div></div>'],
     ["Material's labels aren't in the order of their buttons", '<div class="tabbed-set"><input id="a" type="radio"><input id="b" type="radio"><div class="tabbed-labels"><label for="b">Yarn</label><label for="a">npm</label></div><div class="tabbed-content"><div class="tabbed-block">npm install widget</div><div class="tabbed-block">yarn add widget</div></div></div>'],
     ["labels name no button", '<div class="vp-code-group"><div class="tabs"><input type="radio"><label>npm</label><input type="radio"><label>Yarn</label></div><div class="blocks"><div>npm install widget</div><div>yarn add widget</div></div></div>'],
+    ["another kind's are in a container with Docusaurus's class", '<div class="tabs-container"><ul role="tablist"><li><button role="tab" data-bs-target="#n">npm</button></li><li><button role="tab" data-bs-target="#y">Yarn</button></li></ul><div><div role="tabpanel" id="y">yarn add widget</div><div role="tabpanel" id="n">npm install widget</div></div></div>'],
+    ["an id they name is repeated", '<div role="tablist"><button role="tab" aria-controls="n">npm</button><button role="tab" aria-controls="y">Yarn</button></div><div role="tabpanel" id="n">npm install widget</div><div role="tabpanel" id="y">yarn add widget</div><section hidden><div role="tabpanel" id="y">npm install old-widget</div><div role="tabpanel" id="n">yarn add old-widget</div></section>'],
+    ["only one of several is in the page", '<div class="tabs-container"><ul role="tablist"><li role="tab">npm</li><li role="tab">Yarn</li></ul><div><div role="tabpanel">npm install widget</div></div></div>'],
+    ["one is inside its own label", '<div role="tablist"><div role="tab" aria-controls="p0">npm <div role="tabpanel" id="p0">a</div></div><div role="tab" aria-controls="p1">Yarn <div role="tabpanel" id="p1">b</div></div></div>'],
     ["there is no list", '<div role="tabpanel">a</div><div role="tabpanel">b</div>'],
   ])("can't be told apart when %s", (_, html) => {
     expect(read(html).problem).toBe("it has tabs, and which label is whose can't be told");
   });
 
-  it("are no problem when only one is in the page, or they are empty", () => {
-    expect(read('<div><div role="tablist"><button role="tab">npm</button><button role="tab">Yarn</button></div><div role="tabpanel">a</div></div>').problem).toBeUndefined();
+  it("are no problem when nothing says there are others, or they are empty", () => {
+    expect(read('<div role="tabpanel">a</div>').problem).toBeUndefined();
     expect(read('<div role="tabpanel">a</div><div role="tabpanel"></div>').problem).toBeUndefined();
+    expect(read('<div role="tablist"><button role="tab">Browse</button><button role="tab">Browse</button></div><p>Setup</p>')).toMatchObject({ text: "Setup" });
+  });
+
+  it("leave the other text of their list", () => {
+    const html = '<div role="tablist"><button role="tab" id="n">npm</button><button role="tab" id="y">Yarn</button><p>Use a test project.</p></div><div role="tabpanel" aria-labelledby="n">npm install widget</div><div role="tabpanel" aria-labelledby="y">yarn add widget</div>';
+    expect(read(html).text).toBe(`Use a test project.\n\n${LABELLED}`);
+  });
+
+  it("don't change how another quote starts and ends", () => {
+    expect(read("<blockquote>\u00a0<p>Note</p>\u00a0</blockquote>").text).toMatch(/^> \u00a0/);
   });
 
   it("don't get in the way when a page has an empty list outside any set", () => {

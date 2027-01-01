@@ -10,21 +10,26 @@ interface Shape {
 
 // Those with a set, Docusaurus, Material for MkDocs and VitePress, name no tab's panel: they write both in the same order.
 const SHAPES: ReadonlyArray<Shape> = [
-  { set: ".theme-tabs-container, .tabs-container", list: "[role=tablist]", tab: "[role=tab]", panel: "[role=tabpanel]" },
+  { set: ".theme-tabs-container, .tabs-container", list: ":is(.theme-tabs-container, .tabs-container) > ul[role=tablist]", tab: "li[role=tab]", panel: "[role=tabpanel]" },
   { list: "[role=tablist]", tab: "[role=tab]", panel: "[role=tabpanel]" },
   { set: ".tabbed-set", list: ".tabbed-labels", tab: "label", panel: ".tabbed-block" },
   { set: ".vp-code-group", list: ".vp-code-group > .tabs", tab: "label", panel: ".vp-code-group > .blocks > *" },
 ];
 
 /**
- * Quotes each panel in `content` under its tab's label, so that where it ends can be told too. False when two tabs of a list have the same label, or a page
- * with several panels leaves one without its own, so nobody could tell what it's for.
+ * Quotes each panel in `content` under its tab's label, so that where it ends can be told too. False when a panel
+ * that could be one of several is left without its own, so nobody could tell what it's for.
  */
 export function labelTabs(content: Element): boolean {
   const found = SHAPES.flatMap((shape) =>
     all(content, shape.list).map((list) => ({ shape, list, tabs: all(list, shape.tab).filter((tab) => tab.closest(shape.list) === list) })));
   // A page can mix kinds: a tab of one may name a panel of another.
   const everyPanel = new Set(SHAPES.flatMap((shape) => all(content, shape.panel)));
+  // An id that several elements have tells none of them apart.
+  const ids = new Map<string, number>();
+  for (const { id } of all(content, "[id]")) ids.set(id, (ids.get(id) ?? 0) + 1);
+  const names = (element: Element, attribute: string, other: Element): boolean =>
+    ids.get(other.id) === 1 && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
   const claims = new Map<Element, Set<Element>>();
   const claim = (panel: Element, tab: Element) => void claims.set(panel, (claims.get(panel) ?? new Set()).add(tab));
   for (const { tabs } of found) {
@@ -45,15 +50,16 @@ export function labelTabs(content: Element): boolean {
   for (const [panel, [tab, ...others]] of claims) {
     const label = labelsOfTabs.get(tab!)!;
     // A code block would show the label as code, and a table cell is written in one line, where nothing can be quoted.
-    if (others.length > 0 || label === "" || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
+    if (others.length > 0 || label === "" || tab!.contains(panel) || repeated.has(tab!) || panel.parentElement!.closest("pre") !== null || panel.closest("td, th") !== null) continue;
     labels.set(panel, label);
     written.add(tab!);
   }
   const filled = [...everyPanel].filter((panel) => panel.textContent!.trim() !== "" || panel.querySelector("img[src]") !== null);
-  const withPanels = new Set(found.flatMap(({ list, shape }) => list.querySelector(shape.panel) === null ? [] : [list]));
-  for (const { list, tabs } of found) if (tabs.length > 0 && tabs.every((tab) => written.has(tab)) && !withPanels.has(list)) list.remove();
+  const alternatives = filled.length > 1 || found.some(({ tabs }) => tabs.length > 1);
+  // Not their list, which can hold other text.
+  for (const tab of written) tab.remove();
   for (const [panel, label] of labels) quote(panel, label);
-  return repeated.size === 0 && (filled.length < 2 || filled.every((panel) => labels.has(panel)));
+  return !alternatives || filled.every((panel) => labels.has(panel));
 }
 
 /** The panels in the set that `list`'s generator writes, if it's one that does and no other list is in it. */
@@ -74,10 +80,6 @@ function radiosAgree(list: Element, { set, tab, panel }: Shape, tabs: ReadonlyAr
 function ownOf(container: Element, selector: string, list: Element, panel: string, content: Element): ReadonlyArray<Element> {
   const around = (element: Element) => element.parentElement!.closest(panel) ?? content;
   return all(container, selector).filter((element) => around(element) === around(list));
-}
-
-function names(element: Element, attribute: string, other: Element): boolean {
-  return other.id !== "" && (element.getAttribute(attribute) ?? "").split(/\s+/).includes(other.id);
 }
 
 /** An explicit `aria-label` when there is one, then the tab's text, without what's only decoration or hidden. None for a tab that takes its name from another element, which isn't read. */

@@ -4,9 +4,9 @@
 
 ### Added
 
-- document-it's website export quotes each tab's content under its label, so the audit can tell which platform, version or
-  package manager a command is for. It knows [the usual kinds of tabs](docs/coverage-gaps.md#document-it). If
-  two or more tabs of a page have content and it can't tell the label of one, the page goes to "Not checked". It used to be
+- document-it's website export quotes the content of each tab it recognizes under its label, so the audit can tell which platform, version or
+  package manager a command is for. See [which ones](docs/coverage-gaps.md#document-it).
+  If it can't tell which of several tabs a content is from, the page goes to "Not checked". It used to be
   exported without labels, so read that list after you export again.
 
 ## 0.14.0 - 2027-01-01
