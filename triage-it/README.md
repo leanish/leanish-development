@@ -59,13 +59,13 @@ After the report, it publishes without asking, and says what it did, with a link
 
 **"Pre-accepted" means that triage-it thinks it can be done,** not that you want it, and the comment says so. It isn't permission for anyone, person or agent, to start working.
 
-**It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters, or when the issue is closed. To pre-accept or close, it must also cite something from the repository and have read the whole discussion.
+**It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters (an emoji can count as several), or when the issue is closed. To pre-accept or close, it must also cite something from the repository and have read the whole discussion.
 
 **It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` right before something else, as in a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, several spaces together outside code, an indented line, an unpaired backtick, code with a space at both ends, code right next to a reference or a path, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
 
 **A pre-acceptance** says when it was given, by which version and commit of triage-it, and against which commit of the project. So triage-it must run from a checkout with nothing uncommitted. It holds while the title and the description stay the same and nobody closes the issue. It's a record, not proof: any program that uses your login can write one, and the label alone means nothing: triage-it never takes it away.
 
-**It looks at the issue again before each step.** If it, its labels or its comments changed, it stops. GitHub can't check and write at once, so a small gap remains. It doesn't look at the code again: the project can get new commits while the agent reads, so every comment says which one it was checked against.
+**It looks at the issue again before each step.** If it, its labels or its comments changed, it stops. GitHub can't give everything at once, nor check and write at once, so it can miss a change made in the last second or two: for example, it can close an issue just as its author edits a comment. If that happens, open it again. It doesn't look at the code again: the project can get new commits while the agent reads, so every comment says which one it was checked against.
 
 **It doesn't finish what it left half done.** If a step fails after the comment, or someone removed the label, it won't try again by itself: while that answer is still about the same discussion, or the pre-acceptance still holds, the next run says what's missing and where the comment is. If the comment is still right, finish by hand. To start over while the issue is open, delete what triage-it said there and run it again. When nothing is missing, it doesn't repeat itself. If you edited one of its comments and it can still tell that it's its own, or this time the agent gives another verdict on the same discussion, it stops and leaves that issue to you.
 
@@ -91,7 +91,8 @@ A ticket can still try to skew the verdict, or get text from the repository quot
 - **It's a model's opinion.** Two runs can differ. The exit code is 0 whatever the verdict.
 - **It doesn't look at your other issues or pull requests,** so it finds a duplicate only if the ticket mentions it, and can't check the other one. It doesn't see the Git history either.
 - **It doesn't open images or links.** If what matters is in a screenshot, it can't tell.
-- **Of a long discussion it reads the newest comments,** up to 200 and about 200,000 characters in all, and says how many it left out. A description that doesn't fit is an error.
+- **Of a long discussion it reads the newest comments,** between 101 and 200 when there are more than that, and about 200,000 characters in all, and says how many it left out. A description that doesn't fit is an error.
+- **It can't read a repository with two files whose names differ only in case** on a disk that ignores it, as a Mac's usually does. It stops and says which.
 - **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass some 67 million characters, and each call to Git or `gh` has ten minutes to finish.
 - **It skips the issues that [secure-it](../secure-it/README.md) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
 - **The issue and the code it reads go to the model's provider.** The last line on stderr is a JSON summary, with the tokens used when they can be measured.

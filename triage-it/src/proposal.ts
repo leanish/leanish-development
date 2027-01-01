@@ -86,7 +86,7 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
 
 /** Whether nothing changed between two readings. */
 export function isSame(before: Discussion, after: Discussion): boolean {
-  const compared = ({ title, body, open, lastClosedAt, labels, comments }: Discussion): string => JSON.stringify([title, body, open, lastClosedAt, labels, comments.map(({ id, authorId, body, updatedAt }) => [id, authorId, body, updatedAt])]);
+  const compared = ({ title, body, open, locked, lastClosedAt, labels, comments }: Discussion): string => JSON.stringify([title, body, open, locked, lastClosedAt, labels, comments.map(({ id, authorId, body, updatedAt }) => [id, authorId, body, updatedAt])]);
   return compared(before) === compared(after);
 }
 

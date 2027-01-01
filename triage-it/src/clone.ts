@@ -1,3 +1,6 @@
+import { lstatSync } from "node:fs";
+import { join } from "node:path";
+
 import type { WorkingCopy } from "@leanish/agent-runtime/types/working-copy";
 
 import { run } from "./run.ts";
@@ -15,7 +18,21 @@ export async function cloneOf(repository: string, directory: string): Promise<Cl
   await git("checkout", "--quiet");
   const [headSha, branch] = (await git("rev-parse", "HEAD", "--abbrev-ref", "HEAD")).trim().split("\n") as [string, string];
   const files = (await git("ls-tree", "-r", "-z", "--name-only", "HEAD")).split("\0").filter((file) => file !== "");
+  assertKeptApart(files, directory);
   return { projectId: repository, path: directory, branch, headSha, files: new Set(files) };
+}
+
+/** A disk that ignores case, as a Mac's usually does, keeps only one of two files whose names differ just in that: the agent would read one and cite the other. */
+export function assertKeptApart(files: ReadonlyArray<string>, directory: string): void {
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    const name = file.normalize("NFC").toLowerCase();
+    const other = seen.get(name);
+    if (other !== undefined && lstatSync(join(directory, file)).ino === lstatSync(join(directory, other)).ino) {
+      throw new Error(`this disk can't keep ${JSON.stringify(other)} and ${JSON.stringify(file)} apart; set TMPDIR to a folder on one that tells upper and lower case apart`);
+    }
+    seen.set(name, file);
+  }
 }
 
 /** Removes the inherited variables that `names` matches: Git's can point it at another repository, or hold configuration. */
