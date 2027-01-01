@@ -288,6 +288,23 @@ _Written with AI and published by triage-it._`);
       expect(errors).toContain("the ticket changed since it was read. Done before: nothing");
     });
 
+    it("during the last check, it publishes nothing", async () => {
+      const github = new FakeGitHub();
+      let finished = false;
+      const api: Machine["api"] = async (path) => {
+        if (finished && path.startsWith(`${PATH}/events?`)) github.title = "Other";
+        return github.api(path);
+      };
+      const stdout = new Writable({
+        write: (_chunk, _encoding, done) => {
+          finished = true;
+          done();
+        },
+      });
+      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the ticket changed since it was read");
+      expect(github.sent).toEqual([]);
+    });
+
     it("between the comment and the close, it doesn't close", async () => {
       const github = new FakeGitHub();
       const send: GitHubSend = async (...args) => {

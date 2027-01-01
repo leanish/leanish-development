@@ -53,10 +53,11 @@ export function gitHubTracker({ repository, number }: IssueAddress, api: GitHubA
       return { id: String(id) };
     },
     read: async () => {
-      const issue = (await api(path)) as Issue;
-      if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${repository}#${number} is now ${issue.html_url}`);
       const comments = await all<IssueComment>("comments");
       const lastClosedAt = (await all<IssueEvent>("events")).filter(({ event }) => event === "closed").at(-1)?.created_at;
+      // Last, because the lists can take several calls, and what it has is what people change most before a write.
+      const issue = (await api(path)) as Issue;
+      if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${repository}#${number} is now ${issue.html_url}`);
       return {
         title: issue.title,
         body: issue.body ?? "",
