@@ -306,7 +306,7 @@ _Written with AI and published by triage-it._`);
           done();
         },
       });
-      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the issue changed while it was being read");
+      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the ticket changed since it was read");
       expect(github.sent).toEqual([]);
     });
 
@@ -318,7 +318,10 @@ _Written with AI and published by triage-it._`);
         github.reopen();
       }],
       ["is locked", (github) => void (github.locked = true)],
-      ["has a comment edited", (github) => void (github.updatedAt = github.now())],
+      ["has a comment edited", (github) => {
+        github.updatedAt = github.now();
+        Object.assign(github.comments[0]!, { body: "Fixed.", updated_at: github.updatedAt });
+      }],
     ])("and %s after its comments were read, it doesn't close", async (_, change) => {
       const github = new FakeGitHub();
       github.say(STRANGER, "Any news?");
@@ -331,10 +334,21 @@ _Written with AI and published by triage-it._`);
         }
         return answer;
       };
-      const { exitCode, errors } = await run(github, REFUSE, { api });
+      const { exitCode } = await run(github, REFUSE, { api });
       expect([changed, exitCode, github.state]).toEqual([true, 1, "open"]);
-      expect(errors).toContain("the issue changed while it was being read");
       expect(github.sent).toEqual([`POST ${PATH}/comments`]);
+    });
+
+    it.each([[2, 0, "closed"], [3, 1, "open"]])("and GitHub doesn't count its comment in %d readings, it reads again, up to three times", async (readings, code, state) => {
+      const github = new FakeGitHub();
+      let late = 0;
+      const api: Machine["api"] = async (path) => {
+        const answer = await github.api(path);
+        return path === PATH && github.comments.length === 1 && ++late <= readings * 2 ? { ...(answer as object), comments: 0 } : answer;
+      };
+      const { exitCode, errors } = await run(github, REFUSE, { api });
+      expect([exitCode, github.state]).toEqual([code, state]);
+      expect(errors.includes("the issue changed while it was being read")).toBe(code === 1);
     });
 
     it("between the comment and the close, it doesn't close", async () => {

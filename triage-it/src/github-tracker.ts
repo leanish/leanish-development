@@ -10,6 +10,8 @@ export const ghSend: GitHubSend = async (method, path, body) =>
   JSON.parse(await run("gh", ["api", "--hostname", "github.com", "--method", method, "--input", "-", path], {}, JSON.stringify(body)));
 
 const LABEL = "pre-accepted";
+/** More than one, because GitHub can take a moment to count a comment, such as the one that triage-it just wrote. */
+const ATTEMPTS = 3;
 const STATE_REASONS: Readonly<Record<Closing, string>> = { completed: "completed", "not-planned": "not_planned" };
 
 interface Issue {
@@ -56,24 +58,26 @@ export function gitHubTracker({ repository, number }: IssueAddress, api: GitHubA
       return { id: String(id) };
     },
     read: async () => {
-      const before = (await api(path)) as Issue;
-      const lastClosedAt = (await all<IssueEvent>("events")).filter(({ event }) => event === "closed").at(-1)?.created_at;
-      const comments = await all<IssueComment>("comments");
-      const issue = (await api(path)) as Issue;
-      if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${repository}#${number} is now ${issue.html_url}`);
-      // The lists can take several calls, and only an issue that stayed the same meanwhile is sure to match them. Only more comments than
-      // the list has are an error: the count can take a moment to include one that the list already has, such as triage-it's own.
-      if (state(before) !== state(issue) || issue.comments > comments.length) throw new Error("the issue changed while it was being read; run it again");
-      return {
-        title: issue.title,
-        body: issue.body ?? "",
-        open: issue.state === "open",
-        locked: issue.locked,
-        ...(lastClosedAt === undefined ? {} : { lastClosedAt }),
-        labels: issue.labels.map(({ name }) => name).toSorted(),
-        preAccepted: issue.labels.some(isLabel),
-        comments: comments.map(published),
-      };
+      for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+        const before = (await api(path)) as Issue;
+        const lastClosedAt = (await all<IssueEvent>("events")).filter(({ event }) => event === "closed").at(-1)?.created_at;
+        const comments = await all<IssueComment>("comments");
+        const issue = (await api(path)) as Issue;
+        if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${repository}#${number} is now ${issue.html_url}`);
+        // The lists can take several calls, and only an issue that stayed the same meanwhile is sure to match them.
+        if (state(before) !== state(issue) || issue.comments !== comments.length) continue;
+        return {
+          title: issue.title,
+          body: issue.body ?? "",
+          open: issue.state === "open",
+          locked: issue.locked,
+          ...(lastClosedAt === undefined ? {} : { lastClosedAt }),
+          labels: issue.labels.map(({ name }) => name).toSorted(),
+          preAccepted: issue.labels.some(isLabel),
+          comments: comments.map(published),
+        };
+      }
+      throw new Error("the issue changed while it was being read; run it again");
     },
     comment: async (body) => published((await send("POST", `${path}/comments`, { body })) as IssueComment),
     preAccept: async () => {
