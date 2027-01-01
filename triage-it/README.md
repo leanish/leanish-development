@@ -89,10 +89,11 @@ A ticket can still try to skew the verdict, or get text from the repository quot
 ## Good to know
 
 - **It's a model's opinion.** Two runs can differ. The exit code is 0 whatever the verdict.
-- **It doesn't look at your other issues or pull requests,** so it finds a duplicate only if the ticket mentions it, and can't check the other one. It doesn't see the Git history either.
+- **It doesn't look at your other issues or pull requests,** so it finds a duplicate only if the ticket mentions it, and can't check the other one. It doesn't see the Git history either, only the last commit.
 - **It doesn't open images or links.** If what matters is in a screenshot, it can't tell.
-- **Of a long discussion it reads the newest comments,** between 101 and 200 when there are more than that, and about 200,000 characters in all, and says how many it left out. A description that doesn't fit is an error.
+- **Of a long discussion it reads the newest comments,** up to 200 and about 200,000 characters in all, and sometimes only the last 101, and says how many it left out. A description that doesn't fit is an error.
 - **It can't read a repository with two files whose names differ only in case** on a disk that ignores it, as a Mac's usually does. It stops and says which.
+- **It clones with your Git configuration.** If that sends GitHub's addresses to a mirror, it reads the code there, even if it's old.
 - **On a disk that ignores case, as a Mac's usually does,** a path written with the wrong case works for the agent, so it can miss a problem that only other systems have.
 - **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass some 67 million characters, and each call to Git or `gh` has ten minutes to finish.
 - **It skips the issues that [secure-it](../secure-it/README.md) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
