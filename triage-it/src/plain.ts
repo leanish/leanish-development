@@ -1,7 +1,7 @@
 import { visible } from "./ticket.ts";
 
-/** What GitHub, or a program that reads the comments, could act on: references, mentions, addresses, commits, formulas and commands. */
-const ACTIVE = /[@#$]|:\/\/|www\.|^\/|\/\d|\b[a-z][a-z\d]*-\d|\b[\da-f]{7,40}\b/i;
+/** What GitHub, or a program that reads the comments, could act on: references, mentions, addresses, commits, formulas, commands and emoji names. */
+const ACTIVE = /[@#$]|:\/\/|www\.|^\/|\/\d|\b[a-z][a-z\d]*-\d|\b[\da-f]{7,40}\b|:[\w+-]+:/i;
 /** The usual form of the references that a repository can define, such as TICKET-ABC. */
 const CUSTOM_REFERENCE = /\b[A-Z][A-Z\d]+-\w/;
 
@@ -28,7 +28,13 @@ export function plainMarkdown(text: string): string | undefined {
 }
 
 function plainLine(line: string): string {
-  return line
+  const bullet = /^- (?=\S)/.exec(line)?.[0] ?? "";
+  // What could start a list, a heading or a rule: a numbered list, for one, counts by itself whatever its numbers say.
+  return bullet + plainWords(line.slice(bullet.length)).replace(/^(\d*)([-+=.)])/, "$1\\$2");
+}
+
+function plainWords(text: string): string {
+  return text
     .split(/(`[^`]+`)/)
     .flatMap((part, i) => (i % 2 === 1 ? [part] : part.split(/(\s+)/).map(plainWord)))
     .join("");

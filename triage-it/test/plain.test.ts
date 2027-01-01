@@ -1,6 +1,26 @@
+import { type Node, Parser } from "commonmark";
 import { describe, expect, it } from "vitest";
 
 import { plainMarkdown } from "../src/plain.ts";
+
+/** What a reader of the page sees, with a "-" for each bullet and one space for any spacing. */
+function seen(markdown: string): string {
+  const walker = new Parser().parse(markdown).walker();
+  let text = "";
+  for (let event = walker.next(); event !== null; event = walker.next()) {
+    const { type, literal, listType }: Node = event.node;
+    if (!event.entering) continue;
+    if (type === "item") text += listType === "bullet" ? " - " : " (a number of its own) ";
+    else if (type === "heading" || type === "thematic_break" || type === "code_block" || type === "html_block") text += ` (${type}) `;
+    else text += literal ?? (type === "text" || type === "code" ? "" : type === "strong" || type === "emph" ? `(${type})` : " ");
+  }
+  return text.replace(/\s+/g, " ").trim();
+}
+
+/** Every sequence of four of `pieces`. */
+function* mixes(pieces: ReadonlyArray<string>): Generator<string> {
+  for (let n = 0; n < pieces.length ** 4; n++) yield Array.from({ length: 4 }, (_, i) => pieces[Math.floor(n / pieces.length ** i) % pieces.length]!).join("");
+}
 
 describe("plainMarkdown", () => {
   it.each([
@@ -17,6 +37,9 @@ describe("plainMarkdown", () => {
     ["HTML", "<img src=x> <b>a</b>", "\\<img src=x\\> \\<b\\>a\\</b\\>"],
     ["an entity", "&commat;octocat &#64;octocat", "\\&commat;octocat `&#64;octocat`"],
     ["a command for a bot", "Hello\n/close now", "Hello\n`/close` now"],
+    ["an emoji's name", "From a:bug:b", "From `a:bug:b`"],
+    ["a numbered list, which would count by itself", "1. Failed.\n64. Wrong arguments.", "1\\. Failed.\n64\\. Wrong arguments."],
+    ["a line that would make a heading or a rule", "a\n---", "a\n\\---"],
     ["a formula", "$x$", "`$x$`"],
     ["emphasis and a task", "*a* __b__ ~~c~~ [ ] d\\", "\\*a\\* \\_\\_b\\_\\_ \\~\\~c\\~\\~ \\[ \\] d\\\\"],
   ])("disables %s", (_, text, plain) => expect(plainMarkdown(text)).toBe(plain));
@@ -51,7 +74,7 @@ describe("plainMarkdown", () => {
       if (plain === undefined) continue;
       shown += 1;
       // Without the code marks and the escapes that it adds, it's the same text.
-      const same = plain.split("`").map((part, i) => (i % 2 === 1 ? part : part.replace(/\\([\\*_[\]<>&~|])/g, "$1"))).join("");
+      const same = plain.split("`").map((part, i) => (i % 2 === 1 ? part : part.replace(/\\([\\*_[\]<>&~|.)=+-])/g, "$1"))).join("");
       expect(same).toBe(text.replaceAll("`", ""));
       for (const line of plain.split("\n")) {
         // Runs of one backtick, in pairs: so what's between them is code, and the rest isn't.
@@ -64,5 +87,21 @@ describe("plainMarkdown", () => {
       }
     }
     expect(shown).toBeGreaterThan(pieces.length ** 3);
+  });
+
+  it("is seen as it was written, whatever starts the line", () => {
+    const wrong: string[] = [];
+    let shown = 0;
+    for (const text of mixes(["- ", "-", "+ ", "1. ", "64) ", "7.", "=", "---", "* ", "_", "> ", "# ", "a", "`b`", " ", "\n", "\\", "&amp;"])) {
+      // In the list of criteria too, one line each.
+      for (const [before, after] of [["", ""], ["- ", "- "]] as const) {
+        const plain = plainMarkdown(text);
+        if (plain === undefined || (before !== "" && text.includes("\n"))) continue;
+        shown += 1;
+        if (seen(before + plain) !== (after + text.replaceAll("`", "")).replace(/\s+/g, " ").trim()) wrong.push(before + text);
+      }
+    }
+    expect(wrong.slice(0, 40)).toEqual([]);
+    expect(shown).toBeGreaterThan(50_000);
   });
 });

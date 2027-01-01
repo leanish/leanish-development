@@ -288,6 +288,35 @@ _Written with AI and published by triage-it._`);
       expect(errors).toContain("the ticket changed since it was read. Done before: nothing");
     });
 
+    it("during the last check, it publishes nothing", async () => {
+      const github = new FakeGitHub();
+      let finished = false;
+      const api: Machine["api"] = async (path) => {
+        if (finished && path.startsWith(`${PATH}/events?`)) github.title = "Other";
+        return github.api(path);
+      };
+      const stdout = new Writable({
+        write: (_chunk, _encoding, done) => {
+          finished = true;
+          done();
+        },
+      });
+      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the ticket changed since it was read");
+      expect(github.sent).toEqual([]);
+    });
+
+    it("with a comment that arrives after the list of comments was read, it doesn't close", async () => {
+      const github = new FakeGitHub();
+      const api: Machine["api"] = async (path) => {
+        const answer = await github.api(path);
+        if (github.comments.length === 1 && path.startsWith(`${PATH}/comments?`)) github.say(STRANGER, "Still broken.");
+        return answer;
+      };
+      const { exitCode, errors } = await run(github, REFUSE, { api });
+      expect([exitCode, github.state]).toEqual([1, "open"]);
+      expect(errors).toContain("the issue got a comment while it was being read");
+    });
+
     it("between the comment and the close, it doesn't close", async () => {
       const github = new FakeGitHub();
       const send: GitHubSend = async (...args) => {

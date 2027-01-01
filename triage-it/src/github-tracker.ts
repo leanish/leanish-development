@@ -20,6 +20,7 @@ interface Issue {
   readonly state: string;
   readonly state_reason: string | null;
   readonly labels: ReadonlyArray<{ readonly name: string }>;
+  readonly comments: number;
 }
 
 interface IssueComment {
@@ -53,10 +54,13 @@ export function gitHubTracker({ repository, number }: IssueAddress, api: GitHubA
       return { id: String(id) };
     },
     read: async () => {
+      const lastClosedAt = (await all<IssueEvent>("events")).filter(({ event }) => event === "closed").at(-1)?.created_at;
+      const comments = await all<IssueComment>("comments");
+      // Last, because the lists can take several calls, and what it has is what people change most before a write.
       const issue = (await api(path)) as Issue;
       if (!issue.repository_url.toLowerCase().endsWith(`/repos/${repository.toLowerCase()}`)) throw new Error(`${repository}#${number} is now ${issue.html_url}`);
-      const comments = await all<IssueComment>("comments");
-      const lastClosedAt = (await all<IssueEvent>("events")).filter(({ event }) => event === "closed").at(-1)?.created_at;
+      // Only more: the count can take a moment to include a comment that the list already has, such as triage-it's own.
+      if (issue.comments > comments.length) throw new Error("the issue got a comment while it was being read; run it again");
       return {
         title: issue.title,
         body: issue.body ?? "",
