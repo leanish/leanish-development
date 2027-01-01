@@ -19,6 +19,8 @@ export interface Discussion {
   readonly title: string;
   readonly body: string;
   readonly open: boolean;
+  /** Whether only the repository's people can comment. */
+  readonly locked: boolean;
   /** The last time someone closed it, even if it was opened again. */
   readonly lastClosedAt?: string;
   readonly labels: ReadonlyArray<string>;

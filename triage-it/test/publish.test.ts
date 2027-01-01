@@ -31,6 +31,8 @@ class FakeGitHub {
   body = "Five, please.";
   state = "open";
   stateReason: string | null = null;
+  locked = false;
+  updatedAt = "2026-12-01T10:00:00Z";
   labels: string[] = [];
   comments: Array<{ id: number; user: typeof LEAN | null; body: string; created_at: string; updated_at: string; html_url: string; author_association: string }> = [];
   events: Array<{ event: string; created_at: string }> = [];
@@ -101,6 +103,8 @@ class FakeGitHub {
       created_at: "2026-12-01T10:00:00Z",
       labels: this.labels.map((name) => ({ name })),
       comments: this.comments.length,
+      locked: this.locked,
+      updated_at: this.updatedAt,
     };
   }
 }
@@ -258,6 +262,7 @@ _Written with AI and published by triage-it._`);
       ["an edited comment", (github) => void Object.assign(github.comments[0]!, { body: "Edited", updated_at: github.now() })],
       ["a deleted comment", (github) => void github.comments.shift()],
       ["a new label", (github) => void github.labels.push("leanish:secure-it-issue")],
+      ["being locked", (github) => void (github.locked = true)],
       ["being closed", (github) => github.close()],
       ["being closed and opened again", (github) => { github.close(); github.reopen(); github.stateReason = null; }],
     ];
@@ -301,20 +306,35 @@ _Written with AI and published by triage-it._`);
           done();
         },
       });
-      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the ticket changed since it was read");
+      expect((await run(github, REFUSE, { api, stdout })).errors).toContain("the issue changed while it was being read");
       expect(github.sent).toEqual([]);
     });
 
-    it("with a comment that arrives after the list of comments was read, it doesn't close", async () => {
+    it.each<[string, (github: FakeGitHub) => void]>([
+      ["gets a comment", (github) => void github.say(STRANGER, "Still broken.")],
+      ["loses a comment", (github) => void github.comments.shift()],
+      ["is closed and opened again", (github) => {
+        github.close();
+        github.reopen();
+      }],
+      ["is locked", (github) => void (github.locked = true)],
+      ["has a comment edited", (github) => void (github.updatedAt = github.now())],
+    ])("and %s after its comments were read, it doesn't close", async (_, change) => {
       const github = new FakeGitHub();
+      github.say(STRANGER, "Any news?");
+      let changed = false;
       const api: Machine["api"] = async (path) => {
         const answer = await github.api(path);
-        if (github.comments.length === 1 && path.startsWith(`${PATH}/comments?`)) github.say(STRANGER, "Still broken.");
+        if (!changed && github.comments.length === 2 && path.startsWith(`${PATH}/comments?`)) {
+          changed = true;
+          change(github);
+        }
         return answer;
       };
       const { exitCode, errors } = await run(github, REFUSE, { api });
-      expect([exitCode, github.state]).toEqual([1, "open"]);
-      expect(errors).toContain("the issue got a comment while it was being read");
+      expect([changed, exitCode, github.state]).toEqual([true, 1, "open"]);
+      expect(errors).toContain("the issue changed while it was being read");
+      expect(github.sent).toEqual([`POST ${PATH}/comments`]);
     });
 
     it("between the comment and the close, it doesn't close", async () => {

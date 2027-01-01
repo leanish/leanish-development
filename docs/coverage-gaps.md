@@ -142,7 +142,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **With `--publish`, nobody reads the comment first.** It can quote private code, or miss a vulnerability and discuss it in public.
 - **Its comments aren't signed.** A pre-acceptance is recognized by the account that wrote it and a mark in the comment, so any program that uses your login can write one.
 - **An issue can change between the last check and the write,** because GitHub can't do both at once. The gap is small.
-- **It doesn't see your other issues, the Git history, images or links.** [The rest of its limits](../triage-it/README.md#good-to-know).
+- **It doesn't see your other issues, the Git history, or the issue's images and links.** [The rest of its limits](../triage-it/README.md#good-to-know).
 
 ### Publishing @leanish/agent-runtime
 

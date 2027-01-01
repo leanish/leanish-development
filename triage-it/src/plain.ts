@@ -22,7 +22,7 @@ export function plainMarkdown(text: string): string | undefined {
   // The page leaves out a space at each end.
   const padded = lines.some((line) => line.split("`").some((part, i) => i % 2 === 1 && part.startsWith(" ") && part.endsWith(" ") && part.trim() !== ""));
   // The page shows several spaces as one, except in code.
-  const spaced = lines.some((line) => /\S {2,}\S/.test(line.replace(/`[^`]*`/g, "`")));
+  const spaced = lines.some((line) => / {2}[^ ]/.test(line.replace(/`[^`]*`/g, "`")));
   if (unpaired || padded || spaced || NEEDS_CHANGES.test(text) || !text.isWellFormed() || visible(text) !== text) return undefined;
   const shown = lines.map(plainLine).join("\n");
   // Two code spans that touch would be read as something else, and only a space could part them.
