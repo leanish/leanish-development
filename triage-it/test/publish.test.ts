@@ -1,5 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import { text } from "node:stream/consumers";
 
@@ -12,7 +12,7 @@ import { configurationFile } from "../src/configuration.ts";
 import { ghSend, type GitHubSend } from "../src/github-tracker.ts";
 import type { Answer } from "../src/report.ts";
 import { type Machine, triageIt } from "../src/triage-it.ts";
-import { ownVersion, PACKAGE } from "../src/version.ts";
+import { ownVersion, ROOT } from "../src/version.ts";
 import { ANSWER, git, put, repositoryWith, tempDir } from "./fixtures.ts";
 
 const REPOSITORY = "leanish/widget";
@@ -474,29 +474,27 @@ it("sends what it publishes to gh as data, never as arguments", async () => {
 
 describe("ownVersion", () => {
   it("reads the package that has the release's version, not this tool's 0.0.0", () => {
-    expect(JSON.parse(readFileSync(PACKAGE, "utf8"))).toMatchObject({ name: "leanish-supply-chain", version: expect.stringMatching(/^(?!0\.0\.0$)\d+\.\d+\.\d+/) });
+    expect(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"))).toMatchObject({ name: "leanish-supply-chain", version: expect.stringMatching(/^(?!0\.0\.0$)\d+\.\d+\.\d+/) });
   });
 
-  const copy = (files: Readonly<Record<string, string>> = {}) => {
-    const repository = repositoryWith({ "package.json": '{ "version": "1.2.3" }', "other.txt": "a", ...files });
-    return { repository, file: join(repository, "package.json") };
-  };
+  const copy = () => repositoryWith({ "package.json": '{ "version": "1.2.3" }', "triage-it/src/version.ts": "", "other.txt": "a" });
 
   it("is the version and the commit of its checkout", async () => {
-    const { repository, file } = copy();
-    expect(await ownVersion(file)).toEqual({ number: "1.2.3", commit: git(repository, "rev-parse", "HEAD") });
+    const repository = copy();
+    expect(await ownVersion(repository)).toEqual({ number: "1.2.3", commit: git(repository, "rev-parse", "HEAD") });
   });
 
   it.each(["other.txt", "new.txt"])("refuses uncommitted changes, such as in %s", async (path) => {
-    const { repository, file } = copy();
+    const repository = copy();
     put(join(repository, path), "changed");
-    await expect(ownVersion(file)).rejects.toThrow("uncommitted changes");
+    await expect(ownVersion(repository)).rejects.toThrow("uncommitted changes");
   });
 
   it("refuses a copy that the repository around it ignores", async () => {
-    const { repository } = copy({ ".gitignore": "node_modules\n" });
-    const file = put(join(repository, "node_modules/triage-it/package.json"), '{ "version": "1.2.3" }');
-    await expect(ownVersion(file)).rejects.toThrow("must run from a checkout");
-    expect(dirname(file)).toContain("node_modules");
+    const repository = repositoryWith({ "package.json": '{ "version": "9.9.9" }', ".gitignore": "triage-it\nnode_modules\n" });
+    cpSync(join(ROOT, "triage-it/src"), join(repository, "triage-it/src"), { recursive: true });
+    symlinkSync(join(ROOT, "node_modules"), join(repository, "node_modules"));
+    const copied = (await import(join(repository, "triage-it/src/version.ts"))) as { ownVersion: typeof ownVersion };
+    await expect(copied.ownVersion()).rejects.toThrow("must run from a checkout");
   });
 });

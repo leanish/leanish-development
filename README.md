@@ -40,9 +40,9 @@ repository's settings.
 
 Only want the gate? [Add it to a repository](core/gate/README.md#adopting-the-gate).
 
-**You need:** GitHub Actions for the gate. For the tools, a Mac with Apple silicon, Node 24, Git 2.42 (or newer), `gh`, and
+**You need:** GitHub Actions for the gate. For secure-it and bump-it, a Mac with Apple silicon, Node 24, Git 2.42 (or newer), `gh`, and
 the Codex CLI for its sandbox, even if Claude Code is your agent. Start with npm 11.17 or newer: some fixes need it.
-[All the prerequisites](docs/adopting-tools.md#prerequisites).
+[All their prerequisites](docs/adopting-tools.md#prerequisites). document-it and triage-it list theirs in their READMEs.
 
 ## Know the limits
 
@@ -59,7 +59,7 @@ the Codex CLI for its sandbox, even if Claude Code is your agent. Start with npm
 | Understand it in plain language | [What it handles, and where it stops](docs/what-it-handles.md) |
 | Know the exact rules | [Gate](core/gate/reference.md), [secure-it](secure-it/reference.md) and [bump-it](bump-it/reference.md) references |
 | Set policy, exceptions and floors | [The gate](core/gate/README.md) |
-| Run the tools yourself | [Adopting the tools](docs/adopting-tools.md) and [configuration](docs/tool-configuration.md) |
+| Run secure-it and bump-it yourself | [Adopting the tools](docs/adopting-tools.md) and [configuration](docs/tool-configuration.md) |
 | Judge the risk | [Security model](docs/security-model.md) and [validation evidence](docs/validation.md) |
 | Release it | [Releasing](docs/releasing.md) and [recorded decisions](docs/simplification-candidates.md) |
 
