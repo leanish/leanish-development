@@ -70,8 +70,10 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   // What an earlier run left half done is the owner's: the code, the answer or the owner's mind can have changed since.
   const byHand = (what: string, { url }: PublishedComment): Decision => stop(`triage-it already answered this, but ${what}: ${url}. Finish by hand if the comment still holds, or delete the comment and run it again.`);
   const nothingMissing = ({ url }: PublishedComment): Decision => ({ nothing: `triage-it already published this, and nothing is missing: ${url}`, needsOwner: false });
+  // Whatever the new verdict is: someone may have taken the label away on purpose.
+  if (inForce[0] !== undefined && !discussion.preAccepted) return byHand("the label isn't there", inForce[0].comment);
   if (action === "pre-accept") {
-    if (inForce[0] !== undefined) return discussion.preAccepted ? nothingMissing(inForce[0].comment) : byHand("the label isn't there", inForce[0].comment);
+    if (inForce[0] !== undefined) return nothingMissing(inForce[0].comment);
   } else if (answered !== undefined) {
     // Only a pre-acceptance is given again: closing the issue ended the earlier one.
     if (closedSince(discussion, answered.comment)) return stop(`It was closed and opened again since triage-it answered the same: ${answered.comment.url}. Answer by hand.`);

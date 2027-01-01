@@ -405,6 +405,17 @@ _Written with AI and published by triage-it._`);
       throw new Error("502");
     };
 
+    it.each<[string, Partial<Answer>]>([["accepts", {}], ["asks", ASK], ["closes", REFUSE]])("leaves a label that isn't there to the owner even if it now %s, after a new comment", async (_, answer) => {
+      const github = new FakeGitHub();
+      await run(github);
+      github.labels = [];
+      github.say(STRANGER, "Any news?");
+      const before = github.sent.length;
+      const { report } = await run(github, answer);
+      expect(report).toContain("the label isn't there");
+      expect(github.sent).toHaveLength(before);
+    });
+
     it.each<[string, Partial<Answer>, string, string]>([
       ["label", {}, "/labels", "the label isn't there"],
       ["close", REFUSE, "", "the issue is still open"],
