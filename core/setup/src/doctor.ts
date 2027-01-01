@@ -124,8 +124,9 @@ async function checkJava(machine: DoctorMachine, major: number): Promise<SetupRe
   let java = "java";
   let javac = "javac";
   if (javaHome !== undefined && javaHome !== "") {
-    java = join(javaHome, "bin", "java");
-    javac = join(javaHome, "bin", "javac");
+    // As Gradle does. join() would resolve a ".." before the links it goes through.
+    java = `${javaHome}/bin/java`;
+    javac = `${javaHome}/bin/javac`;
     const missing: string[] = [];
     for (const path of [java, javac]) if (!await machine.exists(path, "file")) missing.push(path);
     if (missing.length > 0) {
