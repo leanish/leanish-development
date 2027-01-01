@@ -44,6 +44,8 @@ interface Mark {
   readonly ticket: string;
   /** Fingerprint of those and everything that others had written. */
   readonly discussion: string;
+  /** The project's commit that the agent read. */
+  readonly code: string;
 }
 
 export function decide(triage: Triage, context: DecisionContext): Decision {
@@ -56,6 +58,7 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   if (!discussion.open) return stop("The issue is already closed. If it needs an answer, write it by hand.");
   const missing = triage.evidence.filter(({ found }) => !found).map(({ file }) => file);
   if (missing.length > 0) return stop(`The answer cites what the repository doesn't have (${missing.join(", ")}), so don't trust it. Check it by hand, or run it again.`);
+  if (action !== "ask" && triage.evidence.length === 0) return stop("The answer cites nothing from the repository, so check it by hand, or run it again.");
   if (action !== "ask" && (triage.ticket.omittedComments ?? 0) > 0) return stop("The discussion is too long to read whole, so check the rest before you accept or close it by hand.");
 
   const mine = discussion.comments.filter((comment) => isMine(comment, account));
@@ -63,7 +66,7 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   const doubtful = marks.find(({ mark }) => mark === undefined);
   if (doubtful !== undefined) return stop(`An earlier comment of triage-it was edited, so it can't tell what it already said: ${doubtful.comment.url}. Continue by hand.`);
 
-  const now: Mark = { action, ticket: ticketFingerprint(discussion), discussion: discussionFingerprint(discussion, account) };
+  const now: Mark = { action, ticket: ticketFingerprint(discussion), discussion: discussionFingerprint(discussion, account), code: triage.repository.commit };
   const inForce = marks.filter(({ comment, mark }) => mark!.action === "pre-accept" && mark!.ticket === now.ticket && !closedSince(discussion, comment));
   const answered = marks.findLast(({ mark }) => mark!.discussion === now.discussion);
   if (answered !== undefined && answered.mark!.action !== action) return stop(`triage-it already answered this same discussion in another way: ${answered.comment.url}. Decide by hand which one stands.`);
@@ -72,10 +75,12 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   // Only a pre-acceptance is given again: closing the issue ended the earlier one.
   if (action !== "pre-accept" && answered !== undefined) {
     if (closedSince(discussion, answered.comment)) return stop(`It was closed and opened again since triage-it answered the same: ${answered.comment.url}. Answer by hand.`);
+    if (action !== "ask" && answered.mark!.code !== now.code) return stop(`triage-it already answered this for another commit of the project, and didn't close it: ${answered.comment.url}. Finish by hand.`);
     return rest(action, answered.comment, discussion);
   }
 
   const comment = commentFor(triage, now, context);
+  if (comment === undefined) return stop("The draft has something that can't be published as it is: an @, which could call a person or a program, or code or spacing that would change. Post it by hand.");
   if (comment.length > MAX_COMMENT_CHARS) return stop(`The comment has ${comment.length} characters, over the limit of ${MAX_COMMENT_CHARS}. Shorten the draft and post it by hand.`);
   return { action, comment, steps: ["comment", ...stepsAfterComment(action, discussion)] };
 }
@@ -97,18 +102,22 @@ function stepsAfterComment(action: Action, { preAccepted }: Discussion): Readonl
   return action === "pre-accept" && preAccepted ? [] : [action];
 }
 
-function commentFor({ reply, acceptanceCriteria, repository }: Triage, mark: Mark, { version, now }: DecisionContext): string {
-  const criteria = acceptanceCriteria.filter((criterion) => criterion.trim() !== "").map((criterion) => `- ${plainMarkdown(criterion.replace(/\s+/g, " "))}`);
+/** `undefined` when something in it can't be published as it is. */
+function commentFor(triage: Triage, mark: Mark, { version, now }: DecisionContext): string | undefined {
+  const reply = plainMarkdown(triage.reply);
+  const criteria = mark.action === "pre-accept" ? triage.acceptanceCriteria.filter((criterion) => criterion.trim() !== "").map(plainMarkdown) : [];
+  // In a list, a second line would be read as something else.
+  if (reply === undefined || criteria.some((criterion) => criterion === undefined || criterion.includes("\n"))) return undefined;
   const [date, time] = now.toISOString().split("T") as [string, string];
   const visibleText =
     mark.action === "pre-accept"
       ? [
-          `**Pre-accepted.** ${plainMarkdown(reply)}`,
-          ["Done when:", "", ...criteria].join("\n"),
-          `Pre-accepted by triage-it v${version.number} (commit \`${version.commit.slice(0, 7)}\`) on ${date} at ${time.slice(0, 5)} UTC, checked against this project's commit \`${repository.commit.slice(0, 7)}\`. It can be done; whether to do it is still the maintainer's decision.\n${CREDIT}`,
+          `**Pre-accepted.** ${reply}`,
+          ["Done when:", "", ...criteria.map((criterion) => `- ${criterion}`)].join("\n"),
+          `Pre-accepted by triage-it v${version.number} (commit \`${version.commit.slice(0, 7)}\`) on ${date} at ${time.slice(0, 5)} UTC, checked against this project's commit \`${mark.code.slice(0, 7)}\`. It can be done; whether to do it is still the maintainer's decision.\n${CREDIT}`,
         ]
-      : [plainMarkdown(reply), CREDIT];
-  return [...visibleText, `<!-- triage-it ${JSON.stringify({ ...mark, version: version.commit, code: repository.commit })} -->`].join("\n\n");
+      : [reply, CREDIT];
+  return [...visibleText, `<!-- triage-it ${JSON.stringify({ ...mark, version: version.commit })} -->`].join("\n\n");
 }
 
 const CREDIT = "_Written with AI and published by triage-it._";

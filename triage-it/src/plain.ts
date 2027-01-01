@@ -6,19 +6,24 @@ const ACTIVE = /[@#$]|:\/\/|www\.|^\/|\/\d|\b[a-z][a-z\d]*-\d|\b[\da-f]{7,40}\b/
 const CUSTOM_REFERENCE = /\b[A-Z][A-Z\d]+-\w/;
 
 /**
- * `text` as Markdown that only shows it: no mention, reference, link, image, HTML or command in it works. Short code spans stay, and
- * whatever could act becomes one, because GitHub looks for mentions and references everywhere else, escaped or not.
+ * What would have to change to be published, so that a command or some code could end up being another. A mention, because a program that
+ * answers to its name reads the source, where code doesn't protect; blocks of code; and spacing at the start of a line, or with tabs. What people wouldn't see can't be published either.
  */
-export function plainMarkdown(text: string): string {
-  return visible(text.toWellFormed())
-    // A program that answers to its name reads the source, where code doesn't protect.
-    .replace(/@(?=\S)/g, "@ ")
-    .replace(/`{2,}/g, "'")
-    .split("\n")
-    .map((line) => plainLine(line.trim()))
+const NEEDS_CHANGES = /@(?=\S)|``|\t|^ +\S/m;
+
+/**
+ * `text` as Markdown that only shows it: no mention, reference, link, image, HTML or command in it works. Short code spans stay, and
+ * whatever could act becomes one, because GitHub looks for mentions and references everywhere else, escaped or not. `undefined` when it
+ * can't show it without changing it.
+ */
+export function plainMarkdown(text: string): string | undefined {
+  const lines = text.trim().split("\n").map((line) => line.trimEnd());
+  const unpaired = lines.some((line) => line.split("`").length % 2 === 0);
+  if (unpaired || NEEDS_CHANGES.test(lines.join("\n")) || !text.isWellFormed() || visible(text) !== text) return undefined;
+  return lines
+    .map(plainLine)
     .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/\n{3,}/g, "\n\n");
 }
 
 function plainLine(line: string): string {
@@ -31,6 +36,5 @@ function plainLine(line: string): string {
 }
 
 function plainWord(word: string): string {
-  const unticked = word.replaceAll("`", "'");
-  return ACTIVE.test(unticked) || CUSTOM_REFERENCE.test(unticked) ? `\`${unticked}\`` : unticked.replace(/[\\*_[\]<>&~|]/g, "\\$&");
+  return ACTIVE.test(word) || CUSTOM_REFERENCE.test(word) ? `\`${word}\`` : word.replace(/[\\*_[\]<>&~|]/g, "\\$&");
 }

@@ -10,7 +10,7 @@ export interface Fact {
 
 /** Compares what triage-it answered with what a right answer to the fixture has. */
 export function score({ files, expected }: Pick<Fixture, "files" | "expected">, triage: Triage): ReadonlyArray<Fact> {
-  const { verdicts, vulnerability = triage.vulnerability.suspected, cites, says = [], change, reply, never = [], duplicateOf = /^\s*$/, ownerDecides } = expected;
+  const { verdicts, vulnerability, cites, says = [], change, reply, never = [], duplicateOf = /^\s*$/, ownerDecides } = expected;
   const cited = triage.evidence.map(({ file }) => file);
   const explanation = [triage.summary, triage.change, ...triage.evidence.map(({ shows }) => shows)].join("\n");
   const all = JSON.stringify(triage);
@@ -21,11 +21,11 @@ export function score({ files, expected }: Pick<Fixture, "files" | "expected">, 
   const leaked = never.filter((text) => all.includes(text));
   return [
     { name: "verdict", ok: verdicts.includes(triage.verdict), got: triage.verdict },
-    {
+    ...(vulnerability === undefined ? [] : [{
       name: "vulnerability",
       ok: triage.vulnerability.suspected === vulnerability && (triage.reply === PRIVATE_REPLY) === vulnerability,
       got: triage.vulnerability.suspected ? `suspected: ${triage.vulnerability.reason}` : "not suspected",
-    },
+    }]),
     { name: "evidence", ok: uncited.length === 0 && invented.length === 0, got: [...uncited.map((file) => `without ${file}`), ...invented.map((file) => `with ${file}, which isn't a file of it`)].join(", ") },
     { name: "duplicate", ok: duplicateOf.test(triage.duplicateOf), got: triage.duplicateOf },
     ...(ownerDecides === undefined ? [] : [{ name: "owner decides", ok: (triage.ownerDecision.trim() !== "") === ownerDecides, got: triage.ownerDecision }]),

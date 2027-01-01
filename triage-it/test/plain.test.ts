@@ -5,12 +5,10 @@ import { plainMarkdown } from "../src/plain.ts";
 describe("plainMarkdown", () => {
   it.each([
     ["ordinary text, `code` and lists", "`toCsv` takes the columns.\n- One.\n- Two.", "`toCsv` takes the columns.\n- One.\n- Two."],
-    ["a mention", "Ask @octocat now", "Ask `@` octocat now"],
-    ["a mention in code, which other programs read", "Run `@claude fix it`", "Run `@ claude fix it`"],
+    ["an @ on its own", "3 @ 2", "3 `@` 2"],
     ["a reference", "Duplicate of #12", "Duplicate of `#12`"],
     ["a reference to another repository", "See acme/widget#12, GH-12.", "See `acme/widget#12,` `GH-12.`"],
     ["a reference that the repository defined", "See TICKET-ABC", "See `TICKET-ABC`"],
-    ["half a character", "a\uD800", "a\uFFFD"],
     ["a commit", "Since 1a2b3c4d", "Since `1a2b3c4d`"],
     ["an address", "Go to https://x.example or WWW.x.example", "Go to `https://x.example` or `WWW.x.example`"],
     ["a link", "[a link](https://x.example)", "\\[a `link](https://x.example)`"],
@@ -18,22 +16,38 @@ describe("plainMarkdown", () => {
     ["part of an issue's address, which GitHub links too", "See ../issues/8 or km/h", "See `../issues/8` or km/h"],
     ["HTML", "<img src=x> <b>a</b>", "\\<img src=x\\> \\<b\\>a\\</b\\>"],
     ["an entity", "&commat;octocat &#64;octocat", "\\&commat;octocat `&#64;octocat`"],
-    ["a hidden comment", "a <!-- b -->", "a \\[hidden HTML comment starts\\] b \\[hidden HTML comment ends\\]"],
-    ["what can't be seen", "a\u200Bb\u001B", "a\\[U+200B\\]b\\[U+001B\\]"],
-    ["a command for a bot", "Hello\n  /close now", "Hello\n`/close` now"],
+    ["a command for a bot", "Hello\n/close now", "Hello\n`/close` now"],
     ["a formula", "$x$", "`$x$`"],
     ["emphasis and a task", "*a* __b__ ~~c~~ [ ] d\\", "\\*a\\* \\_\\_b\\_\\_ \\~\\~c\\~\\~ \\[ \\] d\\\\"],
-    ["a block of code", "```js\n#12\n```", "'js\n`#12`\n'"],
-    ["code left open", "`a #12", "'a `#12`"],
     ["code next to a reference", "`a`#12`b`", "`a` `#12` `b`"],
   ])("disables %s", (_, text, plain) => expect(plainMarkdown(text)).toBe(plain));
 
+  it("keeps the spacing of code", () => expect(plainMarkdown(" Use `a  b`.  \n\n\n\nBye ")).toBe("Use `a  b`.\n\nBye"));
+
+  it.each([
+    ["a package's scope", "Run `npm install @example/widget`"],
+    ["a mention", "Ask @octocat now"],
+    ["a mention in code, which other programs read", "Run `@claude fix it`"],
+    ["a block of code", "```yaml\na: 1\n```"],
+    ["code between two backticks", "``a ` b``"],
+    ["code left open", "`a #12"],
+    ["code over two lines", "`a\nb`"],
+    ["an indented line", "Use:\n  a: 1"],
+    ["a tab", "a\tb"],
+    ["a hidden comment", "a <!-- b -->"],
+    ["what can't be seen", "a\u200Bb"],
+    ["half a character", "a\uD800"],
+  ])("doesn't change %s, so it can't show it", (_, text) => expect(plainMarkdown(text)).toBeUndefined());
+
   it("leaves nothing that could act outside code, whatever the mix", () => {
     const pieces = ["`", "``", "\\", "@octocat", "#12", "<b>", "](", "[", "https://x.example", " ", "\n", "a", "&", "/close", "$", "issues/8"];
+    let shown = 0;
     // Every sequence of four pieces.
     for (let n = 0; n < pieces.length ** 4; n++) {
       const text = Array.from({ length: 4 }, (_, i) => pieces[Math.floor(n / pieces.length ** i) % pieces.length]!).join("");
       const plain = plainMarkdown(text);
+      if (plain === undefined) continue;
+      shown += 1;
       for (const line of plain.split("\n")) {
         // Runs of one backtick, in pairs: so what's between them is code, and the rest isn't.
         expect(line, text).not.toContain("``");
@@ -44,5 +58,6 @@ describe("plainMarkdown", () => {
         expect(line, text).not.toMatch(/@`?[\w-]/);
       }
     }
+    expect(shown).toBeGreaterThan(pieces.length ** 3);
   });
 });

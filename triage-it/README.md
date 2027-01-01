@@ -59,15 +59,17 @@ After the report, it publishes without asking, and says what it did, with a link
 
 **"Pre-accepted" means that triage-it thinks it can be done,** not that you want it, and the comment says so. It isn't permission for anyone, person or agent, to start working.
 
-**It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters, or when the issue is closed. To pre-accept or close, it must also have read the whole discussion.
+**It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters, or when the issue is closed. To pre-accept or close, it must also cite something from the repository and have read the whole discussion.
+
+**It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` before anything, such as a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, an indented line, an unpaired backtick, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
 
 **A pre-acceptance** says when it was given, by which version and commit of triage-it, and against which commit of the project. So triage-it must run from a checkout with nothing uncommitted. It holds while the title and the description stay the same and nobody closes the issue. It's a record, not proof: any program that uses your login can write one, and the label alone means nothing.
 
-**It looks again before each step.** If the issue, its labels or its comments changed, it stops. GitHub can't check and write at once, so a small gap remains. If a step fails, run it again: it recognizes the comment that it already published, and does only what's missing. If you edited one of its comments and it can still tell that it's its own, or this time the agent gives another verdict on the same discussion, it stops and leaves that issue to you.
+**It looks again before each step.** If the issue, its labels or its comments changed, it stops. GitHub can't check and write at once, so a small gap remains. If a step fails, run it again: it recognizes the comment that it already published, and does only what's missing. If you edited one of its comments and it can still tell that it's its own, this time the agent gives another verdict on the same discussion, or the project got a new commit before it could close the issue, it stops and leaves that issue to you.
 
 **It uses your `gh` login,** which can do much more than this. The agent never has it: other code publishes, after the agent has finished, and it can only comment, add that label and close that issue.
 
-**The comment is plain text.** Mentions, references, links, images and HTML are shown but don't work. The exception is a reference in a form of your own that you set up in the repository: only those like `ABC-1` are disabled.
+**The comment is plain text.** References, links, images and HTML are shown but don't work. The exception is a reference in a form of your own that you set up in the repository: it may still become a link if it isn't like `GH-12` or `TICKET-ABC`.
 
 ## Built for text from strangers
 
