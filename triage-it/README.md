@@ -29,7 +29,7 @@ The issue's address works too.
 | --- | --- |
 | `--ticket <file.json>` | Reads [a ticket from a file](#tickets-from-elsewhere) instead of a GitHub issue. It needs `--repo` |
 | `--repo <owner/repo>` | With `--ticket`, the GitHub repository to check it against |
-| `--publish` | Then does [one action on the issue](#let-it-publish), without asking |
+| `--publish` | Then does [one action on the issue](#let-it-publish), without asking. Only for an issue, not with `--ticket` |
 | `--json` | Prints JSON instead of Markdown. Not with `--publish` |
 | `--model` | Which Claude model to use. By default, `sonnet` |
 
@@ -81,7 +81,7 @@ Anyone can write an issue, and try to use it to direct the agent. So its limits 
 - **It sees two things:** the ticket, and a new clone of the default branch, deleted at the end unless the process is killed outright. Your own checkouts stay out, with whatever you haven't committed. Claude Code enforces both limits, and [an opt-in test](test/confinement.test.ts) probes them in the real one.
 - **It never gets your GitHub login.** The command reads the issue and clones the code before the agent starts.
 - **The ticket chooses nothing:** the repository, the model and the options come only from you.
-- **What's hidden shows.** HTML comments and invisible characters are marked, for the agent and in the Markdown report. `--json` has the agent's words with the same value, and shows control characters as escapes.
+- **What's hidden shows.** HTML comments and invisible characters are marked, for the agent and in the Markdown report. `--json` keeps them, and shows control characters as escapes.
 - **Evidence is checked.** If the agent names a file that the repository doesn't have, the report says so. It doesn't check the line, or what it says about the file.
 
 A ticket can still try to skew the verdict, or get text from the repository quoted in the reply. The agent can also miss a vulnerability. **With `--publish`, that reaches the issue before you see it,** so leave it off where that would matter, above all for a private repository whose issues others can read.
