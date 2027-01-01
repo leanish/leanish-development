@@ -52,11 +52,6 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   // The report already says what to do about each of these.
   if (needsOwner(triage)) return stop("");
   if (!discussion.open) return stop("The issue is already closed. If it needs an answer, write it by hand.");
-  const missing = triage.evidence.filter(({ found }) => !found).map(({ file }) => file);
-  if (missing.length > 0) return stop(`The answer cites what the repository doesn't have (${missing.join(", ")}), so don't trust it. Check it by hand, or run it again.`);
-  if (action !== "ask" && triage.evidence.length === 0) return stop("The answer cites nothing from the repository, so check it by hand, or run it again.");
-  if (action !== "ask" && (triage.ticket.omittedComments ?? 0) > 0) return stop("The discussion is too long to read whole, so check the rest before you accept or close it by hand.");
-
   const mine = discussion.comments.filter((comment) => isMine(comment, account));
   const marks = mine.map((comment) => ({ comment, mark: markOf(comment) }));
   const doubtful = marks.find(({ mark }) => mark === undefined);
@@ -72,6 +67,12 @@ export function decide(triage: Triage, context: DecisionContext): Decision {
   const nothingMissing = ({ url }: PublishedComment): Decision => ({ nothing: `triage-it already published this, and nothing is missing: ${url}`, needsOwner: false });
   // Whatever the new verdict is: someone may have taken the label away on purpose.
   if (inForce[0] !== undefined && !discussion.preAccepted) return byHand("the label isn't there", inForce[0].comment);
+
+  const missing = triage.evidence.filter(({ found }) => !found).map(({ file }) => file);
+  if (missing.length > 0) return stop(`The answer cites what the repository doesn't have (${missing.join(", ")}), so don't trust it. Check it by hand, or run it again.`);
+  if (action !== "ask" && triage.evidence.length === 0) return stop("The answer cites nothing from the repository, so check it by hand, or run it again.");
+  if (action !== "ask" && (triage.ticket.omittedComments ?? 0) > 0) return stop("The discussion is too long to read whole, so check the rest before you accept or close it by hand.");
+
   if (action === "pre-accept") {
     if (inForce[0] !== undefined) return nothingMissing(inForce[0].comment);
   } else if (answered !== undefined) {

@@ -61,6 +61,7 @@ describe("plainMarkdown", () => {
     ["a tab", "a\tb"],
     ["several spaces, which the page shows as one", 'Run widget --delimiter "  " to match an empty column.'],
     ["code with a space at each end, and only one that doesn't break inside", "Use ` \u00a0 `"],
+    ["backticks that only show", "Use \\`name\\`."],
     ["several spaces next to code", "Use `a`  b"],
     ["several spaces after one that doesn't break", 'Use "\u00a0  ".'],
     ["a hidden comment", "a <!-- b -->"],

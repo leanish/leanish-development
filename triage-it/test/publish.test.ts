@@ -405,7 +405,7 @@ _Written with AI and published by triage-it._`);
       throw new Error("502");
     };
 
-    it.each<[string, Partial<Answer>]>([["accepts", {}], ["asks", ASK], ["closes", REFUSE]])("leaves a label that isn't there to the owner even if it now %s, after a new comment", async (_, answer) => {
+    it.each<[string, Partial<Answer>]>([["accepts", {}], ["accepts without evidence", { evidence: [] }], ["asks", ASK], ["closes", REFUSE]])("leaves a label that isn't there to the owner even if it now %s, after a new comment", async (_, answer) => {
       const github = new FakeGitHub();
       await run(github);
       github.labels = [];
@@ -561,6 +561,20 @@ _Written with AI and published by triage-it._`);
     const { report } = await run(github, {}, { version });
     expect(report).toContain("> **You need to act:** triage-it was updated while it was running. Run it again.");
     expect(github.sent).toEqual([]);
+  });
+
+  it("prints the report even if GitHub fails once the agent finished", async () => {
+    const github = new FakeGitHub();
+    let finished = false;
+    const api: Machine["api"] = async (path) => {
+      if (finished && path.startsWith(`${PATH}/events?`)) throw new Error("502");
+      return github.api(path);
+    };
+    const { exitCode, report, errors } = await run(github, REFUSE, { api, reading: () => void (finished = true) });
+    expect([exitCode, github.sent]).toEqual([1, []]);
+    expect(report).toContain("> **You need to act:** Nothing was published: the issue couldn't be read again");
+    for (const part of ["It would lose data.", "src/client.ts"]) expect(report).toContain(part);
+    expect(errors).toContain("502");
   });
 
   it.each([[0, []], [1, [`POST ${PATH}/comments`]]])("stops when gh changes to another account after %d writes", async (writes, sent) => {

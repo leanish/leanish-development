@@ -129,7 +129,12 @@ async function preparePublication(address: IssueAddress, machine: Partial<Machin
       const stop = (nothing: string): Decision => ({ nothing, needsOwner: true });
       // Every comment says what wrote it, and the agent's instructions were read after the version.
       const updated = await versionOf().then(({ commit }) => commit !== version.commit, () => true);
-      const changed = !isSame(discussion, await tracker.read());
+      const now = await tracker.read().catch(async (err: unknown) => {
+        // The agent's work is already paid for.
+        await write(stdout, markdownReport(triage, "Nothing was published: the issue couldn't be read again, so it may have changed. Run it again, or answer by hand."));
+        throw err;
+      });
+      const changed = !isSame(discussion, now);
       const decision = updated ? stop("triage-it was updated while it was running. Run it again.") : changed ? stop("The issue changed while it was being read. Run it again.") : decide(triage, { discussion, account, version, now: new Date() });
       if ("nothing" in decision) {
         await write(stdout, markdownReport(triage, decision.needsOwner ? decision.nothing : ""));

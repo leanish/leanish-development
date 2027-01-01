@@ -7,9 +7,9 @@ const CUSTOM_REFERENCE = /\b[A-Z][A-Z\d]+-\w/;
 
 /**
  * What would have to change to be published, so that a command or some code could end up being another. A mention, because a program that
- * answers to its name reads the source, where code doesn't protect; blocks of code; and spacing at the start of a line, or with tabs. What people wouldn't see can't be published either.
+ * answers to its name reads the source, where code doesn't protect; blocks of code; a backtick that only shows; and spacing at the start of a line, or with tabs. What people wouldn't see can't be published either.
  */
-const NEEDS_CHANGES = /@(?=\S)|``|\t|^ +\S/m;
+const NEEDS_CHANGES = /@(?=\S)|\\`|``|\t|^ +\S/m;
 
 /**
  * `text` as Markdown that only shows it: no mention, reference, link, image, HTML or command in it works. Short code spans stay, and
