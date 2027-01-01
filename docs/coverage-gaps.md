@@ -142,7 +142,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 - **With `--publish`, nobody reads the comment first.** It can quote private code, or miss a vulnerability and discuss it in public.
 - **Its comments aren't signed.** A pre-acceptance is recognized by the account that wrote it and a mark in the comment, so any program that uses your login can write one.
 - **It only recognizes its own comments from the account it runs with.** If two people publish on the same repository, each with their own account, one run can contradict the other's.
-- **On a Mac's usual disk, folders whose names differ only in case are mixed** in the copy it reads, so it can miss a problem that only Linux has.
+- **On a disk that ignores case, as a Mac's usually does, folders whose names differ only in case are mixed** in the copy it reads, so it can miss a problem that only other systems have.
 - **The report's prose is Markdown:** a name written there without code marks can lose its underscores, and a link can be clicked. The evidence, the proposed change and the criteria show names as they are.
 - **It can ask a question on a locked issue,** where its author may not be able to answer.
 - **An issue can change during the last check, or between it and the write,** because GitHub can't do all that at once. The gap is small.

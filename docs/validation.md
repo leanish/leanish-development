@@ -1423,7 +1423,7 @@ rc.1 (3e2d1d6), on macOS:
   scorer did.
 - **triage-it on GitHub**, installed as a user would, with four issues written for it in leanish-development-rattle. It pre-accepted one,
   asked on another, answered and closed a question, and closed one as not advisable: the four right, in 23 to 38 seconds each.
-  Running it again published nothing. With the label removed by hand, it said so and didn't put it back.
+  Running it again on three of them published nothing. With the label removed by hand, it said so and didn't put it back.
 - **Setup**: the candidate installed by name. `doctor` passed with a stored login, and blocked with a `GH_TOKEN` that doesn't work.
 - **Gate**: `gate` opened the adoption PRs of TEST_npm-actions and TEST_gradle, and their checks passed, pinned to rc.1.
 - **Claude Code with Haiku medium**: 21 of 21 PRs green, none of the 18 skill runs failed, 936 s.
