@@ -94,7 +94,7 @@ export function markdownReport(triage: Triage, notice = ""): string {
     ].join("\n"),
     ...section("Evidence", evidence.map(evidenceLine)),
     ...(change.trim() === "" ? [] : ["## Proposed change", fenced(change)]),
-    ...doneWhen(triage.acceptanceCriteria),
+    ...(triage.acceptanceCriteria.length === 0 ? [] : ["## Done when", fenced(triage.acceptanceCriteria.map((criterion) => `- ${criterion}`).join("\n"))]),
     ...section("Risks", triage.risks.map(inert)),
     ...section("Questions for the author", triage.questions.map(inert)),
     "## Draft reply",
@@ -116,13 +116,8 @@ function section(title: string, items: ReadonlyArray<string>): ReadonlyArray<str
   return items.length === 0 ? [] : [`## ${title}`, items.map((item) => `- ${item}`).join("\n")];
 }
 
-/** As a list only if that changes nothing: the owner may have to copy them. */
-function doneWhen(criteria: ReadonlyArray<string>): ReadonlyArray<string> {
-  return criteria.every((criterion) => inert(criterion) === criterion) ? section("Done when", criteria) : ["## Done when", fenced(criteria.map((criterion) => `- ${criterion}`).join("\n"))];
-}
-
 function evidenceLine({ file, line, shows, found }: Triage["evidence"][number]): string {
-  return `${inert(file)}${line === undefined ? "" : `:${line}`}${found ? "" : " **(the repository has no such file)**"}: ${inert(shows)}`;
+  return `${codeSpan(file)}${line === undefined ? "" : `:${line}`}${found ? "" : " **(the repository has no such file)**"}: ${inert(shows)}`;
 }
 
 // The agent's words can carry text from the ticket or the code, so none of it may act on the terminal or the page that shows the report.
@@ -133,8 +128,17 @@ function inert(text: string): string {
 
 /** As it is, to copy: with nothing hidden, and nothing that acts on the page. */
 function fenced(text: string): string {
-  let longestRun = 2;
-  for (const [run] of text.matchAll(/`+/g)) longestRun = Math.max(longestRun, run.length);
-  const fence = "`".repeat(longestRun + 1);
+  const fence = "`".repeat(Math.max(3, longestRun(text) + 1));
   return `${fence}markdown\n${visible(text)}\n${fence}`;
+}
+
+/** As it is, in a line: a name such as `__init__.py` would lose its underscores as text. */
+function codeSpan(text: string): string {
+  const fence = "`".repeat(longestRun(text) + 1);
+  const padding = /^`|`$/.test(text) ? " " : "";
+  return `${fence}${padding}${visible(text).replace(/\n/g, " ")}${padding}${fence}`;
+}
+
+function longestRun(text: string): number {
+  return Math.max(0, ...Array.from(text.matchAll(/`+/g), ([run]) => run.length));
 }
