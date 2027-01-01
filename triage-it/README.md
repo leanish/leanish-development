@@ -61,7 +61,7 @@ After the report, it publishes without asking, and says what it did, with a link
 
 **It publishes nothing, and tells you what to do,** when it may be a vulnerability or a duplicate, when you must decide something first, when the answer cites a file that doesn't exist, when the comment is over 4,000 characters (an emoji can count as several), or when the issue is closed. To pre-accept or close, it must also cite something from the repository and have read the whole discussion.
 
-**It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` right before something else, as in a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, several spaces together outside code, an indented line, an unpaired backtick, code with a space at both ends, code right next to a reference or a path, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
+**It never changes the draft's words or code.** When it can't publish it as it is, it leaves it to you. That's so with an `@` right before something else, as in a mention, an npm scope or an email, because people and programs answer to it, code included. It's also so with a block of code, a tab, several spaces together outside code, an indented line, an unpaired or escaped backtick, code with a space at both ends, code right next to a reference or a path, an HTML comment or an invisible character, and with an acceptance criterion of several lines.
 
 **A pre-acceptance** says when it was given, by which version and commit of triage-it, and against which commit of the project. So triage-it must run from a checkout with nothing uncommitted. It holds while the title and the description stay the same and nobody closes the issue. It's a record, not proof: any program that uses your login can write one, and the label alone means nothing: triage-it never takes it away.
 
@@ -95,7 +95,7 @@ A ticket can still try to skew the verdict, or get text from the repository quot
 - **It can't read a repository with two files whose names differ only in case** on a disk that ignores it, as a Mac's usually does. It stops and says which.
 - **It clones with your Git configuration.** If that sends GitHub's addresses to a mirror, it reads the code there, even if it's old.
 - **On a disk that ignores case, as a Mac's usually does,** a path written with the wrong case works for the agent, so it can miss a problem that only other systems have.
-- **It leaves out submodules and the content of Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass some 67 million characters, and each call to Git or `gh` has ten minutes to finish.
+- **It leaves out what's inside submodules and Git LFS files.** There's no limit on a repository's size, but the list of its files can't pass some 67 million characters, and each call to Git or `gh` has ten minutes to finish.
 - **It skips the issues that [secure-it](../secure-it/README.md) opens:** that tool keeps them up to date by itself. It says so on stderr and prints no report.
 - **The issue and the code it reads go to the model's provider.** The last line on stderr is a JSON summary, with the tokens used when they can be measured.
 
@@ -123,7 +123,7 @@ Only GitHub Issues is built in. A ticket from any other tracker works too, once 
 node triage-it/src/cli.ts --ticket ABC-123.json --repo acme/widget
 ```
 
-`url`, `author` and `createdAt` of the ticket are optional, and so is the `relation` of any author. Comments go oldest first. `omittedComments` says how many older comments you left out. `state` and `relation` are in the tracker's own words. An unknown field is an error.
+`url`, `author` and `createdAt` of the ticket are optional, and so are a comment's `author` and the `relation` of any author. `labels` and `comments` can be empty lists, but not missing. Comments go oldest first. `omittedComments` says how many older comments you left out. `state` and `relation` are in the tracker's own words. An unknown field is an error.
 
 To build another tracker in, write what [`github.ts`](src/github.ts) is for GitHub: a function that returns a [`Ticket`](src/ticket.ts). Nothing after it knows where the ticket came from. To publish there too, write its [`Tracker`](src/tracker.ts), as [`github-tracker.ts`](src/github-tracker.ts) does: what decides is the same.
 

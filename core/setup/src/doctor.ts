@@ -176,7 +176,7 @@ export async function doctor(options: DoctorOptions, machine: DoctorMachine = do
   // `gate` does use the variables, so they have to work if they're set.
   const authenticated = signedIn && (await machine.commands.probe("gh", ["auth", "status", "--active", "--hostname", "github.com"])).code === 0;
   check("github", authenticated, signedIn && !authenticated
-    ? "gh has a stored login for github.com, but it fails with the environment's GH_TOKEN or GITHUB_TOKEN, which gate would use; unset them"
+    ? "gh has a stored login for github.com, but it fails with the environment's GH_TOKEN or GITHUB_TOKEN, which gate would use; unset them, or run doctor again if they aren't set"
     : "gh must be installed and have a stored login for github.com, which release needs; GH_TOKEN and GITHUB_TOKEN don't count. If blocked, unset them and run gh auth login",
     { hostname: "github.com", authenticated });
 
