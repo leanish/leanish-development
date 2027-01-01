@@ -138,12 +138,22 @@ describe("doctor", () => {
     expect(github?.message).toContain("release needs");
   });
 
+  it.each(["GH_TOKEN", "GITHUB_TOKEN"])("blocks when gh has a stored login but %s doesn't work, because gate uses it", async (name) => {
+    const { host, run } = machine();
+    const commands = new Commands(async (command, args, options) => command === "gh"
+      ? { code: options?.env?.[name] === undefined ? 0 : 1, stdout: "", stderr: "" }
+      : run(command, args, options), { [name]: "secret-sentinel" });
+    const github = (await doctor({ agent: "codex" }, { ...host, commands })).find((entry) => entry.step === "github");
+    expect(github).toMatchObject({ status: "blocked", data: { authenticated: false } });
+    expect(github?.message).toContain("unset them");
+    expect(github?.message).not.toContain("release needs");
+  });
+
   it("does not return gh authentication diagnostics", async () => {
     const { host, run } = machine();
     const auth = { GH_TOKEN: "secret-sentinel", GITHUB_TOKEN: "github-secret", GH_HOST: "github.com", GH_ENTERPRISE_TOKEN: "enterprise-secret" };
     const commands = new Commands(async (command, args, options) => {
       if (command === "gh") {
-        for (const name of Object.keys(auth)) expect(options?.env?.[name]).toBeUndefined();
         return { code: 0, stdout: "secret-sentinel github-secret enterprise-secret", stderr: "secret-sentinel" };
       }
       expect(options?.env?.["GH_TOKEN"]).toBeUndefined();
