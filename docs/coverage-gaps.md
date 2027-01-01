@@ -134,7 +134,7 @@ What the gate and the tools can't see or don't do. **Reported gaps** appear in e
 ### document-it
 
 - **An export's own list, `document-it.json`, has no size limit:** it's read whole before any page. The export commands write a small one; check it if you write your own.
-- **Website export doesn't keep which tab a text is from.** The labels of a page's tabs end up together above all their contents, or are lost, so `npm install` and `yarn add` can come one after the other with nothing to tell them apart. Check that commands have the right platform, version or package manager before relying on the audit.
+- **Website export knows tabs only by their usual markup:** Docusaurus, Material for MkDocs, VitePress, and ARIA roles that name each tab's panel. If a page has several tabs or panels and the label of one with content can't be told, it goes to "Not checked", even if the tabs only link to other pages. A label can't be told when two tabs side by side have the same label, when its main content repeats an `id` that they use, when a tab takes its name from another element (`aria-labelledby`), when a panel is in a table's cell or, in Material and VitePress, when the labels aren't in the order of their radio buttons. Docusaurus's `lazy` tabs leave only the default one in the page, usually without saying which, so the page goes there as well. A label can keep text that only the site's styles hide. With any other markup, their labels can end up apart from their content: check that commands still have the right platform or version before relying on the audit.
 - **Auditing an external export on Linux requires `/proc/self/fd`.**
 
 ### triage-it
