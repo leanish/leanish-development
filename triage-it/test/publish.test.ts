@@ -555,7 +555,12 @@ _Written with AI and published by triage-it._`);
   it.each([[0, []], [1, [`POST ${PATH}/comments`]]])("stops when gh changes to another account after %d writes", async (writes, sent) => {
     const github = new FakeGitHub();
     let finished = false;
-    const api: Machine["api"] = async (path) => (path === "user" && finished && github.sent.length === writes ? STRANGER : github.api(path));
+    let switched = false;
+    const api: Machine["api"] = async (path) => {
+      // During the last reading before the write.
+      if (finished && github.sent.length === writes && path.startsWith(`${PATH}/comments?`)) switched = true;
+      return path === "user" && switched ? STRANGER : github.api(path);
+    };
     const { exitCode, errors } = await run(github, REFUSE, { api, reading: () => void (finished = true) });
     expect([exitCode, github.sent, github.state]).toEqual([1, sent, "open"]);
     expect(errors).toContain("the account that publishes changed since it started");
