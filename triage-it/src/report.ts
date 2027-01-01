@@ -94,7 +94,7 @@ export function markdownReport(triage: Triage, notice = ""): string {
     ].join("\n"),
     ...section("Evidence", evidence.map(evidenceLine)),
     ...(change.trim() === "" ? [] : ["## Proposed change", fenced(change)]),
-    ...section("Done when", triage.acceptanceCriteria.map(inert)),
+    ...doneWhen(triage.acceptanceCriteria),
     ...section("Risks", triage.risks.map(inert)),
     ...section("Questions for the author", triage.questions.map(inert)),
     "## Draft reply",
@@ -114,6 +114,11 @@ function ownerNotices({ vulnerability, duplicateOf, ownerDecision }: Triage): Re
 
 function section(title: string, items: ReadonlyArray<string>): ReadonlyArray<string> {
   return items.length === 0 ? [] : [`## ${title}`, items.map((item) => `- ${item}`).join("\n")];
+}
+
+/** As a list only if that changes nothing: the owner may have to copy them. */
+function doneWhen(criteria: ReadonlyArray<string>): ReadonlyArray<string> {
+  return criteria.every((criterion) => inert(criterion) === criterion) ? section("Done when", criteria) : ["## Done when", fenced(criteria.map((criterion) => `- ${criterion}`).join("\n"))];
 }
 
 function evidenceLine({ file, line, shows, found }: Triage["evidence"][number]): string {

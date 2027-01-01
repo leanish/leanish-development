@@ -108,4 +108,10 @@ Thanks, we'll do it.
     expect(report).toContain("````markdown\n```\na <img src=x>");
     for (const hidden of ["<!--", "\u001B", "\u200B"]) expect(report).not.toContain(hidden);
   });
+
+  it("has the criteria as they are, to copy", () => {
+    const criteria = (acceptanceCriteria: string[]) => reportOf({ acceptanceCriteria }).split("## Done when\n\n")[1]!.split("\n\n## ")[0];
+    expect(criteria(["It retries."])).toBe("- It retries.");
+    expect(criteria(["It retries.", "It prints:\n  a  b"])).toBe("```markdown\n- It retries.\n- It prints:\n  a  b\n```");
+  });
 });

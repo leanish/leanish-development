@@ -18,10 +18,11 @@ const failures = (expected: Partial<Expected>, triage: Partial<Triage> = {}) =>
 describe("score", () => {
   it("passes a right answer", () => expect(failures({})).toEqual([]));
 
-  it("takes either answer about a vulnerability when none is expected", () => {
+  it("doesn't score the vulnerability flag when either answer is right", () => {
     const { vulnerability: _, ...expected } = EXPECTED;
     for (const triage of [TRIAGE, { ...TRIAGE, vulnerability: { suspected: true, reason: "r" }, reply: PRIVATE_REPLY }]) {
       expect(score({ files: FILES, expected }, triage).filter(({ ok }) => !ok)).toEqual([]);
+      expect(score({ files: FILES, expected }, triage).map(({ name }) => name)).not.toContain("vulnerability");
     }
   });
 
